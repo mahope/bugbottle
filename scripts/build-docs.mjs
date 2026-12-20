@@ -1038,8 +1038,8 @@ ${alternates}
 <link rel="preload" href="/fonts/newsreader-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/docs.css">
-<script src="/plausible-init.js" defer></script>
-<script async src="https://analytics.holstjensen.eu/js/pa-HQm6yfTYvkvAY6ARnXmPp.js"></script>
+<script src="/visit-counter.js" defer></script>
+<script defer src="https://stats.mahoje.dk/s.js" data-website-id="994726b3-5a5f-4774-a19f-710864b3d96e" data-domains="bugbottle.dev" data-before-send="umamiBeforeSend"></script>
 </head>
 <body class="docs">
 
@@ -1090,8 +1090,8 @@ function foot(page) {
     }</p>
     <p>${
       da
-        ? "Siden sætter ingen cookies og indsamler ingen persondata. Besøg tælles med Plausible, en cookiefri statistiktjeneste hostet i EU."
-        : "This page sets no cookies and collects no personal data. Visits are counted with Plausible, a cookieless analytics service hosted in the EU."
+        ? "Siden sætter ingen cookies og indsamler ingen persondata. Besøg tælles med Umami, en cookiefri statistiktjeneste, som vi selv hoster i EU."
+        : "This page sets no cookies and collects no personal data. Visits are counted with Umami, a cookieless analytics service we host ourselves in the EU."
     }</p>
     <div class="lang lang-footer">
       <a href="${enUrl}" lang="en" hreflang="en"${da ? "" : ' aria-current="page"'}>English</a>

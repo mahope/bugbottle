@@ -1,0 +1,163 @@
+/**
+ * The site counts visits with the self-hosted Umami on stats.mahoje.dk. Two
+ * things have to stay true, and neither shows in a unit test of the product:
+ *
+ * - every page that can be served carries the tracker tag with this site's
+ *   website id and `data-domains`, and the Content-Security-Policy lets exactly
+ *   that host in and nothing else (the policy allows no inline script, which is
+ *   why the hooks are a file);
+ * - what the tracker sends is the path and the campaign tags, never a query
+ *   string, because Umami stores the whole URL it is given.
+ *
+ * Like the other site checks this reads the sources (the two landing pages, the
+ * template in `scripts/build-docs.mjs` that gives every documentation page its
+ * head, the headers file and the Dockerfile) and runs `site/visit-counter.js`
+ * against a fake window, because the real tracker needs a browser and a host.
+ */
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createContext, runInContext } from "node:vm";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const read = (path: string) => readFileSync(join(root, path), "utf8").replace(/\r\n/g, "\n");
+
+const WEBSITE_ID = "994726b3-5a5f-4774-a19f-710864b3d96e";
+const TRACKER =
+  `<script defer src="https://stats.mahoje.dk/s.js" data-website-id="${WEBSITE_ID}" ` +
+  `data-domains="bugbottle.dev" data-before-send="umamiBeforeSend"></script>`;
+const HOOKS = `<script src="/visit-counter.js" defer></script>`;
+
+const pages: [string, string][] = [
+  ["site/index.html", read("site/index.html")],
+  ["site/da/index.html", read("site/da/index.html")],
+  ["the head scripts/build-docs.mjs gives every generated page", read("scripts/build-docs.mjs")],
+];
+
+for (const [name, text] of pages) {
+  test(`${name} loads the hooks, then the Umami tracker for this website`, () => {
+    assert.equal(text.split(TRACKER).length - 1, 1, "exactly one tracker tag, with this website id and domain");
+    assert.equal(text.split(HOOKS).length - 1, 1, "exactly one tag for the hooks file");
+    assert.ok(text.indexOf(HOOKS) < text.indexOf(TRACKER), "the hooks come first, so the hook exists for the first page view");
+    assert.doesNotMatch(text, /holstjensen|plausible-init/i, "no trace of the old counter");
+  });
+}
+
+test("the Content-Security-Policy lets stats.mahoje.dk send and receive, and no other host", () => {
+  const conf = read("site/security-headers.conf");
+  const policy = /add_header Content-Security-Policy "([^"]+)"/.exec(conf)?.[1];
+  assert.ok(policy, "no Content-Security-Policy header in site/security-headers.conf");
+  const directive = (name: string) => policy.split(";").map((d) => d.trim()).find((d) => d.startsWith(`${name} `));
+  assert.equal(directive("script-src"), "script-src 'self' https://stats.mahoje.dk");
+  assert.equal(directive("connect-src"), "connect-src 'self' https://stats.mahoje.dk");
+  assert.doesNotMatch(policy, /holstjensen/);
+  assert.doesNotMatch(directive("script-src") ?? "", /unsafe-inline/, "an inline script would need this; the hooks are a file");
+});
+
+test("the image ships the hooks file", () => {
+  assert.match(read("site/Dockerfile"), /^COPY site\/visit-counter\.js \/usr\/share\/nginx\/html\/$/m);
+});
+
+/** `site/visit-counter.js` run against a fake window; returns what a page would have. */
+function load(origin = "https://bugbottle.dev") {
+  const url = new URL(origin);
+  const listeners: Record<string, { fn: (e: unknown) => void; capture: unknown }[]> = {};
+  const timers: (() => void)[] = [];
+  const sandbox: Record<string, unknown> = {
+    URL,
+    URLSearchParams,
+    location: { origin: url.origin, host: url.host },
+    document: {
+      addEventListener: (type: string, fn: (e: unknown) => void, capture: unknown) => {
+        (listeners[type] ??= []).push({ fn, capture });
+      },
+    },
+    setTimeout: (fn: () => void) => timers.push(fn),
+  };
+  sandbox.window = sandbox;
+  createContext(sandbox);
+  runInContext(read("site/visit-counter.js"), sandbox);
+  return { sandbox, listeners, timers };
+}
+
+type Payload = { url: string; referrer?: string; name?: string };
+const beforeSend = (payload: Payload, ctx = load()) =>
+  (ctx.sandbox.umamiBeforeSend as (type: string, p: Payload) => Payload | false)("event", payload);
+
+test("umamiBeforeSend keeps the path and only the campaign tags", () => {
+  const out = beforeSend({ url: "/docs/install/?token=SECRET&utm_source=Nyhedsbrev&REF=x&code=abc#top" });
+  assert.deepEqual(out, { url: "/docs/install/?utm_source=Nyhedsbrev&REF=x" });
+  assert.equal((beforeSend({ url: "https://bugbottle.dev/?reset=SECRET" }) as Payload).url, "/");
+});
+
+test("umamiBeforeSend reduces a same-site referrer to its path and any other to origin and path", () => {
+  assert.equal((beforeSend({ url: "/", referrer: "/da/?token=SECRET" }) as Payload).referrer, "/da/");
+  assert.equal((beforeSend({ url: "/", referrer: "https://bugbottle.dev/docs/?x=1" }) as Payload).referrer, "/docs/");
+  assert.equal(
+    (beforeSend({ url: "/", referrer: "https://www.google.com/search?q=bugbottle" }) as Payload).referrer,
+    "https://www.google.com/search",
+  );
+  assert.equal("referrer" in (beforeSend({ url: "/", referrer: "http://" }) as Payload), false);
+});
+
+test("umamiBeforeSend drops a page view whose URL did not change, but never an event", () => {
+  const ctx = load();
+  assert.ok(beforeSend({ url: "/?a=1" }, ctx));
+  assert.equal(beforeSend({ url: "/?b=2" }, ctx), false);
+  assert.ok(beforeSend({ url: "/", name: "File Download" }, ctx));
+  assert.ok(beforeSend({ url: "/", name: "File Download" }, ctx));
+  assert.ok(beforeSend({ url: "/docs/" }, ctx));
+  assert.equal(beforeSend({ url: "http://" }, ctx), false);
+});
+
+const link = (href: string) => {
+  const u = new URL(href);
+  return { protocol: u.protocol, host: u.host, pathname: u.pathname, href: u.href };
+};
+const click = (a: unknown, type = "click", button = 0) => ({ type, button, target: { closest: () => a } });
+
+test("a click on an external link or a file is reported with its address", () => {
+  const { sandbox, listeners } = load();
+  const calls: unknown[][] = [];
+  sandbox.umami = { track: (...args: unknown[]) => calls.push(args) };
+  assert.deepEqual(
+    listeners.click.map((l) => l.capture),
+    [true],
+  );
+  listeners.click[0].fn(click(link("https://github.com/mahope/bugbottle")));
+  listeners.click[0].fn(click(link("https://bugbottle.dev/files/report.pdf")));
+  listeners.click[0].fn(click(link("https://bugbottle.dev/docs/install/")));
+  listeners.click[0].fn(click({ protocol: "mailto:", host: "", pathname: "a@b.dk", href: "mailto:a@b.dk" }));
+  listeners.click[0].fn({ type: "click", target: { closest: () => null } });
+  listeners.auxclick[0].fn(click(link("https://example.org/"), "auxclick", 2));
+  assert.deepEqual(calls, [
+    ["Outbound Link: Click", { url: "https://github.com/mahope/bugbottle" }],
+    ["File Download", { url: "https://bugbottle.dev/files/report.pdf" }],
+  ]);
+  listeners.auxclick[0].fn(click(link("https://example.org/"), "auxclick", 1));
+  assert.equal(calls.length, 3);
+});
+
+test("a click before the tracker has loaded waits for it, and nothing ever throws", () => {
+  const { sandbox, listeners, timers } = load();
+  assert.doesNotThrow(() => listeners.click[0].fn(click(link("https://example.org/"))));
+  assert.equal(timers.length, 1);
+  const calls: unknown[][] = [];
+  sandbox.umami = { track: (...args: unknown[]) => calls.push(args) };
+  timers.shift()?.();
+  assert.deepEqual(calls, [["Outbound Link: Click", { url: "https://example.org/" }]]);
+
+  // A tracker that never arrives (an ad blocker): 30 retries 500 ms apart (15 s), then it stops.
+  const blocked = load();
+  blocked.listeners.click[0].fn(click(link("https://example.org/")));
+  let runs = 0;
+  while (blocked.timers.length) {
+    blocked.timers.shift()?.();
+    runs++;
+    assert.ok(runs <= 40, "the retries must stop");
+  }
+  assert.equal(runs, 30);
+});
