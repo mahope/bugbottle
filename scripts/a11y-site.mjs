@@ -172,13 +172,13 @@ async function audit(name, path, scheme, state) {
   tab.on("pageerror", (error) => noise.push(`pageerror: ${error.message}`));
   tab.on("requestfailed", (request) => noise.push(`request failed: ${request.url()}`));
 
-  /* The Plausible script is answered with an empty one. The request still has
+  /* The Umami script is answered with an empty one. The request still has
      to pass the Content-Security-Policy, which is what this audit is for, but
-     the real script would count a visit from CI and warn that it ignores
-     127.0.0.1 — a console warning this audit rightly treats as a failure. */
+     the real script would reach the stats host from CI (its data-domains
+     switches it off on 127.0.0.1, yet the request still goes out). */
   await tab.setRequestInterception(true);
   tab.on("request", (request) => {
-    if (new URL(request.url()).hostname === "analytics.holstjensen.eu") {
+    if (new URL(request.url()).hostname === "stats.mahoje.dk") {
       void request.respond({ status: 200, contentType: "text/javascript", body: "" });
     } else {
       void request.continue();

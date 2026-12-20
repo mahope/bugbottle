@@ -21,6 +21,7 @@ from this host and the favicon is an inline SVG.
 | `demo.js` | Mounts the real `bugbottle/ui` panel with a fake `fetch`, a picture it draws itself and the annotator over it, plus the scroll reveal and the copy buttons on the code slabs |
 | `docs.js` | The documentation pages only: copy buttons, the search field, the topic list closing on a phone, and the current heading in "On this page" |
 | `playground.js` | The theme playground on `/docs/languages-and-branding/` and nowhere else: labelled controls over a real panel, and the code to copy. See "The theme playground" below |
+| `visit-counter.js` | The two hooks for the Umami visit counter every page loads from `stats.mahoje.dk`: the `umamiBeforeSend` scrub (path and `utm_*`/`ref` only, never other query parameters) and the outbound-link and file-download events. A file because the CSP allows no inline script. See "The Content-Security-Policy" below |
 | `fonts/` | The four woff2 faces the page is set in, latin only. See "The typefaces" below |
 | `docs/` | **Generated, never committed.** Written by `scripts/build-docs.mjs`; see "The documentation" below |
 | `docs/search.json` | **Generated, never committed.** The search index the field in the sidebar reads; see "The search" below |
@@ -618,6 +619,18 @@ is that promise written where a browser enforces it: the site is static, it
 self-hosts both typefaces and its copy of `dist/`, and it speaks to nothing
 off-origin, so the strict default costs the site nothing and a third-party
 script that ever appeared in one of these files would simply not run.
+
+The one exception is the visit counter: the live policy also has
+`script-src 'self' https://stats.mahoje.dk` and
+`connect-src 'self' https://stats.mahoje.dk`. That host is the self-hosted,
+cookieless Umami. Every page carries its tracker tag (`s.js` with the public
+website id, `data-domains="bugbottle.dev"` and
+`data-before-send="umamiBeforeSend"`), and `/visit-counter.js`, which the policy
+allows because it is on `'self'`, defines that hook: only the path and the
+`utm_*`/`ref` tags of a page URL are sent, never the rest of a query string, and
+a referrer loses its query. The same file reports clicks on links to another
+host (`Outbound Link: Click`) and on files (`File Download`), both with a `url`
+prop. There is no inline script because the policy allows none.
 
 Two directives are wider than `'self'`, and both are the panel rather than the
 pages. `img-src` allows `data:` because a screenshot arrives as a
