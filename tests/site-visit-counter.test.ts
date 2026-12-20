@@ -119,40 +119,52 @@ const link = (href: string) => {
 };
 const click = (a: unknown, type = "click", button = 0) => ({ type, button, target: { closest: () => a } });
 
+type Ctx = ReturnType<typeof load>;
+/** The page's capture-phase handler for a click or an auxclick. */
+const handler = (ctx: Ctx, type: "click" | "auxclick") => {
+  const entry = ctx.listeners[type]?.[0];
+  assert.ok(entry, `a ${type} listener is registered`);
+  return entry.fn;
+};
+/** `umami.track` calls as plain data. The objects are made inside the vm context, so compare their JSON, not their prototypes. */
+const plain = (calls: unknown[][]) => JSON.parse(JSON.stringify(calls)) as unknown[][];
+
 test("a click on an external link or a file is reported with its address", () => {
-  const { sandbox, listeners } = load();
+  const ctx = load();
   const calls: unknown[][] = [];
-  sandbox.umami = { track: (...args: unknown[]) => calls.push(args) };
+  ctx.sandbox.umami = { track: (...args: unknown[]) => calls.push(args) };
   assert.deepEqual(
-    listeners.click.map((l) => l.capture),
+    (ctx.listeners.click ?? []).map((l) => l.capture),
     [true],
   );
-  listeners.click[0].fn(click(link("https://github.com/mahope/bugbottle")));
-  listeners.click[0].fn(click(link("https://bugbottle.dev/files/report.pdf")));
-  listeners.click[0].fn(click(link("https://bugbottle.dev/docs/install/")));
-  listeners.click[0].fn(click({ protocol: "mailto:", host: "", pathname: "a@b.dk", href: "mailto:a@b.dk" }));
-  listeners.click[0].fn({ type: "click", target: { closest: () => null } });
-  listeners.auxclick[0].fn(click(link("https://example.org/"), "auxclick", 2));
-  assert.deepEqual(calls, [
+  const onClick = handler(ctx, "click");
+  onClick(click(link("https://github.com/mahope/bugbottle")));
+  onClick(click(link("https://bugbottle.dev/files/report.pdf")));
+  onClick(click(link("https://bugbottle.dev/docs/install/")));
+  onClick(click({ protocol: "mailto:", host: "", pathname: "a@b.dk", href: "mailto:a@b.dk" }));
+  onClick({ type: "click", target: { closest: () => null } });
+  const onAux = handler(ctx, "auxclick");
+  onAux(click(link("https://example.org/"), "auxclick", 2));
+  assert.deepEqual(plain(calls), [
     ["Outbound Link: Click", { url: "https://github.com/mahope/bugbottle" }],
     ["File Download", { url: "https://bugbottle.dev/files/report.pdf" }],
   ]);
-  listeners.auxclick[0].fn(click(link("https://example.org/"), "auxclick", 1));
+  onAux(click(link("https://example.org/"), "auxclick", 1));
   assert.equal(calls.length, 3);
 });
 
 test("a click before the tracker has loaded waits for it, and nothing ever throws", () => {
-  const { sandbox, listeners, timers } = load();
-  assert.doesNotThrow(() => listeners.click[0].fn(click(link("https://example.org/"))));
-  assert.equal(timers.length, 1);
+  const ctx = load();
+  assert.doesNotThrow(() => handler(ctx, "click")(click(link("https://example.org/"))));
+  assert.equal(ctx.timers.length, 1);
   const calls: unknown[][] = [];
-  sandbox.umami = { track: (...args: unknown[]) => calls.push(args) };
-  timers.shift()?.();
-  assert.deepEqual(calls, [["Outbound Link: Click", { url: "https://example.org/" }]]);
+  ctx.sandbox.umami = { track: (...args: unknown[]) => calls.push(args) };
+  ctx.timers.shift()?.();
+  assert.deepEqual(plain(calls), [["Outbound Link: Click", { url: "https://example.org/" }]]);
 
   // A tracker that never arrives (an ad blocker): 30 retries 500 ms apart (15 s), then it stops.
   const blocked = load();
-  blocked.listeners.click[0].fn(click(link("https://example.org/")));
+  handler(blocked, "click")(click(link("https://example.org/")));
   let runs = 0;
   while (blocked.timers.length) {
     blocked.timers.shift()?.();
