@@ -645,9 +645,8 @@ h3:hover > .anchor,
 
 /* Written into /docs/languages-and-branding/ by scripts/build-docs.mjs and made
    visible by site/playground.js once it has mounted a panel. Everything the
-   playground needs is here rather than in a style attribute: the page's
-   Content-Security-Policy allows inline style only because the panel itself
-   needs it, and the page has never had any. */
+   playground needs is here rather than in a style attribute: no page on this
+   site has ever had any inline style. */
 
 .playground {
   margin: 2rem 0;

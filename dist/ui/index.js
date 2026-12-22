@@ -17,6 +17,7 @@ import { pickElement } from "../element-picker.js";
 import { en, sentLine } from "../locales.js";
 import { MAX_ELEMENTS, MAX_MESSAGE_LENGTH, REPORT_TYPES, } from "../report-core.js";
 import { buildReport, sendReport, SendFailedError, } from "../send.js";
+import { applySheet } from "../sheet.js";
 import { DEFAULT_SHORTCUT, onShortcut, onUncaughtError } from "../triggers.js";
 const POSITIONS = {
     "bottom-right": "right:var(--bb-offset-x,16px);bottom:var(--bb-offset-y,16px);",
@@ -301,7 +302,6 @@ export function mountBugbottle(options) {
             host.style.setProperty(name, String(value));
     }
     const root = host.attachShadow({ mode: "open" });
-    root.append(el("style", {}, CSS));
     // ---- elements
     // `part` lets the application's own stylesheet reach the two boxes it may
     // want to place or hide, e.g. `[data-bugbottle="ui"]::part(trigger)` under a
@@ -1027,6 +1027,7 @@ export function mountBugbottle(options) {
     resetForm();
     applyTexts();
     container.append(host);
+    applySheet(root, CSS);
     return {
         open,
         close,

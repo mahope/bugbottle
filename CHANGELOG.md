@@ -49,6 +49,13 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ### Fixed
 
+- The panel and the area overlay are styled under a Content-Security-Policy
+  without `'unsafe-inline'`. Their stylesheets are constructed and adopted by
+  the shadow root instead of written as a `<style>` element, which
+  `style-src 'self'` refused. Browsers without constructable stylesheets still
+  get the element. The documentation now lists every source a policy has to
+  allow, `data:` in `img-src` for screenshots among them, where it said
+  `connect-src` was enough. `npm run smoke:csp` checks it in a real Chrome (#241).
 - Isolate throwing element-picker hover observers so clicks, Escape and abort
   still clean up and settle the selection promise within the existing UI
   bundle budget (#196).

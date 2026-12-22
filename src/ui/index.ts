@@ -44,6 +44,7 @@ import {
 } from "../send.ts";
 import type { captureRegion, RegionCaptureOptions } from "../region.ts";
 import type { onShake, ShakeOptions } from "../shake.ts";
+import { applySheet } from "../sheet.ts";
 import { DEFAULT_SHORTCUT, onShortcut, onUncaughtError } from "../triggers.ts";
 
 export type Theme = {
@@ -582,7 +583,6 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
     if (value !== undefined) host.style.setProperty(name, String(value));
   }
   const root = host.attachShadow({ mode: "open" });
-  root.append(el("style", {}, CSS));
 
   // ---- elements
   // `part` lets the application's own stylesheet reach the two boxes it may
@@ -1313,6 +1313,7 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
   resetForm();
   applyTexts();
   container.append(host);
+  applySheet(root, CSS);
 
   return {
     open,
