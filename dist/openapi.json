@@ -70,7 +70,7 @@
             "type": "array"
           },
           "contact": {
-            "description": "How to reach the reporter, when the form asked for it and they answered. Free text: an email address, a phone number, a name in your own chat. Off by default everywhere, and personal data the moment it is on — see the privacy section of the README before you store it.",
+            "description": "How to reach the reporter, when the form asked for it and they answered. Free text: an email address, a phone number, a name in your own chat. Off by default everywhere, and personal data the moment it is on — see the privacy section of the documentation before you store it.",
             "maxLength": 200,
             "type": "string"
           },
@@ -635,7 +635,7 @@
     }
   },
   "externalDocs": {
-    "description": "The README",
+    "description": "Documentation",
     "url": "https://bugbottle.dev/docs/"
   },
   "info": {
@@ -643,7 +643,7 @@
       "name": "bugbottle",
       "url": "https://bugbottle.dev"
     },
-    "description": "bugbottle is a client library, not a service: this describes the endpoint **you** run, as `handleReport` from `bugbottle/server` behaves. The request body is the published report schema (https://bugbottle.dev/schema/report.json), inlined here so the document stands on its own; the responses are the ones the handler gives. The path below is the one the README's examples use — yours is wherever you mounted the route, and the only server listed is your own origin, because there is no bugbottle server to list.\n\nSeveral answers only occur when the matching option is set: 200 needs `dedupe`, 401 needs `authorize` or `signature`, 429 needs `rateLimit`, and 204 needs `cors`. A handler configured without them simply never sends them, which is why they are documented rather than promised.",
+    "description": "bugbottle is a client library, not a service: this describes the endpoint **you** run, as `handleReport` from `bugbottle/server` behaves. The request body is the published report schema (https://bugbottle.dev/schema/report.json), inlined here so the document stands on its own; the responses are the ones the handler gives. The path below is the one the documentation's examples use — yours is wherever you mounted the route, and the only server listed is your own origin, because there is no bugbottle server to list.\n\nSeveral answers only occur when the matching option is set: 200 needs `dedupe`, 401 needs `authorize` or `signature`, 429 needs `rateLimit`, and 204 needs `cors`. A handler configured without them simply never sends them, which is why they are documented rather than promised.",
     "license": {
       "identifier": "MIT",
       "name": "MIT"

@@ -374,7 +374,7 @@ h3:hover > .anchor,
 
 /* ------------------------------------------------------- code and copy */
 
-/* A picture the README points at on this site — today only the panel shot.
+/* A picture docs/reference.md points at on this site — today only the panel shot.
    `max-width: 100%` so a wide one cannot force the 52rem column to scroll
    sideways, and `height: auto` so the aspect ratio survives the clamp. */
 .docs-body img {

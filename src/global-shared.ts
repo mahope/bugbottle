@@ -82,7 +82,7 @@ export function readOptions(data: DOMStringMap, endpoint: string): MountOptions 
   // `data-scrub` attribute — the point is that ticking it is one word.
   if (data.scrub !== undefined) options.scrub = scrubReport;
   // The key is in the page source for anyone who looks — that is the honest
-  // shape of signing from a browser, and the README says so. It raises the
+  // shape of signing from a browser, and the documentation says so. It raises the
   // cost of a script posting to the endpoint; it authenticates nobody.
   if (data.signKey) options.sign = createSigner({ key: data.signKey });
   const extra = readExtra(data.extra);

@@ -18,7 +18,7 @@
  * the oldest one — when it is entirely outside the window, and again when the
  * serialised buffer is over `maxBytes`.
  *
- * Read the privacy section of the README before turning this on, and then read
+ * Read the privacy section of the documentation before turning this on, and then read
  * it again. A replay is a recording of a person using your application: their
  * text, their layout, their timing. `maskAllInputs` is on by default here and
  * the `data-bugbottle-mask` and `data-bugbottle-block` markers that already

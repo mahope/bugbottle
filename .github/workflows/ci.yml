@@ -502,7 +502,7 @@ jobs:
             exit 1
           fi
           # `bugbottle/server` here is one validator and nothing else, and
-          # this is the only guard CLAUDE.md's rule has: "a server bundle must
+          # this is the only guard AGENTS.md's rule has: "a server bundle must
           # never pull in DOM code". The size is the coarse half — a validator
           # that started dragging in the capture, the panel or the queue would
           # pass a kilobyte long before anybody noticed the import — and the

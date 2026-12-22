@@ -97,7 +97,7 @@ export function initPerf(options = {}) {
         // Shifts that followed a recent input are the page responding to the
         // reporter, not moving under them, and the Web Vitals definition excludes
         // them. This sums every remaining shift rather than taking the worst
-        // session window — the simplification is documented in the README, and it
+        // session window — the simplification is described in the documentation, and it
         // reads high rather than low, which is the safe direction for evidence.
         observe("layout-shift", (entry) => {
             if (!entry.hadRecentInput)

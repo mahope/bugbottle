@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Usage: npm run release -- patch|minor|major|<x.y.z>
 //
-// Everything a release needs, in the order CLAUDE.md lists it, so nothing is
+// Everything a release needs, in the order AGENTS.md lists it, so nothing is
 // forgotten by hand: bump package.json, move the Unreleased changelog section
-// under a dated heading, point the README install refs and the landing-page
-// stamps at the new version, rebuild dist (the CI guard refuses a stale one),
+// under a dated heading, point the README and reference install refs and the
+// landing-page stamps at the new version, rebuild dist (the CI guard refuses a stale one),
 // commit, tag vX.Y.Z and push. CI then publishes to npm through Trusted
 // Publishing and creates the GitHub release.
 import { execSync } from "node:child_process";
@@ -45,7 +45,7 @@ edit("CHANGELOG.md", (t) => {
   return t.replace(/^## Unreleased\r?\n/m, (m) => `${m}\n## ${version} — ${today}\n`);
 });
 
-// README and landing pages: tagged install refs, the version stamp, and the
+// README, reference and landing pages: tagged install refs, the version stamp, and the
 // link from that stamp to the release on /docs/changelog/, whose anchor is the
 // version with hyphens for dots (scripts/build-docs.mjs writes them that way).
 const anchor = (v) => v.replace(/\./g, "-");
@@ -62,6 +62,7 @@ const refs = (t) =>
 // tag.
 for (const f of [
   "README.md",
+  "docs/reference.md",
   "site/index.html",
   "site/da/index.html",
   "site/da/kom-i-gang.md",

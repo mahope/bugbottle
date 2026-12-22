@@ -142,7 +142,7 @@ export type MountOptions = {
     /**
      * Open the panel when the reporter shakes the phone. Off by default, because
      * on iOS it needs a permission the application has to ask for from a button
-     * of its own — see `requestShakePermission` and the README.
+     * of its own — see `requestShakePermission` and the documentation.
      *
      * The same seam as `annotate`: hand in the detector and only the pages that
      * want the gesture carry it. `shake: onShake` from `bugbottle/shake` takes
@@ -212,7 +212,7 @@ export type MountOptions = {
      * Signs the body before it is sent. Pass the signer:
      * `import { createSigner } from "bugbottle/sign"; sign: createSigner({ key })`.
      * A key in the browser is public, so this deters spam rather than
-     * authenticating anybody. See the README.
+     * authenticating anybody. See the documentation.
      */
     sign?: SendOptions["sign"];
     /**

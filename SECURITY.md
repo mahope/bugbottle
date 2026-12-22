@@ -79,4 +79,5 @@ was not.
   `data-bugbottle-mask`. If a screenshot could still contain someone else's
   data, say so next to the checkbox, or leave the screenshot option out.
 
-The README section *Please read this part* covers this in more detail.
+The documentation covers this in more detail under
+[Please read this part](https://bugbottle.dev/docs/please-read-this-part/).

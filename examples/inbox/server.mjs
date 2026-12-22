@@ -100,7 +100,7 @@ const auditLog = (process.env.AUDIT_LOG ?? "").trim() === "1";
  * across a restart: `rate()` over a series whose first sample is the first
  * refusal reads that refusal as no change at all. Naming the whole set here
  * costs eleven lines in a scrape and makes every one of them a series from the
- * first request onwards. The order is the order the main README lists them in.
+ * first request onwards. The order is the order the documentation lists them in.
  */
 const DECISION_REASONS = [
   "stored",

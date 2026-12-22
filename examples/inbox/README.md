@@ -74,7 +74,7 @@ reports until it restarts — one process per directory.
 None of that is special to the example. `fileStore({ dir, maxReports,
 maxAgeDays })` is in `bugbottle/server`, and `list()`, `read(id)`, `remove(id)`
 and `prune()` are there for whoever wants a different page over the same
-directory — see *Receiving a report* in the main README.
+directory — see [Receiving a report](https://bugbottle.dev/docs/receiving-a-report/) in the documentation.
 
 ### What is deleted, and when
 
@@ -242,7 +242,7 @@ Three families, and each of them answers a different question:
 | `bugbottle_last_report_timestamp_seconds` | When the newest stored report arrived, in seconds, or 0 on an empty inbox. `time() - bugbottle_last_report_timestamp_seconds` is its age, which is the thing worth alerting on: an endpoint that has quietly stopped receiving looks exactly like a quiet week |
 
 The counters come from `onDecision` — the same hook `AUDIT_LOG` prints, and
-*Knowing what it decided* in the main README has the eleven words and what each
+*Knowing what it decided* in the documentation has the eleven words and what each
 of them means. They are counted whether or not the audit log is on. They live
 in memory, so a restart is a reset; that is what a counter is, and it is why
 this stays an example with no dependency and no state of its own. The gauges
@@ -381,7 +381,7 @@ gives, on stdout, which is where Docker keeps logs:
 ```
 
 That is `handleReport`'s `onDecision` hook and nothing else — *Knowing what it
-decided* in the main README has the eleven `reason` words. `address` is the
+decided* in the documentation has the eleven `reason` words. `address` is the
 caller as `TRUST_PROXY` resolves it, so it is the same address the rate limit
 counted against. The same hook feeds `/metrics`, which counts every decision
 whether this is on or not: a line naming a caller is a second copy of
@@ -449,7 +449,7 @@ minutes.
 
 ## Please read this part
 
-Verbatim from the main README, because this example is exactly the situation
+Verbatim from the documentation, because this example is exactly the situation
 it warns about — the pictures are on disk, and the disk is the bucket now:
 
 > A screenshot of your application contains whatever the reporter could see. In a

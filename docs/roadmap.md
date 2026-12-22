@@ -18,6 +18,11 @@ frames and the wider context added about 0.45 kB that every consumer pays for.
 
 ## Already shipped
 
+**Unreleased** — the README is a quickstart of about 8 kB and the reference
+lives in `docs/reference.md`, the source of bugbottle.dev/docs, which takes
+about 400 kB off the unpacked npm package. Every link on the site and from the
+README into it is followed by a test (#240).
+
 **Unreleased** — the project is actively maintained again after the pause in
 November, and bugbottle.dev has a privacy policy and terms in English and
 Danish.
@@ -236,7 +241,7 @@ so the confirmation reached sighted reporters and no screen reader.
 requests are seams rather than a `Map` in one process, and a fleet behind a
 load balancer answers as one endpoint. `hit(key, windowMs)` for the limit,
 `get`/`set(key, entry, expiresAt)` for the dedupe, sync or async, no dependency
-and nothing bundled — the README shows a Redis-shaped example of each under
+and nothing bundled — the documentation shows a Redis-shaped example of each under
 *Running more than one instance*. Both fail open, where the replay store fails
 closed: an honest report is never refused because a shared store blinked.
 
@@ -533,7 +538,7 @@ bites. No SDK dependency.
 - ~~**The API audit and the freeze** (#62, #97).~~ Done, unreleased. The whole
   public surface is read and written up in `docs/api-audit-1.0.md` — the export
   table half of it now generated from the build by `node scripts/api-table.mjs`
-  — and the naming rules it settled are in CLAUDE.md's Conventions, where they
+  — and the naming rules it settled are in AGENTS.md's Conventions, where they
   are the API contract rather than a style preference from 1.0 on. 0.9 added
   the settled names beside the old ones; 1.0 removed the old ones:
   - #63 `SendOptions.onFailure`, #64 `QueueOptions.maxItems`, #65 the thirteen

@@ -1,7 +1,7 @@
 /**
  * One receiver for every runtime that speaks the web `Request`.
  *
- * The README's hand-written handler is still the honest way to see what
+ * The documentation's hand-written handler is still the honest way to see what
  * happens to a report, and it stays documented. This is the same sequence with
  * the boilerplate removed: authorise, bound the body, validate every field
  * through the `normalise*` helpers, optionally scrub, decide what happens to
@@ -828,7 +828,7 @@ export async function handleReport(request, options = {}) {
         }
         // A stored picture travels on as its URL: handing the bytes to a sink as
         // well would attach the same image twice, once inline and once by link.
-        // `store` sees them on the same terms, which is what the README promises:
+        // `store` sees them on the same terms, which is what the documentation promises:
         // only `"keep"` hands bytes on.
         const screenshot = mode === "keep" ? bytes : undefined;
         let id;

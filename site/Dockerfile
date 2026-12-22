@@ -2,14 +2,14 @@
 #
 # The build context is the repository ROOT, not this directory, for two
 # reasons: the demo on the page runs the real library, so `dist/` is copied in
-# and imported over HTTP, and the documentation is generated from `README.md`
-# at image build time by the first stage below. Build it with:
+# and imported over HTTP, and the documentation is generated from
+# `docs/reference.md` at image build time by the first stage below. Build it with:
 #
 #   npm run build
 #   docker build -f site/Dockerfile -t bugbottle-site .
 #
-# Nothing under site/docs/ is committed. The README is the only copy of that
-# text, and generating it here means a README edit ships with the next deploy
+# Nothing under site/docs/ is committed. That file is the only copy of that
+# text, and generating it here means an edit to it ships with the next deploy
 # without anyone remembering a step.
 
 FROM node:22-alpine AS docs
@@ -21,11 +21,11 @@ WORKDIR /build
 # image that is served.
 RUN apk add --no-cache git
 
-# The lockfile first, so the install layer survives a README edit.
+# The lockfile first, so the install layer survives a documentation edit.
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
 
-COPY README.md ./
+COPY docs/reference.md ./docs/
 # Both scripts, not one. `build-docs.mjs` imports `./page-descriptions.mjs` for
 # the per-page `<meta name="description">` strings, so copying only the entry
 # point fails the build with ERR_MODULE_NOT_FOUND — see the note on the
@@ -38,7 +38,7 @@ COPY scripts/build-docs.mjs scripts/page-descriptions.mjs scripts/protect-at.mjs
 COPY CHANGELOG.md ./
 # Every Markdown the run reads: the two comparison pages, the Danish
 # getting-started and privacy pages, and the two that are their own files
-# rather than README sections (`/self-hosted/` and `/support/`). Each is a
+# rather than reference sections (`/self-hosted/` and `/support/`). Each is a
 # `source:` in the script's `STANDALONE` list, and a `source:` that is not
 # copied here is a build that fails on a file it cannot read — which is what
 # took the site down from 27/9 23:32, when `/support/` was added and this line
@@ -49,12 +49,12 @@ COPY site/da/sammenlign.md site/da/kom-i-gang.md site/da/privatliv.md site/da/pr
 # reads the picture's own IHDR to give the `<img>` its intrinsic `width` and
 # `height`, so an `<img>` whose size it cannot measure renders without them and
 # the paragraph under it jumps once the file lands. That is the layout shift the
-# performance floor in CLAUDE.md is about, and it is invisible from here: the
+# performance floor in AGENTS.md is about, and it is invisible from here: the
 # docs stage still succeeds and the page still serves the picture, so nothing in
 # a green build says the attributes are missing. Live did exactly that between
 # 28/9 13:5x and 17:30 — `/docs/install/` answered 200 with the image and without
 # its size, while the same build in the repository has both.
-# `tests/site-image.test.ts` reads the README for the pictures it points at and
+# `tests/site-image.test.ts` reads the reference for the pictures it points at and
 # fails when one is not named here, so a second shot cannot repeat this quietly.
 COPY site/panel-narrow.png ./site/
 # The history, for the sitemap's dates. Last, because it changes with every
