@@ -17,23 +17,13 @@
  * `bugbottle/annotate`, over a picture that never leaves the tab.
  */
 
-import { createAnnotator } from "/dist/annotate.js";
-import { initConsoleBuffer } from "/dist/index.js";
-import { da, en } from "/dist/locales.js";
-import { toMarkdown } from "/dist/markdown.js";
-import { mountBugbottle } from "/dist/ui/index.js";
-
 const danish = document.documentElement.lang === "da";
-const locale = danish ? da : en;
 const out = document.getElementById("payload");
 
 /* Asked once, read everywhere on this page: the reveal below never starts,
    and the scroll to the payload jumps instead of gliding. CSS cannot reach a
    scroll a script asks for, so this is the only way to honour it. */
 const stillness = window.matchMedia("(prefers-reduced-motion: reduce)");
-
-// So the console section of the payload has something honest in it.
-initConsoleBuffer();
 
 /** The last body the widget tried to POST, parsed back from the request. */
 let lastReport = null;
@@ -132,53 +122,116 @@ async function drawDemoPicture(_root, options) {
   return canvas.toDataURL("image/png");
 }
 
+/*
+ * The panel is imported rather than loaded with the page: on a phone nothing of
+ * it shows on the first screen, and mounting it there is the longest task the
+ * page has. Every caller gets the same widget.
+ */
+let mounting = null;
+const mountPanel = () => (mounting ??= loadPanel());
+
+async function loadPanel() {
+  const [
+    { createAnnotator },
+    { initConsoleBuffer },
+    { da, en },
+    { toMarkdown },
+    { mountBugbottle },
+  ] = await Promise.all([
+    import("/dist/annotate.js"),
+    import("/dist/index.js"),
+    import("/dist/locales.js"),
+    import("/dist/markdown.js"),
+    import("/dist/ui/index.js"),
+  ]);
+  const locale = danish ? da : en;
+
+  // So the console section of the payload has something honest in it.
+  initConsoleBuffer();
+
+  const widget = mountBugbottle({
+    endpoint: "/this-endpoint-does-not-exist",
+    fetch: demoFetch,
+    locale,
+    // The renderer above, and the editor that marks what it drew. Both are handed
+    // in rather than imported by the library, so an application that wants
+    // neither pays for neither.
+    screenshot: drawDemoPicture,
+    annotate: createAnnotator,
+    texts: {
+      intro: danish
+        ? "Det her er en demo. Rapporten forlader ikke din browser — den bliver vist på siden."
+        : "This is a demo. The report never leaves your browser — it is rendered on the page.",
+      // The locale's own wording is "the picture shows this page as you see it
+      // now", which is true of a capture and not of this drawing. The demo says
+      // what it really attaches.
+      screenshot: danish ? "Vedhæft det tegnede billede" : "Attach the drawn picture",
+      screenshotNote: danish
+        ? "Siden tegner et forenklet billede af sig selv — den er ikke fotograferet."
+        : "The page draws a simplified picture of itself. Nothing is photographed.",
+    },
+    // The seal red the page uses. It carries white text in both schemes.
+    theme: { position: "bottom-right", primary: "#a8102b", onPrimary: "#ffffff" },
+    onSent() {
+      out.textContent = lastReport
+        ? toMarkdown(lastReport, { facts: { Demo: "bugbottle.dev" } })
+        : "";
+      const copyPayload = out.parentElement.querySelector(".copy");
+      if (copyPayload) copyPayload.hidden = !out.textContent;
+      out.scrollIntoView({ block: "nearest", behavior: stillness.matches ? "auto" : "smooth" });
+    },
+  });
+
+  // While the panel is open the demo section says so, by lifting off the paper.
+  // The panel keeps `aria-expanded` on its trigger up to date, so that attribute
+  // is the honest source rather than a guess from our own button.
+  const trigger = document.querySelector("[data-bugbottle]")?.shadowRoot?.querySelector(".trigger");
+  if (trigger) {
+    const sync = () =>
+      document.documentElement.classList.toggle(
+        "panel-open",
+        trigger.getAttribute("aria-expanded") === "true",
+      );
+    new MutationObserver(sync).observe(trigger, {
+      attributes: true,
+      attributeFilter: ["aria-expanded"],
+    });
+    sync();
+  }
+  return widget;
+}
+
 // On a phone the corner button would sit on top of the first screen, which has
 // an "Open the panel" button of its own. style.css hides the corner one while
-// this class is set, so it appears as the hero's button leaves the screen.
+// this class is set, so it arrives as the hero's button leaves the screen, and
+// that is also when a phone fetches the panel.
+const phone = window.matchMedia("(max-width: 48rem)");
 const heroActions = document.querySelector(".hero .actions");
 if (heroActions && "IntersectionObserver" in window) {
-  const inView = (on) => document.documentElement.classList.toggle("hero-actions-in-view", on);
-  inView(true);
-  new IntersectionObserver(([entry]) => inView(entry.isIntersecting)).observe(heroActions);
+  document.documentElement.classList.add("hero-actions-in-view");
+  new IntersectionObserver(([entry]) => {
+    document.documentElement.classList.toggle("hero-actions-in-view", entry.isIntersecting);
+    if (!entry.isIntersecting || !phone.matches) void mountPanel();
+  }).observe(heroActions);
+} else {
+  void mountPanel();
 }
 
-const widget = mountBugbottle({
-  endpoint: "/this-endpoint-does-not-exist",
-  fetch: demoFetch,
-  locale,
-  // The renderer above, and the editor that marks what it drew. Both are handed
-  // in rather than imported by the library, so an application that wants
-  // neither pays for neither.
-  screenshot: drawDemoPicture,
-  annotate: createAnnotator,
-  texts: {
-    intro: danish
-      ? "Det her er en demo. Rapporten forlader ikke din browser — den bliver vist på siden."
-      : "This is a demo. The report never leaves your browser — it is rendered on the page.",
-    // The locale's own wording is "the picture shows this page as you see it
-    // now", which is true of a capture and not of this drawing. The demo says
-    // what it really attaches.
-    screenshot: danish ? "Vedhæft det tegnede billede" : "Attach the drawn picture",
-    screenshotNote: danish
-      ? "Siden tegner et forenklet billede af sig selv — den er ikke fotograferet."
-      : "The page draws a simplified picture of itself. Nothing is photographed.",
-  },
-  // The seal red the page uses. It carries white text in both schemes.
-  theme: { position: "bottom-right", primary: "#a8102b", onPrimary: "#ffffff" },
-  onSent() {
-    out.textContent = lastReport
-      ? toMarkdown(lastReport, { facts: { Demo: "bugbottle.dev" } })
-      : "";
-    const copyPayload = out.parentElement.querySelector(".copy");
-    if (copyPayload) copyPayload.hidden = !out.textContent;
-    out.scrollIntoView({ block: "nearest", behavior: stillness.matches ? "auto" : "smooth" });
-  },
+document.getElementById("demo-open")?.addEventListener("click", async () => {
+  (await mountPanel()).open();
 });
 
-const openButton = document.getElementById("demo-open");
-if (openButton) {
-  openButton.addEventListener("click", () => widget.open());
-}
+// The hero's button is a link to the demo, so it still goes somewhere without
+// JavaScript. With it, the reader lands there with the panel open. Following
+// the link as well would take the focus back out of the panel.
+document.querySelector('.hero a[href="#demo"]')?.addEventListener("click", async (event) => {
+  event.preventDefault();
+  const widget = await mountPanel();
+  document
+    .getElementById("demo")
+    .scrollIntoView({ behavior: stillness.matches ? "auto" : "smooth" });
+  widget.open();
+});
 
 /*
  * The rest of this file is the page, not the library: two small pieces of
@@ -202,24 +255,6 @@ if (sections.length && "IntersectionObserver" in window && !stillness.matches) {
     { rootMargin: "0px 0px -12% 0px" },
   );
   for (const section of sections) seen.observe(section);
-}
-
-// While the panel is open the demo section says so, by lifting off the paper.
-// The panel keeps `aria-expanded` on its trigger up to date, so that attribute is
-// the honest source rather than a guess from our own button.
-const host = document.querySelector("[data-bugbottle]");
-const trigger = host && host.shadowRoot && host.shadowRoot.querySelector(".trigger");
-if (trigger) {
-  const sync = () =>
-    document.documentElement.classList.toggle(
-      "panel-open",
-      trigger.getAttribute("aria-expanded") === "true",
-    );
-  new MutationObserver(sync).observe(trigger, {
-    attributes: true,
-    attributeFilter: ["aria-expanded"],
-  });
-  sync();
 }
 
 // A copy button on every code slab, including the payload the demo renders.

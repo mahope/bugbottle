@@ -45,8 +45,9 @@ attribute needs a major version, and a new entry point needs a minor one.
   tag to 1.0.1, and their size table carried 1.0's figures under 1.1.0's name.
   The release script now moves the date and the pin, a test compares them with
   `package.json` and this file, and the sizes are measured again (#247).
-- The demo on the landing page no longer blocks the main thread for about
-  300 ms while the page loads (#247).
+- The demo on the landing page no longer blocks the main thread while the page
+  loads: its picture is drawn without the GPU, and a phone fetches the panel
+  when it is about to show it. "Open the panel" in the hero opens it (#247).
 - Isolate throwing element-picker hover observers so clicks, Escape and abort
   still clean up and settle the selection promise within the existing UI
   bundle budget (#196).

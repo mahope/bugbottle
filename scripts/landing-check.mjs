@@ -7,6 +7,7 @@
  *     the WordPress plugin and the Marketplace action.
  *   - The corner button of the demo panel covers none of the text on that
  *     screen.
+ *   - The hero's "Open the panel" opens it.
  *   - At 390 pixels every link and button is at least 44x44, and no two of
  *     them claim the same spot. Offenders are listed, not counted. The panel
  *     itself is closed; its own controls are `scripts/a11y-audit.mjs`'s.
@@ -56,6 +57,11 @@ if (!origin) {
   origin = `http://127.0.0.1:${server.address().port}`;
 }
 
+const CORNER_SHOWS = () =>
+  document
+    .querySelector("[data-bugbottle=ui]")
+    ?.shadowRoot.querySelector(".trigger")
+    .checkVisibility({ visibilityProperty: true });
 const MINIMUM = 44;
 const COMMAND = "npm i bugbottle";
 const LINKS = [
@@ -84,8 +90,7 @@ function readFirstScreen(command, links) {
   }
 
   const corner = document.querySelector("[data-bugbottle=ui]")?.shadowRoot?.querySelector(".trigger");
-  if (!corner) problems.push("the demo panel did not mount");
-  else if (corner.checkVisibility({ visibilityProperty: true })) {
+  if (corner?.checkVisibility({ visibilityProperty: true })) {
     const box = corner.getBoundingClientRect();
     const text = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
@@ -163,6 +168,8 @@ for (const path of ["/", "/da/"]) {
     await tab.goto(origin + path, { waitUntil: "networkidle0" });
     const label = `${path} ${width}x${height}`;
 
+    // On a desktop the corner button is there from the start.
+    if (!phone) await tab.waitForFunction(CORNER_SHOWS, { timeout: 5000 });
     const problems = await tab.evaluate(readFirstScreen, COMMAND, LINKS);
     const button = await tab.$(".install button");
     if (button) {
@@ -177,12 +184,26 @@ for (const path of ["/", "/da/"]) {
     report(`${label} first screen`, problems, "complete, nothing covered");
 
     if (phone) {
-      // Past the hero, where the corner button is showing and is a target too.
+      // Past the hero, where the corner button arrives and is a target too.
       await tab.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-      await new Promise((done) => setTimeout(done, 200));
+      await tab.waitForFunction(CORNER_SHOWS, { timeout: 5000 });
       const { count, problems: small } = await tab.evaluate(readTargets, MINIMUM);
       report(`${label} targets`, small, `${count} at ${MINIMUM}x${MINIMUM} or more`);
     }
+
+    // The hero's button opens the panel, with the reader ready to type.
+    await tab.evaluate(() => window.scrollTo(0, 0));
+    await tab.click('.hero a[href="#demo"]');
+    const opened = await tab
+      .waitForFunction(
+        () =>
+          document.querySelector("[data-bugbottle=ui]")?.shadowRoot.activeElement?.matches("textarea"),
+        { timeout: 5000 },
+      )
+      .then(() => [], () => ["the hero's button did not open the panel"]);
+    const top = await tab.evaluate(() => document.getElementById("demo").getBoundingClientRect().top);
+    if (Math.abs(top) > 2) opened.push(`the demo section landed ${Math.round(top)} px from the top`);
+    report(`${label} open`, opened, "the panel opens over the demo and takes the focus");
     await tab.close();
   }
 }

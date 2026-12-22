@@ -124,6 +124,12 @@ Nothing is sent anywhere, and no endpoint exists on the host.
 `mountBugbottle` takes that `fetch` option for exactly this reason; it is
 passed straight through to `sendReport`.
 
+`demo.js` imports the panel when it is needed rather than with the page. On a
+desktop that is at once, because the corner button is on the first screen; on a
+phone it is when the hero's buttons leave the screen or one of the two "Open
+the panel" buttons is pressed. The one in the hero is a link to `#demo`, so it
+goes somewhere without JavaScript too; with it, the panel opens over the demo.
+
 ### The picture the demo draws
 
 `html-to-image` is not loaded here and never will be: a public page has nowhere
