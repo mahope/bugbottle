@@ -155,21 +155,25 @@ spurgte, hvilke id'er, hvornår, og hvad vi svarede", skriver du selv.
   de nøgler du selv har givet dem som argumenter — aldrig hentet ud af miljøet
   bag din ryg.
 
-Webstedet [bugbottle.dev](https://bugbottle.dev) lover det samme om sig selv, og
-her er løftet håndhævet i stedet for påstået. `site/security-headers.conf`
+Webstedet [bugbottle.dev](https://bugbottle.dev) holder sig tæt på det samme
+løfte, og her er det håndhævet i stedet for påstået. Det sætter ingen cookies, og
+den eneste anden server, det taler med, er vores egen besøgstæller. `site/security-headers.conf`
 lægger den her linje på hvert eneste svar:
 
 ```
-Content-Security-Policy: default-src 'self'; img-src 'self' data:;
+Content-Security-Policy: default-src 'self';
+  script-src 'self' https://stats.mahoje.dk;
+  connect-src 'self' https://stats.mahoje.dk; img-src 'self' data:;
   style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none';
   base-uri 'self'; form-action 'self'
 ```
 
-`default-src 'self'` betyder, at intet script, ingen stilart, ingen skrifttype,
-intet billede og ingen forbindelse må komme andre steder fra end den server:
-sidens to skrifttyper ligger på den selv, der er ingen statistik at blokere, og
-browseren afviser det første kald, der ville bryde løftet. De to direktiver, der
-er bredere, hører til demopanelet og ikke til siden — `data:`-billeder, fordi et
+`default-src 'self'` betyder, at ingen stilart, ingen skrifttype og intet billede
+må komme andre steder fra end den server, og sidens to skrifttyper ligger på den
+selv. Scripts og forbindelser må også gå til `stats.mahoje.dk`, den cookiefri
+Umami, vi selv hoster i EU, og browseren afviser et kald til enhver anden server.
+Hvad tælleren modtager, står i [privatlivspolitikken](/da/privatlivspolitik/). De
+to direktiver, der er bredere af en anden grund, hører til demopanelet og ikke til siden — `data:`-billeder, fordi et
 skærmbillede ankommer som en data-adresse, og indlejret stil, fordi panelet
 lægger sin stilart ind i en shadow root. Det er webstedets politik og ikke
 bibliotekets: din egen applikation skriver sin egen, og bugbottle har ikke brug

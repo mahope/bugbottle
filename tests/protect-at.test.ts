@@ -78,8 +78,8 @@ test("no hand-written page in site/ publishes a jsDelivr URL with a raw at-sign"
      write-site test below. What is checked here is the HTML a human edits,
      which no build step ever revisits. */
   const handWritten = htmlFilesIn("site").filter(
-    (path) => !/^site\/(docs|compare|support|self-hosted)\//.test(path) &&
-      !/^site\/da\/(kom-i-gang|privatliv|sammenlign)\//.test(path),
+    (path) => !/^site\/(docs|compare|support|self-hosted|privacy|terms)\//.test(path) &&
+      !/^site\/da\/(kom-i-gang|privatliv|sammenlign|privatlivspolitik|vilkaar)\//.test(path),
   );
   assert.ok(handWritten.length >= 2, `found the landing pages, got ${handWritten.length}`);
 

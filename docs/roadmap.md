@@ -18,6 +18,10 @@ frames and the wider context added about 0.45 kB that every consumer pays for.
 
 ## Already shipped
 
+**Unreleased** — the project is actively maintained again after the pause in
+November, and bugbottle.dev has a privacy policy and terms in English and
+Danish.
+
 **Unreleased** — send failure observers have a separate one-second completion
 budget, retaining the original delivery error even when persistence hangs (#187).
 **Unreleased** — file-store entry snapshots isolate caller mutations from

@@ -2,8 +2,8 @@
  * A docs page that shows a bare sentence where a picture belongs reads as a
  * broken page, and the picture in question is the panel — the product. The
  * renderer used to answer *every* `![]()` with its alt text, on the strength
- * of the promise in the footer that the site makes no external request. That
- * promise is about the host, not about images: a picture served from
+ * of the rule that a page loads nothing from a third party. That
+ * rule is about the host, not about images: a picture served from
  * bugbottle.dev is this site asking itself for a file, which is exactly what
  * the landing page's own panel shot already does.
  *

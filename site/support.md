@@ -73,7 +73,8 @@ After that, in the order that helps:
 
 ## Donating
 
-Stripe handles the money, and bugbottle never sees a card number or an address:
+Stripe handles the money, and your card number never reaches us. What we can see
+is in the [privacy policy](/privacy/#if-you-donate):
 
 [**donate at bugbottle.dev**](https://donate.stripe.com/7sYeVcbn50wieFM8gDbMQ0c)
 

@@ -62,14 +62,25 @@ test("the image ships the hooks file", () => {
 });
 
 /** `site/visit-counter.js` run against a fake window; returns what a page would have. */
-function load(origin = "https://bugbottle.dev") {
-  const url = new URL(origin);
+function load(address = "https://bugbottle.dev", session: Map<string, string> | null = new Map()) {
+  const url = new URL(address);
   const listeners: Record<string, { fn: (e: unknown) => void; capture: unknown }[]> = {};
   const timers: (() => void)[] = [];
   const sandbox: Record<string, unknown> = {
     URL,
     URLSearchParams,
-    location: { origin: url.origin, host: url.host },
+    location: { origin: url.origin, host: url.host, pathname: url.pathname, search: url.search },
+    /* `null` is a browser that refuses storage, which throws rather than answering null. */
+    sessionStorage: {
+      getItem: (key: string) => {
+        if (!session) throw new Error("storage is refused");
+        return session.get(key) ?? null;
+      },
+      setItem: (key: string, value: string) => {
+        if (!session) throw new Error("storage is refused");
+        session.set(key, value);
+      },
+    },
     document: {
       addEventListener: (type: string, fn: (e: unknown) => void, capture: unknown) => {
         (listeners[type] ??= []).push({ fn, capture });
@@ -147,10 +158,11 @@ test("a click on an external link or a file is reported with its address", () =>
   onAux(click(link("https://example.org/"), "auxclick", 2));
   assert.deepEqual(plain(calls), [
     ["Outbound Link: Click", { url: "https://github.com/mahope/bugbottle" }],
+    ["github-klik", { url: "https://github.com/mahope/bugbottle", kilde: "ingen-utm" }],
     ["File Download", { url: "https://bugbottle.dev/files/report.pdf" }],
   ]);
   onAux(click(link("https://example.org/"), "auxclick", 1));
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
 });
 
 test("a click before the tracker has loaded waits for it, and nothing ever throws", () => {
@@ -172,4 +184,69 @@ test("a click before the tracker has loaded waits for it, and nothing ever throw
     assert.ok(runs <= 40, "the retries must stop");
   }
   assert.equal(runs, 30);
+});
+
+const DONATE = "https://donate.stripe.com/7sYeVcbn50wieFM8gDbMQ0c";
+/** Clicks `href` on a page and returns the link afterwards with the events it sent. */
+function follow(href: string, ctx: Ctx, type: "click" | "auxclick" = "click") {
+  const calls: unknown[][] = [];
+  ctx.sandbox.umami = { track: (...args: unknown[]) => calls.push(args) };
+  const a = link(href);
+  const event = click(a, type, type === "auxclick" ? 1 : 0);
+  handler(ctx, type)(event);
+  return { a, event, calls: plain(calls) };
+}
+
+test("a donation link carries the page, the source and the campaign tags, and is counted", () => {
+  const ctx = load("https://bugbottle.dev/support/?utm_source=newsletter&utm_campaign=dec&token=SECRET");
+  const { a, event, calls } = follow(DONATE, ctx);
+  const expected = `${DONATE}?utm_source=newsletter&utm_campaign=dec&client_reference_id=bugbottle_support_newsletter`;
+  assert.equal(a.href, expected);
+  assert.deepEqual(calls, [
+    ["Outbound Link: Click", { url: DONATE }],
+    ["checkout-klik", { produkt: "bugbottle-donation", kilde: "newsletter" }],
+  ]);
+  handler(ctx, "click")(event);
+  assert.equal(a.href, expected, "a second click does not add the tags twice");
+  assert.equal(follow(DONATE, ctx, "auxclick").a.href, expected, "nor does a middle click lose them");
+});
+
+test("the tags of the first tagged page follow the visitor to the next one", () => {
+  const session = new Map<string, string>();
+  load("https://bugbottle.dev/?utm_source=linkedin&utm_medium=social", session);
+  const { a } = follow(DONATE, load("https://bugbottle.dev/support/?utm_source=other", session));
+  assert.equal(
+    a.href,
+    `${DONATE}?utm_source=linkedin&utm_medium=social&client_reference_id=bugbottle_support_linkedin`,
+  );
+  const npm = follow("https://www.npmjs.com/package/bugbottle", load("https://bugbottle.dev/da/", session));
+  assert.deepEqual(npm.calls[1], [
+    "npm-klik",
+    { url: "https://www.npmjs.com/package/bugbottle", kilde: "linkedin" },
+  ]);
+  assert.equal(npm.a.href, "https://www.npmjs.com/package/bugbottle", "only the donation link is rewritten");
+});
+
+test("a visit without campaign tags stores nothing", () => {
+  const session = new Map<string, string>();
+  const { a } = follow(DONATE, load("https://bugbottle.dev/?ref=x&token=SECRET", session));
+  assert.equal(session.size, 0);
+  assert.equal(a.href, `${DONATE}?client_reference_id=bugbottle_home`);
+});
+
+test("a hostile or endless tag is cut down to what Stripe accepts", () => {
+  const source = encodeURIComponent(`a@b.dk <script>${"x".repeat(5000)}`);
+  const { a } = follow(DONATE, load(`https://bugbottle.dev/docs/api/?utm_source=${source}`));
+  const params = new URL(a.href).searchParams;
+  assert.match(params.get("utm_source") ?? "", /^[A-Za-z0-9_-]{150}$/);
+  assert.match(params.get("client_reference_id") ?? "", /^bugbottle_docs-api_[A-Za-z0-9_-]{1,181}$/);
+  assert.ok((params.get("client_reference_id") ?? "").length <= 200);
+});
+
+test("refused or corrupt storage still counts the click and follows the link", () => {
+  for (const session of [null, new Map([["bugbottle-utm", "{not json"]])]) {
+    const { a, calls } = follow(DONATE, load("https://bugbottle.dev/support/?utm_source=x", session));
+    assert.equal(a.href, `${DONATE}?utm_source=x&client_reference_id=bugbottle_support_x`);
+    assert.equal(calls.length, 2);
+  }
 });

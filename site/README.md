@@ -4,13 +4,15 @@ The site at [bugbottle.dev](https://bugbottle.dev): a landing page in English
 at `/` and Danish at `/da/`, the English documentation at `/docs/`, the
 changelog at `/docs/changelog/`, a comparison page in both languages at
 `/compare/` and `/da/sammenlign/`, a privacy checklist in both languages at
-`/docs/privacy-checklist/` and `/da/privatliv/`, and one Danish
-getting-started page at `/da/kom-i-gang/`. The
+`/docs/privacy-checklist/` and `/da/privatliv/`, one Danish
+getting-started page at `/da/kom-i-gang/`, and the site's own privacy policy
+and terms at `/privacy/` and `/terms/`, in Danish at `/da/privatlivspolitik/`
+and `/da/vilkaar/`. The
 landing pages are static HTML written by hand; the documentation, the
 changelog, the comparison, `sitemap.xml` and `robots.txt` are generated when
-the image is built. No framework, no analytics, no
-cookies, and no external request of any kind: the two typefaces are served
-from this host and the favicon is an inline SVG.
+the image is built. No framework and no cookies, and one external host: the
+self-hosted Umami visit counter on `stats.mahoje.dk`. The two typefaces are
+served from this host and the favicon is an inline SVG.
 
 | File | Role |
 |---|---|
@@ -21,7 +23,7 @@ from this host and the favicon is an inline SVG.
 | `demo.js` | Mounts the real `bugbottle/ui` panel with a fake `fetch`, a picture it draws itself and the annotator over it, plus the scroll reveal and the copy buttons on the code slabs |
 | `docs.js` | The documentation pages only: copy buttons, the search field, the topic list closing on a phone, and the current heading in "On this page" |
 | `playground.js` | The theme playground on `/docs/languages-and-branding/` and nowhere else: labelled controls over a real panel, and the code to copy. See "The theme playground" below |
-| `visit-counter.js` | The two hooks for the Umami visit counter every page loads from `stats.mahoje.dk`: the `umamiBeforeSend` scrub (path and `utm_*`/`ref` only, never other query parameters) and the outbound-link and file-download events. A file because the CSP allows no inline script. See "The Content-Security-Policy" below |
+| `visit-counter.js` | The two hooks for the Umami visit counter every page loads from `stats.mahoje.dk`: the `umamiBeforeSend` scrub (path and `utm_*`/`ref` only, never other query parameters), the outbound-link and file-download events, and where a click on the donation, GitHub or npm link came from. A file because the CSP allows no inline script. See "The Content-Security-Policy" below |
 | `fonts/` | The four woff2 faces the page is set in, latin only. See "The typefaces" below |
 | `docs/` | **Generated, never committed.** Written by `scripts/build-docs.mjs`; see "The documentation" below |
 | `docs/search.json` | **Generated, never committed.** The search index the field in the sidebar reads; see "The search" below |
@@ -29,6 +31,8 @@ from this host and the favicon is an inline SVG.
 | `da/sammenlign.md` | The same page in Danish, written for a Danish reader rather than translated |
 | `da/kom-i-gang.md` | The Danish getting-started page, as Markdown: three routes to a first report and the privacy part in Danish. See "Kom i gang" below |
 | `da/privatliv.md` | The Danish privacy checklist, as Markdown: the same page as the README's `## A privacy checklist`, in Danish. See "Privatliv" below |
+| `privacy.md`, `da/privatlivspolitik.md`, `terms.md`, `da/vilkaar.md` | The site's own privacy policy and terms, as Markdown, in both languages. See "The policy and the terms" below |
+| `privacy/`, `terms/`, `da/privatlivspolitik/`, `da/vilkaar/` | **Generated, never committed.** The four pages above |
 | `compare/`, `da/sammenlign/`, `da/kom-i-gang/`, `da/privatliv/` | **Generated, never committed.** The four pages above, rendered by `scripts/build-docs.mjs`; see "The comparison", "Kom i gang" and "Privatliv" below |
 | `docs/changelog/` | **Generated, never committed.** `CHANGELOG.md` rendered by the same script; see "The changelog" below |
 | `sitemap.xml`, `robots.txt` | **Generated, never committed.** Written by the same script; see "The sitemap and robots.txt" below |
@@ -80,8 +84,8 @@ monospace stack, which is a third family only in the sense that every machine
 already has it.
 
 The files came from Google Fonts and are **served from this host**, not linked
-from `fonts.googleapis.com`. The footer promises that the page makes no
-external request, and a stylesheet fetched from a third party would hand that
+from `fonts.googleapis.com`. The only other host a page contacts is our own
+visit counter, and a stylesheet fetched from a third party would hand that
 party the address of every reader of a page whose whole argument is that
 nothing sits in the middle. It is also faster: no second connection to open
 before the first line of text can be drawn.
@@ -238,8 +242,8 @@ marking the current page, an anchor on every subheading, a copy button on every
 code block, previous/next links, and an "Edit this page on GitHub" link to the
 section it came from. Links written for GitHub are rewritten: `#anchor` becomes
 the page that now holds that anchor, and a relative path becomes a blob URL.
-Images become their alt text, so the footer's promise about external requests
-stays true.
+An image on another host becomes its alt text, so a documentation page never
+loads a picture from anywhere but this site.
 
 The sidebar is a `<details>` written **open**, so a reader without JavaScript
 gets the whole list at every width, which is what the page did before there
@@ -366,8 +370,8 @@ included, parsed straight out of `site/security-headers.conf` — and runs the p
 `axe-core` over both landing pages, the English landing page again with the
 demo's panel open and the picture editor over it, the documentation index, one
 deep documentation page, the documentation index again with the search field
-holding results, the theme playground with a control moved, the two comparison pages, the Danish getting-started page, both halves of the privacy checklist, the changelog, and the landing page and the deep documentation page once more under `prefers-reduced-motion: reduce`,
-in **both colour schemes** — thirty runs. Five of those runs are states rather than pages. The
+holding results, the theme playground with a control moved, the two comparison pages, the Danish getting-started page, both halves of the privacy checklist, the changelog, the support page, the policy and the terms in both languages, and the landing page and the deep documentation page once more under `prefers-reduced-motion: reduce`,
+in **both colour schemes** — forty runs. Five of those runs are states rather than pages. The
 search state is a click, a word typed and a wait for the
 list: the results are drawn from JavaScript and nothing else on the site would
 notice a link with no accessible name in them. The annotator state opens the
@@ -506,6 +510,18 @@ Two things keep the pair honest.
   added to `BugReport` and left out of either page fails the test rather than
   quietly telling a site owner it does not exist.
 
+## The policy and the terms
+
+`/privacy/` and `/terms/` describe this site and the project; the privacy
+checklist describes the library, for somebody who puts it on their own site.
+Keep the two apart. Each has a Danish twin with `hreflang` both ways, and the
+Danish halves are not in the search index. All four are linked from every
+footer, which also carries "Mahope, CVR 39413892".
+
+The policy says what the code does, so a change to `visit-counter.js`, to the
+tracker tag, to who delivers the site or to the donation link is a change to
+both language versions in the same commit, with the date at the top moved.
+
 ## The changelog
 
 `/docs/changelog/` is `CHANGELOG.md`, rendered by the same script through the
@@ -543,9 +559,9 @@ gitignored like `site/docs/`, so a new documentation page cannot be added
 without appearing in the sitemap. The sitemap lists absolute
 `https://bugbottle.dev` URLs: the two landing pages, the documentation index
 and every documentation page, the changelog, the two comparison pages,
-`/da/privatliv/` and `/da/kom-i-gang/`. The three pairs that
-exist in both languages — the landing pages, the two comparison pages, and the
-privacy checklist in English and Danish — carry `xhtml:link` alternates for
+`/da/privatliv/`, `/da/kom-i-gang/`, and the policy and the terms. The five
+pairs that exist in both languages — the landing pages, the two comparison
+pages, the privacy checklist, the policy and the terms — carry `xhtml:link` alternates for
 `en`, `da` and `x-default` in both directions; the rest of the documentation
 exists in English only and carries none, and neither does the Danish
 getting-started page — see "Kom i gang" for why.
@@ -610,15 +626,16 @@ a missing first line is visible where a missing header is not. The check is in
 ### The Content-Security-Policy
 
 ```
-default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline';
-object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+default-src 'self'; script-src 'self' https://stats.mahoje.dk;
+connect-src 'self' https://stats.mahoje.dk; img-src 'self' data:;
+style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
 ```
 
-The footer promises the page makes no external request. `default-src 'self'`
-is that promise written where a browser enforces it: the site is static, it
-self-hosts both typefaces and its copy of `dist/`, and it speaks to nothing
-off-origin, so the strict default costs the site nothing and a third-party
-script that ever appeared in one of these files would simply not run.
+The pages speak to no other host than our own visit counter.
+`default-src 'self'` is that rule written where a browser enforces it: the site
+is static and self-hosts both typefaces and its copy of `dist/`, so the strict
+default costs the site nothing and a third-party script that ever appeared in
+one of these files would simply not run.
 
 The one exception is the visit counter: the live policy also has
 `script-src 'self' https://stats.mahoje.dk` and
@@ -630,7 +647,14 @@ allows because it is on `'self'`, defines that hook: only the path and the
 `utm_*`/`ref` tags of a page URL are sent, never the rest of a query string, and
 a referrer loses its query. The same file reports clicks on links to another
 host (`Outbound Link: Click`) and on files (`File Download`), both with a `url`
-prop. There is no inline script because the policy allows none.
+prop. Beside the first, three destinations have an event of their own:
+`checkout-klik` for the donation link (`produkt: "bugbottle-donation"` and
+`kilde`), and `github-klik` and `npm-klik` (`url` and `kilde`). `kilde` is the
+`utm_source` the visit arrived with, or `ingen-utm`. The five `utm_*` tags of the
+first tagged page are kept in `sessionStorage` (`bugbottle-utm`) until the tab is
+closed, and nothing is stored when there are none. On a click the donation link
+gets those tags and a `client_reference_id` of `bugbottle_<page>_<utm_source>`,
+cut to the characters Stripe accepts, since it drops the rest in silence. There is no inline script because the policy allows none.
 
 Two directives are wider than `'self'`, and both are the panel rather than the
 pages. `img-src` allows `data:` because a screenshot arrives as a
