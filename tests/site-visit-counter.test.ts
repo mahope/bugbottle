@@ -34,6 +34,7 @@ const HOOKS = `<script src="/visit-counter.js" defer></script>`;
 const pages: [string, string][] = [
   ["site/index.html", read("site/index.html")],
   ["site/da/index.html", read("site/da/index.html")],
+  ["site/404.html", read("site/404.html")],
   ["the head scripts/build-docs.mjs gives every generated page", read("scripts/build-docs.mjs")],
 ];
 

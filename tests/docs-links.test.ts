@@ -53,7 +53,7 @@ before(() => {
 
   const site = join(repo, "site");
   for (const file of readdirSync(site, { recursive: true, encoding: "utf8" })) {
-    if (!/(^|[\\/])index\.html$/.test(file)) continue;
+    if (!/(^|[\\/])(index|404)\.html$/.test(file)) continue;
     const path = `/${file.replace(/\\/g, "/").replace(/index\.html$/, "")}`;
     pages.set(path, readFileSync(join(site, file), "utf8"));
   }

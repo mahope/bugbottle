@@ -182,7 +182,7 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   `prefers-reduced-motion: reduce` and then reads the computed durations back
   out of the shadow root, since axe has no rule for motion — and a change to
   `site/` keeps
-  `node scripts/a11y-site.mjs` at zero over its forty page-and-scheme runs, two
+  `node scripts/a11y-site.mjs` at zero over its forty-two page-and-scheme runs, two
   of which are the same reduced-motion check on the pages —
   a console message counts there too. A change to `src/annotate.ts` also keeps
   `node scripts/annotate-smoke.mjs` green, which is the only place the blur is
@@ -222,7 +222,7 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   esbuild and weighs each against its budget, and greps the server bundle for
   DOM globals.
 - **Browser audits** — builds, generates the site, then runs `npm run a11y`
-  (axe over the panel's ten states and the site's forty page-and-scheme
+  (axe over the panel's ten states and the site's forty-two page-and-scheme
   runs, with the real security headers served, plus the reduced-motion duration
   check on both) and `npm run smoke:annotate`
   (the blur destroyed the pixels it covered), plus `npm run smoke:region`

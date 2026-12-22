@@ -7,7 +7,7 @@
  * again with the demo's panel open and the picture editor over it, the index
  * again with the search field open on results, the theme playground with a
  * control moved, the two comparison pages, the Danish getting-started page,
- * both halves of the privacy checklist, the changelog, and the landing and
+ * both halves of the privacy checklist, the changelog, the 404 page, and the landing and
  * documentation pages once more under `prefers-reduced-motion: reduce`, in both
  * colour schemes, with the pinned `axe-core`. Contrast, heading
  * order, landmarks and accessible names are all questions only a layout engine
@@ -151,6 +151,8 @@ const PAGES = [
   ["privatlivspolitik", "/da/privatlivspolitik/"],
   ["terms", "/terms/"],
   ["vilkaar", "/da/vilkaar/"],
+  /* What nginx answers a missing address with. */
+  ["not-found", "/404.html"],
   /* The landing page and a documentation page under
      `prefers-reduced-motion: reduce`. The landing page is the one with the
      reveal, the demo's panel and a scroll a script asks for; the documentation

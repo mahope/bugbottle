@@ -9,7 +9,7 @@ getting-started page at `/da/kom-i-gang/`, and the site's own privacy policy
 and terms at `/privacy/` and `/terms/`, in Danish at `/da/privatlivspolitik/`
 and `/da/vilkaar/`. The
 landing pages are static HTML written by hand; the documentation, the
-changelog, the comparison, `sitemap.xml` and `robots.txt` are generated when
+changelog, the comparison, `sitemap.xml`, `robots.txt` and `llms.txt` are generated when
 the image is built. No framework and no cookies, and one external host: the
 self-hosted Umami visit counter on `stats.mahoje.dk`. The two typefaces are
 served from this host and the favicon is an inline SVG.
@@ -17,6 +17,7 @@ served from this host and the favicon is an inline SVG.
 | File | Role |
 |---|---|
 | `index.html` | English page |
+| `404.html` | What nginx answers a missing address with, status 404. English, with a link to the Danish front page |
 | `da/index.html` | Danish page — same structure, same sections, written for a Danish reader rather than translated |
 | `style.css` | Shared by every page. Colour tokens on `:root`, redefined once for dark mode |
 | `docs.css` | The documentation pages only, loaded after `style.css` and leaning on its tokens |
@@ -35,14 +36,14 @@ served from this host and the favicon is an inline SVG.
 | `privacy/`, `terms/`, `da/privatlivspolitik/`, `da/vilkaar/` | **Generated, never committed.** The four pages above |
 | `compare/`, `da/sammenlign/`, `da/kom-i-gang/`, `da/privatliv/` | **Generated, never committed.** The four pages above, rendered by `scripts/build-docs.mjs`; see "The comparison", "Kom i gang" and "Privatliv" below |
 | `docs/changelog/` | **Generated, never committed.** `CHANGELOG.md` rendered by the same script; see "The changelog" below |
-| `sitemap.xml`, `robots.txt` | **Generated, never committed.** Written by the same script; see "The sitemap and robots.txt" below |
+| `sitemap.xml`, `robots.txt`, `llms.txt` | **Generated, never committed.** Written by the same script; see "The sitemap, robots.txt and llms.txt" below |
 | `panel-narrow.webp`, `panel-narrow.png` | A real capture of the panel, whole, in the hero, and the PNG fallback the README points at. See "The hero screenshot" below |
 | `panel-da-narrow.webp`, `panel-da-narrow.png` | The same pair from `/da/`, where the panel is in Danish |
 | `og.svg` | Source of the OpenGraph picture. Not served |
 | `og.png` | 1200x630, rendered from `og.svg`; `og:image` on both pages |
-| `nginx.conf` | Replaces `conf.d/default.conf`: `/health`, caching, gzip, and the `301` from the alias host; see "The two hosts" below |
+| `nginx.conf` | Replaces `conf.d/default.conf`: `/health`, caching, gzip, the 404 page, and the `301` from the alias host; see "Caching" and "The two hosts" below |
 | `security-headers.conf` | The security headers, in one file because nginx does not merge them. Copied to `/etc/nginx/snippets/` and included by every block in `nginx.conf`; see "The security headers" below |
-| `Dockerfile` | A `node:22-alpine` stage that generates `docs/`, then `nginx:alpine` plus these files and `dist/` |
+| `Dockerfile` | A `node:22-alpine` stage that generates `docs/`, a second one that puts the docroot together with `dist/` and hashes the asset names, then `nginx:alpine` serving it |
 
 ## The sections of the landing pages
 
@@ -376,8 +377,8 @@ included, parsed straight out of `site/security-headers.conf` — and runs the p
 `axe-core` over both landing pages, the English landing page again with the
 demo's panel open and the picture editor over it, the documentation index, one
 deep documentation page, the documentation index again with the search field
-holding results, the theme playground with a control moved, the two comparison pages, the Danish getting-started page, both halves of the privacy checklist, the changelog, the support page, the policy and the terms in both languages, and the landing page and the deep documentation page once more under `prefers-reduced-motion: reduce`,
-in **both colour schemes** — forty runs. Five of those runs are states rather than pages. The
+holding results, the theme playground with a control moved, the two comparison pages, the Danish getting-started page, both halves of the privacy checklist, the changelog, the support page, the policy and the terms in both languages, the 404 page, and the landing page and the deep documentation page once more under `prefers-reduced-motion: reduce`,
+in **both colour schemes** — forty-two runs. Five of those runs are states rather than pages. The
 search state is a click, a word typed and a wait for the
 list: the results are drawn from JavaScript and nothing else on the site would
 notice a link with no accessible name in them. The annotator state opens the
@@ -558,7 +559,7 @@ documentation says at greater length, and the ranking counts occurrences, so
 indexing all of it would put thirteen release entries above the page that
 actually documents whatever was searched for.
 
-## The sitemap and robots.txt
+## The sitemap, robots.txt and llms.txt
 
 `site/sitemap.xml` and `site/robots.txt` are written by the same script run and
 gitignored like `site/docs/`, so a new documentation page cannot be added
@@ -607,10 +608,40 @@ each: the sitemap is served as `application/xml` (its `types { }` block empties
 the MIME map so `default_type` wins over nginx's own `text/xml`), the robots
 file as `text/plain` and unlogged.
 
+`llms.txt` is the documentation index as plain text: one line per page with its
+address and its description, in the order of the sidebar. It is written from
+the same list as the index page, so a new page is in both.
+
+## Caching
+
+The HTML is served with `Cache-Control: no-cache`, and every stylesheet, script
+and font it loads has a hash of its content in the file name, such as
+`/style.d2775cdef9.css`, and is served with
+`public, max-age=31536000, immutable`. A changed file therefore has a new
+address, which the next page view asks for, and an unchanged one is never asked
+about again. The CDN in front of the site raises a short cache time to four
+hours, so a stylesheet under a plain name could be four hours older than the
+page that loaded it; a year is longer than that, and the CDN leaves it alone.
+
+`scripts/hash-assets.mjs` does it in the `docroot` stage of the Dockerfile, over
+the finished docroot. The files here keep their plain names and so do the pages
+that load them: write `href="/style.css"` as before. Fonts are hashed before the
+stylesheet that names them, so a new font moves the stylesheet too, and a page
+that loads a local file nobody hashed **fails the image build**. The hash is in
+the name rather than in a `?v=` query because the old container would answer the
+new query with the old file while a deploy is running, and a cache would then
+keep that for a year.
+
+The plain names are still in the image, for a page somebody has had open since
+an older deploy. The pictures and `/dist/` are not hashed. `demo.js` and
+`playground.js` import the library from `/dist/` under its plain names, so
+after a release the demo can run the previous build until that cache expires.
+
 ## The security headers
 
-Three headers — `X-Content-Type-Options: nosniff`, `Referrer-Policy:
-no-referrer` and a `Content-Security-Policy` — and they live in
+Five headers — `X-Content-Type-Options: nosniff`, `Referrer-Policy:
+no-referrer`, `Strict-Transport-Security`, `Permissions-Policy` and a
+`Content-Security-Policy` — and they live in
 `site/security-headers.conf` rather than in
 `nginx.conf`, because nginx does not merge `add_header` down the block chain.
 A block inherits the enclosing set only for as long as it adds no header of its
@@ -628,6 +659,12 @@ way to lose a header is to add a location that forgets the include, which is
 why the include is the first line of every block rather than buried in one:
 a missing first line is visible where a missing header is not. The check is in
 "Building and running" below: `curl -sI` every kind of URL and compare.
+
+`Strict-Transport-Security` is `max-age=31536000; includeSubDomains`, so every
+subdomain of `bugbottle.dev` has to answer over https. `Permissions-Policy`
+switches off the camera, the microphone, geolocation and the other browser
+features this site never asks for. The clipboard is not on the list, because
+the copy buttons write to it.
 
 ### The Content-Security-Policy
 
@@ -676,7 +713,8 @@ the panel 800px wide with no padding — an unstyled form in the document flow.
 Nothing in `site/*.html`, `demo.js`, `docs.js` or the generated documentation
 carries an inline style or an inline script, so `'unsafe-inline'` is the
 panel's cost alone; the pages themselves would be served by `style-src 'self'`
-today. `object-src 'none'` because there are no plugins,
+today. It can go once the panel works under a policy without it, which is a
+change to the library and has to ship first. `object-src 'none'` because there are no plugins,
 `frame-ancestors 'none'` because nobody frames this site, `base-uri 'self'` so
 an injected `<base>` cannot re-point every relative URL, and
 `form-action 'self'` because the site posts nowhere.
@@ -763,6 +801,7 @@ curl -si localhost:8089/da/kom-i-gang/ | head -1
 curl -si localhost:8089/docs/changelog/ | head -1
 curl -si localhost:8089/sitemap.xml | head -3
 curl -si localhost:8089/robots.txt | head -3
+curl -si localhost:8089/llms.txt | head -3
 curl -si localhost:8089/fonts/sourcesans3-400.woff2 | head -1
 curl -si localhost:8089/panel-narrow.png | head -1
 ```
@@ -781,17 +820,26 @@ curl -sI -H "Host: bugbottle.dev" localhost:8089/docs/ | head -1
 
 `301` with `Location: https://bugbottle.dev/docs/`, then `200`, then `200`.
 
-And that every one of them carries the same three security headers, which is
+And that the files a page loads are kept for a year while the page is not:
+
+```bash
+curl -sI localhost:8089/ | grep -i cache-control
+for p in $(curl -s localhost:8089/ | grep -oE '"/[^"]+\.(css|js|woff2)"' | tr -d '"'); do
+  echo "$p $(curl -sI "localhost:8089$p" | grep -i cache-control)"
+done
+```
+
+And that every one of them carries the same five security headers, which is
 the thing an `add_header` in a `location` quietly takes away:
 
 ```bash
 for p in / /robots.txt /sitemap.xml /dist/bugbottle.js /style.css /docs/          /fonts/sourcesans3-400.woff2 /schema/report.json /health /nope; do
   echo "== $p"
-  curl -sI "localhost:8089$p" | grep -i -E 'x-content-type-options|referrer-policy|content-security-policy'
+  curl -sI "localhost:8089$p" | grep -i -E 'x-content-type-options|referrer-policy|strict-transport|permissions-policy|content-security-policy'
 done
 ```
 
-Three lines under every path — the 404 included, which is why `/nope` is in the
+Five lines under every path — the 404 included, which is why `/nope` is in the
 list — or something in `nginx.conf` has stopped including the snippet.
 
 ## The two hosts

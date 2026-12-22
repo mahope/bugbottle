@@ -10,6 +10,12 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ### Changed
 
+- bugbottle.dev loads its stylesheets, scripts and fonts from names that carry a
+  content hash and are cached for a year, so a deploy no longer shows new pages
+  with an old stylesheet. Every response has `Strict-Transport-Security` and a
+  `Permissions-Policy`, a missing address gets the site's own 404 page, and
+  `/llms.txt` lists the documentation as plain text. The site only; nothing in
+  the package changed (#248).
 - The landing pages show `npm i bugbottle` with a copy button, a link to star
   the repository, and the WordPress plugin and Marketplace action on the first
   screen, in both languages. The hero picture is the whole panel at 28 kB
