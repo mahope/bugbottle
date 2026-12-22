@@ -986,7 +986,12 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
     shotLost = !screenshot;
     showMode();
     setStatus(err instanceof ScreenshotTooLargeError ? msg.screenshotTooLarge : msg.screenshotFailed, "error");
-    options.onError?.(err);
+    try {
+      options.onError?.(err);
+    } catch {
+      // Send may be waiting for this picture, and the host's own exception
+      // must not leave it waiting.
+    }
   }
 
   /**

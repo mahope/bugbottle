@@ -44,12 +44,12 @@ import { initConsoleBuffer, buildReport, sendReport } from "https://cdn.jsdelivr
   route handler you write, with the validation helpers shipped alongside.
 - **Nothing in your bundle you did not ask for.** Zero dependencies. The core
   is about 1.5 kB gzipped; with the element picker and the React, Vue, Svelte
-  or Solid adapter, 5.7 kB; the optional ready-made panel, 11.6 kB; the picture
+  or Solid adapter, 5.7 kB; the optional ready-made panel, 13.0 kB; the picture
   annotator 1.4 kB on top of it, and only for the applications that ask for it;
   breadcrumbs 1.3 kB; the network log
   1.2 kB; the timings and storage snapshot 1.2 kB; the offline queue 2.1 kB;
   shake-to-report 0.6 kB;
-  the everything script tag, 24.6 kB, and the slim one 21.0 kB. `html-to-image` is only pulled in by the module that
+  the everything script tag, 27.2 kB, and the slim one 23.8 kB. `html-to-image` is only pulled in by the module that
   imports it, the annotator only by the panel you handed it to, and the
   scrubber only by the code that calls it.
 - **Sends itself onward.** Email through Resend, a Slack, Discord or plain
@@ -4304,7 +4304,7 @@ const widget = mountBugbottle({
 It offers the three report types, a message, the screenshot checkbox (only
 when a renderer is given), the element picker, and a thank-you state. Pass
 `trigger: "#my-feedback-button"` to use your own button instead of the
-floating one, or `trigger: false` and call `open()` yourself. About 11.3 kB
+floating one, or `trigger: false` and call `open()` yourself. About 13.0 kB
 gzipped, no framework.
 
 `open({ message })` is for the caller that already knows why it is opening: a
@@ -4325,6 +4325,21 @@ brings up on a phone; the type is deliberately not `email`, because that plus
 it as an error. Nothing validates what is typed — "call me on 12345678" is a
 perfectly good answer, and it arrives as `contact` on the report either way. It is
 personal data once it is on: see [Please read this part](#please-read-this-part).
+
+While a picture is being taken the panel says "Taking the picture…". Pressing
+Send in the middle of it does not leave the picture behind: the button says the
+same, and the report goes as soon as the picture is there. After five seconds
+it goes without it. Whenever a picture that was asked for could not be had, the
+confirmation says that the report went without one, and `onError` is called
+with the reason. The text box stays open during the wait, and what it holds
+when the report leaves is what is sent.
+
+A send that fails on a device that is offline, with no
+[queue](#when-the-network-is-down) to keep the report, says that the reporter is
+offline and that the text is still there, and the draft, picture included, stays
+in the panel. The three lines are `capturing`, `withoutScreenshot` and
+`offline` in the locale's `ui`, so `texts` overrides them. They are optional in
+a locale of your own, which falls back to English for any it lacks.
 
 "Edit picture" over the attached screenshot is the one thing the panel does
 not carry by itself: hand in `createAnnotator` and you get the button, leave
@@ -4371,7 +4386,9 @@ nothing on screen mentions them. Closing the editor puts focus back on the
 button that opened it. A polite live region announces status
 messages, and announces the element picker starting and stopping, with the way
 out — that mode hides the panel and changes the pointer, neither of which a
-screen reader reports. Targets are at least 24x24, focus rings are visible in
+screen reader reports. Targets are at least 24x24, and 44 pixels high on a touch
+device, where the fields are also set in 16px so that iOS does not zoom the page
+in when one gets focus. Focus rings are visible in
 both colour schemes, the dark scheme lightens the accent and the error red so
 they hold their contrast. A reporter who asks for
 `prefers-reduced-motion: reduce` gets every state change at once rather than
@@ -4380,7 +4397,8 @@ still announced, none of it travels there, and a smooth scroll is switched off
 along with the transitions. axe-core
 reports no violations on the panel open in either scheme, closed, with the
 picture editor open in either scheme, with the contact field on in either
-scheme, or with reduced motion asked for. That last state is read for movement
+scheme, with reduced motion asked for, or on a phone, where the size of the
+fields and controls is measured as well. The reduced-motion state is read for movement
 as well, because axe has no rule for it: no element in the shadow root may have
 a transition or a running animation longer than zero seconds. Windows High Contrast is audited too — the panel and the picture editor
 again under `forced-colors: active`, and then photographed, because axe reads a
@@ -5457,7 +5475,7 @@ upgraded from 4.
 For a site with no build step — a WordPress theme, a static page, a client
 site somebody else deploys — `dist/bugbottle.js` is a self-contained bundle
 that mounts the panel from the tag itself, the annotator included. About
-23.9 kB gzipped:
+27.2 kB gzipped:
 
 ```html
 <script
@@ -5499,8 +5517,8 @@ There are two files, and they are the same panel:
 
 | File | Gzipped | What is in it |
 |---|---|---|
-| `dist/bugbottle.js` | 24.2 kB | Everything: the annotator, the timings and storage snapshot, shake-to-report and the network log, all switchable from an attribute. |
-| `dist/bugbottle.slim.js` | 20.6 kB | The same panel, the console, breadcrumbs, the element picker, the offline queue, the scrubber, the signer and all eight locales — without those four. |
+| `dist/bugbottle.js` | 27.2 kB | Everything: the annotator, the timings and storage snapshot, shake-to-report and the network log, all switchable from an attribute. |
+| `dist/bugbottle.slim.js` | 23.8 kB | The same panel, the console, breadcrumbs, the element picker, the offline queue, the scrubber, the signer and all eight locales — without those four. |
 
 ```html
 <script
@@ -5678,7 +5696,7 @@ The whole list, and nothing else:
 
 | CSS variable | `theme` key | What it is |
 | --- | --- | --- |
-| `--bb-primary` | `primary` | The brand colour: the button, the send action, the marks the annotator draws |
+| `--bb-primary` | `primary` | The brand colour: the button, the send action, the ticked box, the marks the annotator draws, and the selected type and focus ring, which the dark scheme lightens |
 | `--bb-on-primary` | `onPrimary` | The text and icons that sit on the brand colour |
 | `--bb-bg` | `background` | The panel's ground |
 | `--bb-text` | `text` | The ink |
@@ -5692,6 +5710,10 @@ The whole list, and nothing else:
 | `--bb-offset-y` | `offsetY` | Distance from the top or bottom edge, as a CSS length; `16px` when unset |
 | — | `position` | Which corner it lives in: `"bottom-right"` (the default), `"bottom-left"`, `"top-right"` or `"top-left"` |
 | — | `scheme` | `"light"`, `"dark"` or `"auto"` — `"auto"` follows the reader's system setting |
+
+The colours may be custom properties of your own. With
+`primary: "var(--accent)"` the panel follows the page when the page changes
+`--accent` in its dark scheme.
 
 The last two are not custom properties: they are the `data-pos` and
 `data-scheme` attributes on the host, which the panel's own stylesheet reads.

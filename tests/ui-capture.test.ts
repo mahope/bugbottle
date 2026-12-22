@@ -146,6 +146,24 @@ test("a picture that fails while Send waits sends the report and says it is miss
   p.widget.destroy();
 });
 
+test("an onError that throws over a failed picture does not leave Send waiting", async () => {
+  const p = setup({
+    onError: () => {
+      throw new Error("host bug");
+    },
+  });
+  p.tick(true);
+  await settle();
+  p.send.click();
+  await settle();
+  p.renders[0]!.fail(new Error("tainted canvas"));
+  await settle();
+  assert.equal(p.bodies.length, 1);
+  assert.equal(p.thanks.hidden, false);
+  assert.equal(p.send.disabled, false);
+  p.widget.destroy();
+});
+
 test("a queued report says that its picture is missing too", async () => {
   const queued: unknown[] = [];
   const p = setup({

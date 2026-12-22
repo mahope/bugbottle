@@ -690,7 +690,13 @@ export function mountBugbottle(options) {
         shotLost = !screenshot;
         showMode();
         setStatus(err instanceof ScreenshotTooLargeError ? msg.screenshotTooLarge : msg.screenshotFailed, "error");
-        options.onError?.(err);
+        try {
+            options.onError?.(err);
+        }
+        catch {
+            // Send may be waiting for this picture, and the host's own exception
+            // must not leave it waiting.
+        }
     }
     /**
      * Takes the picture again in one of the three modes. The area and element
