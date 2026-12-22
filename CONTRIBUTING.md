@@ -99,10 +99,10 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   what matters is that nothing imports it,
   `bugbottle/vue`, `bugbottle/svelte` and `bugbottle/solid` 1.5 kB each *over* a bundle of
   `buildReport`/`sendReport`/`captureScreenshot`/`pickElement` (the adapters
-  are small; the core they share is not), `dist/bugbottle.js` 26880 bytes and
-  `dist/bugbottle.slim.js` 23360 bytes (the current CI limit; #187's bounded
-  failure observers measure 26846/23351 bytes for the full/slim bundles with
-  CI's `gzip -c`, within both unchanged limits). 1.1's area and element modes took the
+  are small; the core they share is not), `dist/bugbottle.js` 27008 bytes and
+  `dist/bugbottle.slim.js` 23488 bytes (the current CI limit; #241's
+  constructed stylesheet measures 26949/23449 bytes for the full/slim bundles
+  with `gzip -c` on Linux). 1.1's area and element modes took the
   panel and both script tags up by about half a kilobyte and one kilobyte
   respectively, for three buttons and five strings in eight languages. The
   panel and the script tag grew with the accessibility pass, and everything
@@ -226,7 +226,9 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   runs, with the real security headers served, plus the reduced-motion duration
   check on both) and `npm run smoke:annotate`
   (the blur destroyed the pixels it covered), plus `npm run smoke:region`
-  (scrolled area and element PNG pixels at DPR 1 and 2), in the Chrome shipped
+  (scrolled area and element PNG pixels at DPR 1 and 2) and `npm run smoke:csp`
+  (the panel and the overlay styled under a policy without `'unsafe-inline'`),
+  in the Chrome shipped
   with the runner image. `puppeteer-core` is installed globally there and downloads no browser;
   `scripts/chrome.mjs` finds the executable through `CHROME_BIN`, `CHROME_PATH`
   or the usual paths, which is the same lookup a local run uses. The axe
