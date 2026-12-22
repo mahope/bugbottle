@@ -84,9 +84,10 @@ already own.
   [Solid](https://bugbottle.dev/docs/the-form-solid/) or
   [plain functions](https://bugbottle.dev/docs/the-form-anything-else/).
 - **Your backend.** There is no dashboard and no hosted service to sign up for.
-- **Small.** Zero dependencies. The core is about 1.5 kB gzipped, a framework
-  adapter with the element picker 5.7 kB and the panel 13.0 kB. The script tag,
-  which carries everything, is 27.2 kB, and the slim one 23.8 kB.
+- **Small.** Zero dependencies. Recording the console and sending a report is
+  about 2.3 kB gzipped, a framework adapter with the element picker 6.1 kB and
+  the panel 13.0 kB. The script tag, which carries everything, is 27.2 kB, and
+  the slim one 23.8 kB.
 - **Your language, your brand.** Eight bundled locales, every string
   overridable, and a panel
   [themed with a handful of CSS variables](https://bugbottle.dev/docs/languages-and-branding/).
@@ -109,6 +110,10 @@ import { htmlToImage } from "bugbottle/html-to-image";
 
 mountBugbottle({ endpoint: "/api/feedback", screenshot: htmlToImage });
 ```
+
+The renderer, about 5.3 kB gzipped, is downloaded when the first picture is
+taken, as long as your bundler splits code. The panel takes its first one when
+it mounts.
 
 Form fields are masked before the picture is taken. With one more import each,
 the reporter can [mark the picture up](https://bugbottle.dev/docs/screenshots/#marking-the-picture)

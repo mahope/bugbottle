@@ -197,7 +197,7 @@ export const PAGE_DESCRIPTIONS = {
   "the-form-vue": "useBugReport in Vue is refs and computeds over that state machine. type and message are writable, so v-model works on them.",
   "the-payload": "The JSON your endpoint receives, field by field: what is required, what is optional, and which limit applies to each of them.",
   "the-ready-made-panel":
-    "mountBugbottle puts a floating button and a dialog in a shadow root: a form, a screenshot, a queue and eight languages in about 12 kB.",
+    "mountBugbottle puts a floating button and a dialog in a shadow root: a form, a screenshot, a queue and eight languages in about 13.0 kB.",
   terms: "bugbottle is free under the MIT licence, with no account and nothing to buy. What that means for the software, donations and this website.",
   vilkaar: "bugbottle er gratis under MIT-licensen, uden konto og uden noget at købe. Hvad det betyder for softwaren, donationer og webstedet.",
   vue: "app.config.errorHandler in a plain Vue app sees nearly everything, and an onErrorCaptured hook returning false deletes the error first.",

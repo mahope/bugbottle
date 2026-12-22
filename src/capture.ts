@@ -21,11 +21,18 @@ import { MAX_SCREENSHOT_DATA_URL_LENGTH, type ReportContext } from "./report-cor
  * Renders an element to a PNG data URL. `filter` returns false for nodes to
  * leave out; `pixelRatio` is the scale to render at — 1 for a full-scale
  * capture and 0.5 for the reduced one.
+ *
+ * A renderer that has to download something first can carry a `load`. It is
+ * awaited before the page is masked, so the masking lasts for the render and
+ * not for the network.
  */
-export type ScreenshotRenderer = (
-  root: HTMLElement,
-  options: { filter: (node: Node) => boolean; pixelRatio: number },
-) => Promise<string>;
+export type ScreenshotRenderer = {
+  (
+    root: HTMLElement,
+    options: { filter: (node: Node) => boolean; pixelRatio: number },
+  ): Promise<string>;
+  load?: () => Promise<unknown>;
+};
 
 /** What one call to `captureScreenshot` cost, and what it settled on. */
 export type CaptureInfo = {
@@ -35,7 +42,7 @@ export type CaptureInfo = {
   length: number;
   /** Renders performed: 1 when the scale was right the first time, 2 after a retry. */
   attempts: number;
-  /** Wall-clock milliseconds spent rendering. */
+  /** Wall-clock milliseconds spent rendering, without the wait for `load`. */
   ms: number;
 };
 
@@ -174,7 +181,7 @@ export function captureScreenshot(
  */
 let queue: Promise<unknown> = Promise.resolve();
 
-/** Longest one capture may render for before it fails and puts the page back. */
+/** Longest one capture may load and render for before it fails and puts the page back. */
 const RENDER_TIMEOUT_MS = 30_000;
 
 async function shoot(render: ScreenshotRenderer, options: CaptureOptions): Promise<string> {
@@ -204,7 +211,7 @@ async function shoot(render: ScreenshotRenderer, options: CaptureOptions): Promi
     pixelRatio = estimate !== undefined && estimate > maxLength ? REDUCED_PIXEL_RATIO : 1;
   }
 
-  const started = now();
+  let started = 0;
   let attempts = 1;
   let dataUrl: string;
   let restore: (() => void) | undefined;
@@ -215,6 +222,8 @@ async function shoot(render: ScreenshotRenderer, options: CaptureOptions): Promi
     timer = setTimeout(() => fail(new Error("Screenshot timed out")), RENDER_TIMEOUT_MS);
   });
   try {
+    await Promise.race([render.load?.(), timeout]);
+    started = now();
     // Masking is applied once and covers the retry too: the second render is
     // the same picture at a different scale, and unmasking between the two
     // would put the reporter's data in the very capture we keep. It is applied

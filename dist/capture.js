@@ -78,7 +78,7 @@ export function captureScreenshot(render, options = {}) {
  * bullets, for good.
  */
 let queue = Promise.resolve();
-/** Longest one capture may render for before it fails and puts the page back. */
+/** Longest one capture may load and render for before it fails and puts the page back. */
 const RENDER_TIMEOUT_MS = 30_000;
 async function shoot(render, options) {
     if (typeof document === "undefined") {
@@ -104,7 +104,7 @@ async function shoot(render, options) {
         // and the retry covers us if it turns out not to fit.
         pixelRatio = estimate !== undefined && estimate > maxLength ? REDUCED_PIXEL_RATIO : 1;
     }
-    const started = now();
+    let started = 0;
     let attempts = 1;
     let dataUrl;
     let restore;
@@ -115,6 +115,8 @@ async function shoot(render, options) {
         timer = setTimeout(() => fail(new Error("Screenshot timed out")), RENDER_TIMEOUT_MS);
     });
     try {
+        await Promise.race([render.load?.(), timeout]);
+        started = now();
         // Masking is applied once and covers the retry too: the second render is
         // the same picture at a different scale, and unmasking between the two
         // would put the reporter's data in the very capture we keep. It is applied

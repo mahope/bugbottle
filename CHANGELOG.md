@@ -10,6 +10,20 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ### Changed
 
+- `bugbottle/html-to-image` loads the library with a dynamic `import()` on the
+  first capture. Importing it costs 147 bytes gzipped instead of about 5.3 kB
+  in a bundler that splits code, and the library is a file of its own. A bundle
+  written as one file still has the library in it. If the download fails, the
+  reports go without pictures, in Chrome until the page is reloaded (#244).
+- The published sizes are checked against the build. `npm run check:sizes`, part
+  of `npm run check`, measures every entry the README and the documentation give
+  a size for and fails when a number is off. The README now gives the size of
+  recording the console and sending a report, 2.3 kB, where it said 1.5 kB for a
+  core that could not send, and 6.1 kB for a framework adapter where it said
+  5.7 (#244).
+- CI has a budget for that path, 2560 bytes, and one of 300 for the screenshot
+  renderer before its first capture. The script-tag budgets are 28160 and 24704
+  bytes, which leaves about 300 free in each (#244).
 - Report mails from `sendReportEmail` and `smtpSink` are a designed HTML mail
   with a text version, from one shared template: the message, the screenshot,
   the environment and the console, readable at 360 px and in dark mode, with
@@ -36,6 +50,10 @@ attribute needs a major version, and a new entry point needs a minor one.
 - The contributor guide is now `AGENTS.md` (#240).
 
 ### Added
+
+- A `ScreenshotRenderer` may carry a `load` function. `captureScreenshot` awaits
+  it before masking the page, so fields are not shown as bullets while a
+  renderer downloads what it needs (#244).
 
 - `maxTotalBytes` on `fileStore`: how much the reports may weigh together, JSON
   and pictures both. Over it the oldest are deleted, and the newest is always
