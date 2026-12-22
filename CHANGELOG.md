@@ -13,7 +13,8 @@ attribute needs a major version, and a new entry point needs a minor one.
 - `bugbottle/html-to-image` loads the library with a dynamic `import()` on the
   first capture. Importing it costs 147 bytes gzipped instead of about 5.3 kB
   in a bundler that splits code, and the library is a file of its own. A bundle
-  written as one file still has the library in it (#244).
+  written as one file still has the library in it. If the download fails, the
+  reports go without pictures, in Chrome until the page is reloaded (#244).
 - The published sizes are checked against the build. `npm run check:sizes`, part
   of `npm run check`, measures every entry the README and the documentation give
   a size for and fails when a number is off. The README now gives the size of

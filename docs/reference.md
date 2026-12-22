@@ -44,15 +44,16 @@ import { initConsoleBuffer, buildReport, sendReport } from "https://cdn.jsdelivr
   route handler you write, with the validation helpers shipped alongside.
 - **Nothing in your bundle you did not ask for.** Zero dependencies.
   Recording the console and sending a report is about 2.3 kB gzipped; with the
-  element picker and the React, Vue, Svelte or Solid adapter, 6.1 kB; the optional ready-made panel, 13.0 kB; the picture
-  annotator 1.4 kB on top of it, and only for the applications that ask for it;
+  element picker and the React, Vue, Svelte or Solid adapter, 6.1 kB; the
+  optional ready-made panel, 13.0 kB; the picture annotator 1.4 kB on top of it,
+  and only for the applications that ask for it;
   breadcrumbs 1.3 kB; the network log
   1.2 kB; the timings and storage snapshot 1.2 kB; the offline queue 2.1 kB;
-  shake-to-report 0.6 kB;
-  the everything script tag, 27.2 kB, and the slim one 23.8 kB. `html-to-image` is only pulled in by the module that
-  imports it, and downloaded with the first picture; the annotator only by the
-  panel you handed it to, and the
-  scrubber only by the code that calls it.
+  shake-to-report 0.7 kB;
+  the everything script tag, 27.2 kB, and the slim one 23.8 kB. `html-to-image`
+  is only pulled in by the module that imports it, and downloaded with the first
+  picture; the annotator only by the panel you handed it to, and the scrubber
+  only by the code that calls it.
 - **Sends itself onward.** Email through Resend, a Slack, Discord or plain
   webhook, an issue in GitHub, GitLab, Jira or Linear, or an event in Sentry —
   eleven server-side sinks over one Markdown rendering, keys never in the
@@ -4471,9 +4472,10 @@ receiving end is not yours to write.
 
 It requires WordPress 6.4 or later and PHP 8.1, and is tested to WordPress 7.1.
 The bundled panel is this package's `dist/bugbottle.js`, unmodified, so what a
-visitor downloads is the build documented under "Two builds". The screenshot renderer is a second file of about 15 kB (6 kB over
-the wire) and is loaded only while the Screenshots setting is on, because the
-panel build deliberately carries no renderer.
+visitor downloads is the build documented under "Two builds". The screenshot
+renderer is a second file of about 15 kB (6 kB over the wire) and is loaded only
+while the Screenshots setting is on, because the panel build deliberately
+carries no renderer.
 
 ### Installing it
 
@@ -6177,17 +6179,21 @@ the import costs a few hundred bytes at most, and the library itself, about
 5.3 kB gzipped, is downloaded when the first picture is taken. A form of your own
 decides when that is; the ready-made panel takes one as it mounts, whenever the
 report type it starts on asks for a picture. If the download fails, the report
-goes without a picture, and the next picture tries again. A bundler that
-writes a single file (esbuild without `--splitting`, for one) puts the library
-in it, as before.
+goes without a picture, and so may every later one until the page is reloaded:
+Chrome remembers a failed `import()` and does not ask the network again. A
+bundler that writes a single file (esbuild without `--splitting`, for one) puts
+the library in it, as before, and then there is no download to fail.
 
 Any function with the same shape works in its place:
 
 ```ts
-type ScreenshotRenderer = (
-  root: HTMLElement,
-  options: { filter: (node: Node) => boolean; pixelRatio: number },
-) => Promise<string>; // PNG data URL
+type ScreenshotRenderer = {
+  (
+    root: HTMLElement,
+    options: { filter: (node: Node) => boolean; pixelRatio: number },
+  ): Promise<string>; // PNG data URL
+  load?: () => Promise<unknown>;
+};
 ```
 
 If yours has something to download first, put that on the function as `load`.

@@ -8,12 +8,16 @@
  * policy, so this serves `dist/` with the header set, reads computed styles
  * back out, and fails on any violation the page or the console reports.
  *
- * Four runs: the strict policy with no screenshots; the same policy with a
+ * Four runs of the policy: the strict policy with no screenshots; the same policy with a
  * renderer, where the picture is refused and the report must still go out; and
  * the policy with the one source a screenshot needs, `img-src data:`, once with the
  * modules and once with the slim script tag, which carries no renderer and is
  * handed one. Every run imports the renderer, and only the ones that take a
  * picture may download the library behind it.
+ *
+ * A fifth run refuses that download: the report must still go out, without a
+ * picture, and a reload must bring the pictures back. Whether a second try on
+ * the same page works is the browser's business, so it is not asserted.
  *
  *     npm run build
  *     npm run smoke:csp
@@ -32,6 +36,7 @@ const RUNS = [
   { name: "strict, screenshots on", policy: STRICT, path: "/?shot", picture: false, refused: "img-src" },
   { name: "strict with img-src data:", policy: `${STRICT}; img-src 'self' data:`, path: "/?shot", picture: true },
   { name: "slim script tag with img-src data:", policy: `${STRICT}; img-src 'self' data:`, path: "/slim?shot", picture: true },
+  { name: "library download refused", policy: `${STRICT}; img-src 'self' data:`, path: "/?shot", picture: false, refused: "503", down: true },
 ];
 
 const bundle = await build({
@@ -59,6 +64,7 @@ const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Strict
 const slimHtml = html.replace("<script ", '<script src="/slim.js"></script><script ');
 
 let policy = STRICT;
+let libraryDown = false;
 let reports = [];
 const server = createServer(async (req, res) => {
   const send = (type, body) =>
@@ -66,6 +72,7 @@ const server = createServer(async (req, res) => {
   if (req.url === "/" || req.url === "/?shot") send("text/html", html);
   else if (req.url === "/slim?shot") send("text/html", slimHtml);
   else if (req.url === "/page.css") send("text/css", "body{margin:24px;font-family:sans-serif;height:1200px}");
+  else if (libraryDown && req.url === library) res.writeHead(503).end();
   else if (files.has(req.url)) send("text/javascript", files.get(req.url));
   else if (req.url === "/reports") {
     let body = "";
@@ -85,8 +92,9 @@ try {
     executablePath: findChrome(), headless: "new", timeout: 10_000, protocolTimeout: 15_000,
   });
 
-  for (const { name, path, picture, refused, ...run } of RUNS) {
+  for (const { name, path, picture, refused, down = false, ...run } of RUNS) {
     policy = run.policy;
+    libraryDown = down;
     reports = [];
     const page = await browser.newPage();
     page.setDefaultTimeout(10_000);
@@ -171,6 +179,13 @@ try {
     }
     assert.equal(requested.includes(library), path.endsWith("?shot"),
       `${name}: the screenshot library is downloaded by a capture and by nothing else`);
+    if (down) {
+      libraryDown = false;
+      await page.reload();
+      const reopen = await page.waitForSelector('[data-bugbottle="ui"] >>> .trigger');
+      await reopen.evaluate((button) => button.click());
+      await page.waitForSelector('[data-bugbottle="ui"] >>> .preview', { visible: true });
+    }
     await page.close();
     console.log(`${name}: styled panel and overlay, report sent, ${refused ?? "nothing"} refused`);
   }

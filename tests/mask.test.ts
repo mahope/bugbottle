@@ -501,7 +501,10 @@ test("a renderer's library is loaded before the page is masked", async () => {
   assert.equal(field().value, "hunter2");
 });
 
-test("a library that cannot be loaded fails the capture without masking, and is asked for again", async () => {
+// Only the capture's half: it calls `load` every time. Whether a second call
+// can succeed is up to `load`, and a browser may remember a failed `import()`;
+// `scripts/csp-smoke.mjs` runs the real renderer with its download refused.
+test("a load that fails rejects the capture without masking, and the next capture calls it again", async () => {
   const root = page(`<input value="hunter2">`);
   let loads = 0;
   const render = Object.assign(async () => "data:image/png;base64,AAAA", {
@@ -514,4 +517,24 @@ test("a library that cannot be loaded fails the capture without masking, and is 
   await assert.rejects(captureScreenshot(render, opts), /offline/);
   assert.equal(field().value, "hunter2");
   assert.equal(await captureScreenshot(render, opts), "data:image/png;base64,AAAA");
+});
+
+test("the time reported for a capture leaves out the wait for the library", async (t) => {
+  let clock = 0;
+  t.mock.method(performance, "now", () => clock);
+  const root = page(`<input value="hunter2">`);
+  const render = Object.assign(
+    async () => {
+      clock += 40;
+      return "data:image/png;base64,AAAA";
+    },
+    { load: async () => void (clock += 5_000) },
+  );
+  let ms = -1;
+  await captureScreenshot(render, {
+    root,
+    maxDataUrlLength: 1_000_000,
+    onCapture: (info) => (ms = info.ms),
+  });
+  assert.equal(ms, 40);
 });

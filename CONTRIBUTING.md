@@ -103,7 +103,7 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   `buildReport`/`sendReport`/`captureScreenshot`/`pickElement` (the adapters
   are small; the core they share is not), `dist/bugbottle.js` 28160 bytes and
   `dist/bugbottle.slim.js` 24704 bytes (the current CI limit; they measure
-  27837/24385 bytes with `gzip -c` on Linux, and #244 left about 300 free in
+  27839/24387 bytes with `gzip -c` on Linux, and #244 left about 300 free in
   each on purpose). 1.1's area and element modes took the
   panel and both script tags up by about half a kilobyte and one kilobyte
   respectively, for three buttons and five strings in eight languages. The
@@ -202,8 +202,9 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   and `npm run check:sizes` when the size is off.
 - A size in the README or the documentation is a claim in `scripts/sizes.mjs`,
   so it is checked against the build. After `npm run build`,
-  `npm run check:sizes -- --write` puts the measured numbers in. The two landing
-  pages are not covered.
+  `npm run check:sizes -- --write` puts the measured numbers in. It needs the
+  `gzip` program on the PATH, and so does `npm run check`; on Windows, run them
+  from Git Bash. The two landing pages are not covered.
 - `CHANGELOG.md` has a line under *Unreleased*.
 
 ## What CI runs

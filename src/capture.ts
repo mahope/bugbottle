@@ -42,7 +42,7 @@ export type CaptureInfo = {
   length: number;
   /** Renders performed: 1 when the scale was right the first time, 2 after a retry. */
   attempts: number;
-  /** Wall-clock milliseconds spent rendering. */
+  /** Wall-clock milliseconds spent rendering, without the wait for `load`. */
   ms: number;
 };
 
@@ -181,7 +181,7 @@ export function captureScreenshot(
  */
 let queue: Promise<unknown> = Promise.resolve();
 
-/** Longest one capture may render for before it fails and puts the page back. */
+/** Longest one capture may load and render for before it fails and puts the page back. */
 const RENDER_TIMEOUT_MS = 30_000;
 
 async function shoot(render: ScreenshotRenderer, options: CaptureOptions): Promise<string> {
@@ -211,7 +211,7 @@ async function shoot(render: ScreenshotRenderer, options: CaptureOptions): Promi
     pixelRatio = estimate !== undefined && estimate > maxLength ? REDUCED_PIXEL_RATIO : 1;
   }
 
-  const started = now();
+  let started = 0;
   let attempts = 1;
   let dataUrl: string;
   let restore: (() => void) | undefined;
@@ -223,6 +223,7 @@ async function shoot(render: ScreenshotRenderer, options: CaptureOptions): Promi
   });
   try {
     await Promise.race([render.load?.(), timeout]);
+    started = now();
     // Masking is applied once and covers the retry too: the second render is
     // the same picture at a different scale, and unmasking between the two
     // would put the reporter's data in the very capture we keep. It is applied

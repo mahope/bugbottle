@@ -39,7 +39,7 @@ export type CaptureInfo = {
     length: number;
     /** Renders performed: 1 when the scale was right the first time, 2 after a retry. */
     attempts: number;
-    /** Wall-clock milliseconds spent rendering. */
+    /** Wall-clock milliseconds spent rendering, without the wait for `load`. */
     ms: number;
 };
 export type CaptureOptions = {
