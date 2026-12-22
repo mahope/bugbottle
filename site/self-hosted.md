@@ -23,10 +23,11 @@ import { fileStore, handleReport } from "bugbottle/server";
 
 const reports = fileStore({ dir: "./reports", maxReports: 2000 });
 
-export const POST = (req: Request) => handleReport(req, { store: reports.store });
+export const POST = (req: Request) =>
+  handleReport(req, { store: reports.store, rateLimit: { limit: 20, windowMs: 60_000 } });
 ```
 
-`handleReport` is a `Request` in and a `Response` out, so that line is a route
+`handleReport` is a `Request` in and a `Response` out, so that is a route
 in Hono, Cloudflare Workers, Deno, Bun, Next.js, Astro or anything else that
 speaks fetch — and `expressHandler` and `fastifyHandler` exist for the two that
 do not. The [receiving
@@ -57,8 +58,9 @@ constants you can read in the source:
   screenshot beside it as `<id>.png` — or no picture at all, if you pass
   `screenshots: false`. Every write goes to a temporary file and is renamed into
   place, so a crash leaves a `.tmp` nothing lists rather than half a report.
-- **2 000 reports by default** (`DEFAULT_MAX_REPORTS`); the oldest go first,
-  JSON and picture together. The cap runs on a write.
+- **2 000 reports or 500 MB by default** (`maxReports` and `maxTotalBytes`),
+  whichever is hit first; the oldest go first, JSON and picture together. The
+  caps run on a write.
 - **Retention is off unless you ask for it.** `maxAgeDays` is 0, which means
   "keep it", and `prune()` is what applies a limit — so an age limit is a
   schedule you write, not a setting a library can enforce. The example runs
@@ -120,7 +122,7 @@ sourced:
 Choose it when the reports are a by-product of something you already run: you
 have an API, a database and an inbox, and what is missing is the few kilobytes
 that turn "it's broken" into JSON you can act on. The panel is about
-[12.8 kB gzipped](/compare/) and the core about 1.5 kB, so the whole cost of
+[13.0 kB gzipped](/compare/) and the core about 1.4 kB, so the whole cost of
 the library is smaller than one image on the page that reports it.
 
 Choose a self-hosted *product* when the reporters are not developers and what

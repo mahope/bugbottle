@@ -27,8 +27,8 @@
 import { connect as netConnect } from "node:net";
 import { connect as tlsConnect } from "node:tls";
 import { looksLikeEmail, normaliseContact } from "../report-core.js";
-import { toMarkdown } from "../markdown.js";
 import { en } from "../locales.js";
+import { renderReportEmail } from "./email.js";
 import { SinkError } from "./error.js";
 import { resolveUrl } from "./chat.js";
 /** How long any single phase may take before the connection is given up on. */
@@ -293,29 +293,21 @@ function bareAddress(address) {
     const angled = /<([^>]*)>/.exec(address);
     return headerSafe(angled?.[1] ?? address);
 }
-/** The first heading of a rendered report, without the type prefix. */
-function titleOf(report, options) {
-    const heading = toMarkdown(report, {
-        ...options,
-        typeInTitle: false,
-        headingLevel: 2,
-        screenshotUrl: undefined,
-    }).split(/\r?\n/)[0] ?? "";
-    return heading.replace(/^#{1,6}\s*/, "").trim();
-}
 /**
  * The RFC 5322 message: headers, then a `multipart/alternative` of the report
- * as text and the same report labelled as Markdown.
+ * as text, the same report labelled as Markdown, and the HTML when there is one.
  *
- * The two parts carry nearly the same bytes, which is the point — a mail
- * client shows the plain one and a tool that fetches the mail back out gets
- * the Markdown with its table syntax intact and no intro line in front of it.
+ * The first two carry nearly the same bytes, which is the point — a client
+ * without HTML shows the plain one and a tool that fetches the mail back out
+ * gets the Markdown with its table syntax intact and no intro line in front of
+ * it. The HTML is last because RFC 2046 §5.1.4 puts the preferred part there.
  */
 export function buildMessage(input) {
     const id = input.id ?? messageId(domainOf(bareAddress(input.from)));
     const boundary = `=_bugbottle_${id.replace(/[^a-z0-9]/gi, "").slice(0, 24)}`;
     const plain = encodePart(`${input.intro}\n\n${input.markdown}`);
     const markdown = encodePart(input.markdown);
+    const html = input.html === undefined ? undefined : encodePart(input.html);
     const headers = [
         foldHeader("From", input.from),
         foldHeader("To", input.to.join(", ")),
@@ -340,6 +332,15 @@ export function buildMessage(input) {
         `Content-Transfer-Encoding: ${markdown.encoding}`,
         "",
         markdown.body,
+        ...(html
+            ? [
+                `--${boundary}`,
+                'Content-Type: text/html; charset="utf-8"',
+                `Content-Transfer-Encoding: ${html.encoding}`,
+                "",
+                html.body,
+            ]
+            : []),
         `--${boundary}--`,
         "",
     ].join("\r\n");
@@ -642,7 +643,6 @@ async function authenticate(session, user, pass, offered) {
 export async function sendReportSmtp(report, options, ctx = {}) {
     if (ctx.signal?.aborted)
         throw localError("The SMTP delivery was aborted");
-    const locale = options.locale ?? en;
     const secure = options.secure ?? (options.port ?? DEFAULT_SMTP_PORT) === SMTP_TLS_PORT;
     const port = options.port ?? (secure ? SMTP_TLS_PORT : DEFAULT_SMTP_PORT);
     const timeoutMs = options.timeoutMs ?? DEFAULT_SMTP_TIMEOUT_MS;
@@ -658,9 +658,11 @@ export async function sendReportSmtp(report, options, ctx = {}) {
         ...options.markdown,
         ...(screenshotUrl ? { screenshotUrl } : {}),
     };
-    const markdown = toMarkdown(report, markdownOptions);
-    const subject = options.subject ??
-        locale.email.subject.replace("{title}", () => titleOf(report, markdownOptions));
+    const mail = renderReportEmail(report, {
+        locale: options.locale ?? en,
+        markdown: markdownOptions,
+        subject: options.subject,
+    });
     // The same rule as the Resend sink: a contact line that is an address is
     // what somebody replies to, and one that says "call me on 12345678" is left
     // in the body as a fact row.
@@ -673,9 +675,10 @@ export async function sendReportSmtp(report, options, ctx = {}) {
     const message = buildMessage({
         from: options.from,
         to: recipients,
-        subject,
-        intro: locale.email.intro,
-        markdown,
+        subject: mail.subject,
+        intro: mail.intro,
+        markdown: mail.markdown,
+        html: mail.html,
         replyTo,
         id,
     });

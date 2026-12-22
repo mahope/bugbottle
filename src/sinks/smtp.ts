@@ -28,8 +28,9 @@
 import { connect as netConnect, type Socket } from "node:net";
 import { connect as tlsConnect, type ConnectionOptions, type TLSSocket } from "node:tls";
 import { looksLikeEmail, normaliseContact } from "../report-core.ts";
-import { toMarkdown, type MarkdownOptions } from "../markdown.ts";
+import type { MarkdownOptions } from "../markdown.ts";
 import { en, type Locale } from "../locales.ts";
+import { renderReportEmail } from "./email.ts";
 import { SinkError } from "./error.ts";
 import { resolveUrl, type ChatSinkContext, type UrlFrom } from "./chat.ts";
 
@@ -108,7 +109,7 @@ export type SmtpSinkOptions = {
   tls?: ConnectionOptions;
   /** Wording of subject and intro. Default English. */
   locale?: Locale;
-  /** Where you stored the screenshot. Linked from the facts table. */
+  /** Where you stored the screenshot. Linked from the mail. */
   screenshotUrl?: string;
   /** Picks the screenshot address out of the report, when it travels there. */
   screenshotUrlFrom?: UrlFrom;
@@ -385,25 +386,14 @@ function bareAddress(address: string): string {
   return headerSafe(angled?.[1] ?? address);
 }
 
-/** The first heading of a rendered report, without the type prefix. */
-function titleOf(report: unknown, options: MarkdownOptions): string {
-  const heading =
-    toMarkdown(report, {
-      ...options,
-      typeInTitle: false,
-      headingLevel: 2,
-      screenshotUrl: undefined,
-    }).split(/\r?\n/)[0] ?? "";
-  return heading.replace(/^#{1,6}\s*/, "").trim();
-}
-
 /**
  * The RFC 5322 message: headers, then a `multipart/alternative` of the report
- * as text and the same report labelled as Markdown.
+ * as text, the same report labelled as Markdown, and the HTML when there is one.
  *
- * The two parts carry nearly the same bytes, which is the point — a mail
- * client shows the plain one and a tool that fetches the mail back out gets
- * the Markdown with its table syntax intact and no intro line in front of it.
+ * The first two carry nearly the same bytes, which is the point — a client
+ * without HTML shows the plain one and a tool that fetches the mail back out
+ * gets the Markdown with its table syntax intact and no intro line in front of
+ * it. The HTML is last because RFC 2046 §5.1.4 puts the preferred part there.
  */
 export function buildMessage(input: {
   from: string;
@@ -411,6 +401,8 @@ export function buildMessage(input: {
   subject: string;
   intro: string;
   markdown: string;
+  /** The same report as an HTML document, sent as the preferred part. */
+  html?: string | undefined;
   replyTo?: string | undefined;
   date?: Date;
   id?: string;
@@ -419,6 +411,7 @@ export function buildMessage(input: {
   const boundary = `=_bugbottle_${id.replace(/[^a-z0-9]/gi, "").slice(0, 24)}`;
   const plain = encodePart(`${input.intro}\n\n${input.markdown}`);
   const markdown = encodePart(input.markdown);
+  const html = input.html === undefined ? undefined : encodePart(input.html);
 
   const headers = [
     foldHeader("From", input.from),
@@ -445,6 +438,15 @@ export function buildMessage(input: {
     `Content-Transfer-Encoding: ${markdown.encoding}`,
     "",
     markdown.body,
+    ...(html
+      ? [
+          `--${boundary}`,
+          'Content-Type: text/html; charset="utf-8"',
+          `Content-Transfer-Encoding: ${html.encoding}`,
+          "",
+          html.body,
+        ]
+      : []),
     `--${boundary}--`,
     "",
   ].join("\r\n");
@@ -767,7 +769,6 @@ export async function sendReportSmtp(
   ctx: ChatSinkContext = {},
 ): Promise<SendReportSmtpResult> {
   if (ctx.signal?.aborted) throw localError("The SMTP delivery was aborted");
-  const locale = options.locale ?? en;
   const secure = options.secure ?? (options.port ?? DEFAULT_SMTP_PORT) === SMTP_TLS_PORT;
   const port = options.port ?? (secure ? SMTP_TLS_PORT : DEFAULT_SMTP_PORT);
   const timeoutMs = options.timeoutMs ?? DEFAULT_SMTP_TIMEOUT_MS;
@@ -790,10 +791,11 @@ export async function sendReportSmtp(
     ...options.markdown,
     ...(screenshotUrl ? { screenshotUrl } : {}),
   };
-  const markdown = toMarkdown(report, markdownOptions);
-  const subject =
-    options.subject ??
-    locale.email.subject.replace("{title}", () => titleOf(report, markdownOptions));
+  const mail = renderReportEmail(report, {
+    locale: options.locale ?? en,
+    markdown: markdownOptions,
+    subject: options.subject,
+  });
   // The same rule as the Resend sink: a contact line that is an address is
   // what somebody replies to, and one that says "call me on 12345678" is left
   // in the body as a fact row.
@@ -808,9 +810,10 @@ export async function sendReportSmtp(
   const message = buildMessage({
     from: options.from,
     to: recipients,
-    subject,
-    intro: locale.email.intro,
-    markdown,
+    subject: mail.subject,
+    intro: mail.intro,
+    markdown: mail.markdown,
+    html: mail.html,
     replyTo,
     id,
   });

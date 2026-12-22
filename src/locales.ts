@@ -97,6 +97,16 @@ export type UiTexts = {
   shotElement?: string;
   /** Shown on the overlay while the reporter drags an area, and read out. */
   areaInstructions?: string;
+  /*
+   * What the panel says about a picture that takes its time and a device that
+   * is offline. Optional for the same reason, with the same English fallback.
+   */
+  /** While the picture is being taken; on the send button too when Send waits for it. */
+  capturing?: string;
+  /** Added to the confirmation when the picture that was asked for is missing. */
+  withoutScreenshot?: string;
+  /** Instead of `sendFailed` when the device is offline and there is no queue. */
+  offline?: string;
   attached: string;
   remove: string;
   /** Accessible name of one remove button. `{element}` is the element itself. */
@@ -215,6 +225,9 @@ export const en: Locale = {
     shotArea: "Area",
     shotElement: "Element",
     areaInstructions: "Drag to select an area. Enter takes the visible page, Esc cancels.",
+    capturing: "Taking the picture…",
+    withoutScreenshot: "The picture could not be attached, so the report goes without it.",
+    offline: "You are offline. What you wrote is still here, so send it when you are back online.",
     attached: "Attached",
     remove: "Remove",
     removeElement: "Remove {element}",
@@ -276,6 +289,9 @@ export const da: Locale = {
     shotElement: "Element",
     areaInstructions:
       "Træk for at markere et område. Enter tager den synlige side, Esc annullerer.",
+    capturing: "Tager billedet…",
+    withoutScreenshot: "Billedet kunne ikke vedhæftes, så rapporten er uden billede.",
+    offline: "Du er offline. Din tekst er her stadig, så send den, når du er online igen.",
     attached: "Vedhæftet",
     remove: "Fjern",
     removeElement: "Fjern {element}",
@@ -336,6 +352,9 @@ export const sv: Locale = {
     shotArea: "Område",
     shotElement: "Element",
     areaInstructions: "Dra för att markera ett område. Enter tar den synliga sidan, Esc avbryter.",
+    capturing: "Tar bilden…",
+    withoutScreenshot: "Bilden kunde inte bifogas, så rapporten är utan bild.",
+    offline: "Du är offline. Din text finns kvar här, så skicka den när du är online igen.",
     attached: "Bifogat",
     remove: "Ta bort",
     removeElement: "Ta bort {element}",
@@ -396,6 +415,9 @@ export const nb: Locale = {
     shotArea: "Område",
     shotElement: "Element",
     areaInstructions: "Dra for å markere et område. Enter tar den synlige siden, Esc avbryter.",
+    capturing: "Tar bildet…",
+    withoutScreenshot: "Bildet kunne ikke legges ved, så rapporten er uten bilde.",
+    offline: "Du er frakoblet. Teksten din er fortsatt her, så send den når du er tilkoblet igjen.",
     attached: "Vedlagt",
     remove: "Fjern",
     removeElement: "Fjern {element}",
@@ -457,6 +479,10 @@ export const de: Locale = {
     shotElement: "Element",
     areaInstructions:
       "Ziehen Sie, um einen Bereich zu markieren. Enter nimmt die sichtbare Seite, Esc bricht ab.",
+    capturing: "Bild wird aufgenommen…",
+    withoutScreenshot: "Das Bild konnte nicht angehängt werden, die Meldung ist daher ohne Bild.",
+    offline:
+      "Sie sind offline. Ihr Text bleibt hier stehen. Senden Sie ihn, sobald Sie wieder online sind.",
     attached: "Angehängt",
     remove: "Entfernen",
     removeElement: "{element} entfernen",
@@ -519,6 +545,10 @@ export const nl: Locale = {
     shotElement: "Element",
     areaInstructions:
       "Sleep om een gebied te selecteren. Enter neemt de zichtbare pagina, Esc annuleert.",
+    capturing: "Afbeelding wordt gemaakt…",
+    withoutScreenshot:
+      "De afbeelding kon niet worden bijgevoegd, dus de melding is zonder afbeelding.",
+    offline: "Je bent offline. Je tekst staat hier nog. Verzend hem zodra je weer online bent.",
     attached: "Bijgevoegd",
     remove: "Verwijderen",
     removeElement: "{element} verwijderen",
@@ -580,6 +610,10 @@ export const fr: Locale = {
     shotElement: "Élément",
     areaInstructions:
       "Faites glisser pour sélectionner une zone. Entrée prend la page visible, Échap annule.",
+    capturing: "Capture de l'image…",
+    withoutScreenshot: "L'image n'a pas pu être jointe, le signalement est donc sans image.",
+    offline:
+      "Vous êtes hors ligne. Votre texte est toujours ici : envoyez-le dès votre retour en ligne.",
     attached: "Joint",
     remove: "Retirer",
     removeElement: "Retirer {element}",
@@ -642,6 +676,9 @@ export const es: Locale = {
     shotElement: "Elemento",
     areaInstructions:
       "Arrastra para seleccionar una zona. Intro toma la página visible, Esc cancela.",
+    capturing: "Tomando la imagen…",
+    withoutScreenshot: "No se pudo adjuntar la imagen, así que el informe va sin ella.",
+    offline: "No tienes conexión. Tu texto sigue aquí: envíalo cuando vuelvas a estar en línea.",
     attached: "Adjunto",
     remove: "Quitar",
     removeElement: "Quitar {element}",

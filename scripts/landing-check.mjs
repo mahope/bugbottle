@@ -8,7 +8,8 @@
  *   - The corner button of the demo panel covers none of the text on that
  *     screen.
  *   - The hero's "Open the panel" opens it, and still lands on the demo, with a
- *     second chance to open the panel, when the network drops its files.
+ *     second chance to open the panel, when the network drops its files. The
+ *     page stays where it is until every one of them is back.
  *   - At 390 pixels every link and button is at least 44x44, and no two of
  *     them claim the same spot. Offenders are listed, not counted. The panel
  *     itself is closed; its own controls are `scripts/a11y-audit.mjs`'s.
@@ -63,8 +64,16 @@ const CORNER_SHOWS = () =>
     .querySelector("[data-bugbottle=ui]")
     ?.shadowRoot.querySelector(".trigger")
     .checkVisibility({ visibilityProperty: true });
+const CORNER_HIDDEN = () =>
+  !document
+    .querySelector("[data-bugbottle=ui]")
+    ?.shadowRoot.querySelector(".trigger")
+    .checkVisibility({ visibilityProperty: true });
 const PANEL_HAS_FOCUS = () =>
   document.querySelector("[data-bugbottle=ui]")?.shadowRoot.activeElement?.matches("textarea");
+/* The panel's entry, and a module only another module imports. */
+const PANEL_ENTRY = "/dist/ui/index.js";
+const PANEL_IMPORT = "/dist/sheet.js";
 const MINIMUM = 44;
 const COMMAND = "npm i bugbottle";
 const LINKS = [
@@ -163,10 +172,10 @@ for (const path of ["/", "/da/"]) {
     const tab = await browser.newPage();
     // The visit counter is not what is being measured, and CI should not call it.
     await tab.setRequestInterception(true);
-    let offline = false;
+    let lost = [];
     tab.on("request", (request) => {
       const url = new URL(request.url());
-      const dropped = url.origin !== origin || (offline && url.pathname === "/dist/ui/index.js");
+      const dropped = url.origin !== origin || lost.includes(url.pathname);
       return dropped ? request.abort() : request.continue();
     });
     await tab.setViewport({ width, height, isMobile: phone, hasTouch: phone });
@@ -197,10 +206,11 @@ for (const path of ["/", "/da/"]) {
       report(`${label} targets`, small, `${count} at ${MINIMUM}x${MINIMUM} or more`);
 
       // Back at the top the corner button exists, which it did not on arrival,
-      // so this is where it can cover the hero. The page gets a moment to
-      // notice the scroll.
+      // so this is where it can cover the hero. The page hides it once it has
+      // noticed the scroll. One that never does is not an error here: the
+      // check below then says what the button covers.
       await tab.evaluate(() => window.scrollTo(0, 0));
-      await new Promise((done) => setTimeout(done, 300));
+      await tab.waitForFunction(CORNER_HIDDEN, { timeout: 5000 }).catch(() => {});
       const covered = await tab.evaluate(readFirstScreen, COMMAND, LINKS);
       report(`${label} back at the top`, covered, "complete, nothing covered");
     }
@@ -216,7 +226,7 @@ for (const path of ["/", "/da/"]) {
     report(`${label} open`, opened, "the panel opens over the demo and takes the focus");
 
     // The same tap while the network is gone, and another once it is back.
-    offline = true;
+    lost = [PANEL_ENTRY, PANEL_IMPORT];
     await tab.goto(origin + path, { waitUntil: "networkidle0" });
     await tab.click('.hero a[href="#demo"]');
     const recovered = await tab
@@ -225,7 +235,18 @@ for (const path of ["/", "/da/"]) {
       })
       .then(() => [], () => ["offline, the hero's button did not reach the demo"]);
     await tab.waitForNetworkIdle();
-    offline = false;
+
+    // The entry is back and one of its imports is not. Loading the page again
+    // now would only lose the reader's place, so it has to stay.
+    lost = [PANEL_IMPORT];
+    await tab.evaluate(() => (window.sameDocument = true));
+    await tab.click("#demo-open");
+    await tab.waitForNetworkIdle();
+    if (!(await tab.evaluate(() => window.sameDocument))) {
+      recovered.push(`the page loaded again while ${PANEL_IMPORT} was still lost`);
+    }
+
+    lost = [];
     await tab.click("#demo-open");
     await tab
       .waitForFunction(PANEL_HAS_FOCUS, { timeout: 5000 })

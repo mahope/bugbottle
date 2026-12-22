@@ -44,17 +44,24 @@ import { handleReport, fileStore } from "bugbottle/server";
 const store = fileStore({ dir: "./reports" }).store;
 
 export async function POST(request: Request) {
-  return handleReport(request, { store });
+  return handleReport(request, { store, rateLimit: { limit: 20, windowMs: 60_000 } });
 }
 ```
 
 `handleReport` checks every field before it reaches your disk and answers
-`201 { id }`. The same function works wherever you speak the web `Request`:
+`201 { id }`. Two limits keep a script from filling that disk. Past 20 requests
+a minute the answer is `429` and nothing is stored; the count is shared by every
+visitor until you
+[say how to tell them apart](https://bugbottle.dev/docs/receiving-a-report/).
+Past 2000 reports or 500 MB, `fileStore` deletes the oldest reports, pictures
+included, to make room for the new one.
+
+The same function works wherever you speak the web `Request`:
 Next.js, Hono, Cloudflare Workers, Bun. For
 [Express](https://bugbottle.dev/docs/express/) and
 [Fastify](https://bugbottle.dev/docs/fastify/) there is an adapter, and
-[NestJS](https://bugbottle.dev/docs/nestjs/) uses one of the two. Rate limits,
-signatures, retention and custom stores are in
+[NestJS](https://bugbottle.dev/docs/nestjs/) uses one of the two. Signatures,
+retention and custom stores are in
 [Receiving a report](https://bugbottle.dev/docs/receiving-a-report/).
 
 ![The bugbottle panel open over a page: a message about a save button that does nothing, the element the reporter pointed at, and a send button.](https://bugbottle.dev/panel-narrow.png)
@@ -78,8 +85,8 @@ already own.
   [plain functions](https://bugbottle.dev/docs/the-form-anything-else/).
 - **Your backend.** There is no dashboard and no hosted service to sign up for.
 - **Small.** Zero dependencies. The core is about 1.5 kB gzipped, a framework
-  adapter with the element picker 6.1 kB and the panel 12.8 kB. The script tag,
-  which carries everything, is 26.4 kB, and the slim one 22.9 kB.
+  adapter with the element picker 5.7 kB and the panel 13.0 kB. The script tag,
+  which carries everything, is 27.2 kB, and the slim one 23.8 kB.
 - **Your language, your brand.** Eight bundled locales, every string
   overridable, and a panel
   [themed with a handful of CSS variables](https://bugbottle.dev/docs/languages-and-branding/).

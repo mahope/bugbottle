@@ -12,12 +12,16 @@
  */
 
 import { looksLikeEmail, normaliseContact } from "../report-core.ts";
-import { toMarkdown, type MarkdownOptions } from "../markdown.ts";
+import type { MarkdownOptions } from "../markdown.ts";
 import { en, type Locale } from "../locales.ts";
+import { renderReportEmail } from "./email.ts";
 import { messageFromBody, readBody, SinkError, type FetchLike } from "./error.ts";
 import { resolveUrl, type UrlFrom } from "./chat.ts";
 
 const RESEND_ENDPOINT = "https://api.resend.com/emails";
+
+/** Names the attached picture, so the HTML can show it with `cid:`. */
+const SCREENSHOT_CID = "bugbottle-screenshot";
 
 export type SendReportEmailOptions = {
   /** A Resend API key. Read it from your own configuration and pass it in. */
@@ -38,7 +42,7 @@ export type SendReportEmailOptions = {
   fetch?: FetchLike;
   /** Cancels the request and response-body read. */
   signal?: AbortSignal;
-  /** Decoded PNG bytes from `decodeScreenshotDataUrl`, attached as a file. */
+  /** Decoded PNG bytes from `decodeScreenshotDataUrl`, attached and shown in the mail. */
   screenshot?: Uint8Array;
   /**
    * Where you stored the screenshot, linked from the mail. A separate thing
@@ -70,40 +74,20 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-/** The first heading of a rendered report, without the type prefix. */
-function titleOf(report: unknown, options: MarkdownOptions): string {
-  // The caller's options shape the body, not the subject: with headingLevel 0
-  // the first line would be the message or the facts table, so the heading is
-  // forced here.
-  const heading =
-    toMarkdown(report, { ...options, typeInTitle: false, headingLevel: 2, screenshotUrl: undefined })
-      .split(/\r?\n/)[0] ?? "";
-  return heading.replace(/^#{1,6}\s*/, "").trim();
-}
-
 /**
  * Renders the report as Markdown and emails it through Resend. Resolves with
  * the message id, throws `SinkError` carrying the status and the response body
  * on anything but a 2xx, and lets network failures from `fetch` propagate as
  * they are.
  *
- * The body is the Markdown itself, plus a minimal HTML version — no template
- * engine, no inlined CSS. Mail clients render a preformatted block fine, and
- * the plain text stays the thing people actually read.
+ * The text body is the Markdown itself; the HTML beside it is the layout in
+ * `email.ts`, which the SMTP sink sends too. A `screenshot` is attached and
+ * shown inside the mail.
  */
 export async function sendReportEmail(
   report: unknown,
   options: SendReportEmailOptions,
 ): Promise<SendReportEmailResult> {
-  const locale = options.locale ?? en;
   // The same two keys as every other sink: the address you already have, or
   // the function that reads it out of the report. Either one wins over a
   // `screenshotUrl` sitting in the Markdown options, because it is the call
@@ -113,17 +97,21 @@ export async function sendReportEmail(
     ...options.markdown,
     ...(screenshotUrl ? { screenshotUrl } : {}),
   };
-  const markdown = toMarkdown(report, markdownOptions);
-  const title = titleOf(report, markdownOptions);
-  const subject = options.subject ?? locale.email.subject.replace("{title}", () => title);
-  const intro = locale.email.intro;
+  const screenshot =
+    options.screenshot && options.screenshot.length > 0 ? options.screenshot : undefined;
+  const mail = renderReportEmail(report, {
+    locale: options.locale ?? en,
+    markdown: markdownOptions,
+    subject: options.subject,
+    inlineImage: screenshot && { cid: SCREENSHOT_CID, bytes: screenshot },
+  });
 
   const payload: Record<string, unknown> = {
     from: options.from,
     to: options.to,
-    subject,
-    text: `${intro}\n\n${markdown}`,
-    html: `<p>${escapeHtml(intro)}</p>\n<pre>${escapeHtml(markdown)}</pre>`,
+    subject: mail.subject,
+    text: `${mail.intro}\n\n${mail.markdown}`,
+    html: mail.html,
   };
   // A contact line that is an address is what somebody replies to; one that
   // says "call me on 12345678" is not, and Resend would refuse the whole send
@@ -134,9 +122,13 @@ export async function sendReportEmail(
       ? undefined
       : (options.replyTo ?? (looksLikeEmail(contact) ? contact : undefined));
   if (replyTo) payload.reply_to = replyTo;
-  if (options.screenshot && options.screenshot.length > 0) {
+  if (screenshot) {
     payload.attachments = [
-      { filename: "screenshot.png", content: bytesToBase64(options.screenshot) },
+      {
+        filename: "screenshot.png",
+        content: bytesToBase64(screenshot),
+        content_id: SCREENSHOT_CID,
+      },
     ];
   }
 

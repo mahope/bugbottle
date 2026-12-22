@@ -72,22 +72,27 @@ second process at the same `REPORTS_DIR`, neither will see the other's
 reports until it restarts — one process per directory.
 
 None of that is special to the example. `fileStore({ dir, maxReports,
-maxAgeDays })` is in `bugbottle/server`, and `list()`, `read(id)`, `remove(id)`
-and `prune()` are there for whoever wants a different page over the same
+maxTotalBytes, maxAgeDays })` is in `bugbottle/server`, and `list()`,
+`read(id)`, `remove(id)` and `prune()` are there for whoever wants a different page over the same
 directory — see [Receiving a report](https://bugbottle.dev/docs/receiving-a-report/) in the documentation.
 
 ### What is deleted, and when
 
-The directory has a ceiling and, if you ask for one, an age limit. Two rules,
-and both of them delete a report whole — the JSON and the picture together:
+The directory has two ceilings and, if you ask for one, an age limit. Three
+rules, and each of them deletes a report whole — the JSON and the picture
+together:
 
 - **`MAX_REPORTS`** — 2000 by default — is how many reports are kept. Once a
   new one takes the count past it, the oldest are deleted until it is back
   inside, **on the write itself**. Without that the disk is the ceiling: thirty
   reports a minute are allowed and each may carry four megabytes of picture, so
   an inbox left running is eventually a full volume and an endpoint that has
-  stopped accepting anything. `MAX_REPORTS=0` switches the cap off, and the
-  disk is yours to watch.
+  stopped accepting anything. `MAX_REPORTS=0` switches this cap off.
+- **`MAX_TOTAL_BYTES`** — 500000000, so 500 MB, by default — is how much the
+  reports may take up together, pictures included. It works the same way, also
+  on the write itself, and the newest report is always kept.
+  `MAX_TOTAL_BYTES=0` switches it off; with both caps off, the disk is yours to
+  watch.
 - **`RETENTION_DAYS`** — unset, so off — is how long a report is kept. With it
   set, everything that arrived longer ago than that is deleted **when the inbox
   starts and once an hour after that**. It is a schedule rather than a write
@@ -107,7 +112,7 @@ in the notification path is touched — an email or a Slack message that has
 already been sent stays sent, and the link in it starts answering 404. A
 report an arrival time nobody can parse is left alone, since its age is not
 something to guess at; the cap takes it in the end. Files the inbox did not
-write are never touched by either rule, so a directory that also holds a note,
+write are never touched by any rule, so a directory that also holds a note,
 a backup or an export keeps all three.
 
 The browser has a lifetime of its own, and it is not this one: a report that
@@ -366,7 +371,7 @@ is true: any caller can then pick their own bucket and never meet the limit.
 | `HOST` | `127.0.0.1` by default; the image sets `0.0.0.0`, because in a container the proxy is on the other side of the boundary |
 | `PUBLIC_URL` | The address the feeds and the notifications link to, when the request's own host is not it |
 | `TRUST_PROXY` | Unset by default: the socket, which behind a proxy is the proxy. `true` for the last `X-Forwarded-For` entry, a number for that many hops in from the right, or a header name. As above |
-| `ALLOWED_ORIGIN`, `MAX_REPORTS`, `RETENTION_DAYS` | As above. *What is deleted, and when* for the last two |
+| `ALLOWED_ORIGIN`, `MAX_REPORTS`, `MAX_TOTAL_BYTES`, `RETENTION_DAYS` | As above. *What is deleted, and when* for the last three |
 | `AUDIT_LOG` | `1` prints one JSON line per decision to stdout — what was decided, why, for whom and when, and nothing out of the report itself. *An audit line per report* below |
 | `NOTIFY_WEBHOOK`, `NOTIFY_KIND`, `NOTIFY_SMTP_*` | Who is told about a new report, and how. *Be told about new reports* above |
 

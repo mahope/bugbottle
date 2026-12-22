@@ -21,6 +21,7 @@
 import { captureScreenshot, ScreenshotTooLargeError, } from "./capture.js";
 import { pickElement } from "./element-picker.js";
 import { MAX_SCREENSHOT_DATA_URL_LENGTH, } from "./report-core.js";
+import { applySheet } from "./sheet.js";
 /** Smallest area, in CSS pixels on each side, that counts as a selection. */
 export const DEFAULT_MIN_AREA_SIZE = 8;
 /** CSS pixels of page kept around a picked element, so its edge is visible. */
@@ -86,10 +87,10 @@ export function chooseRegionPixelRatio(width, height, devicePixelRatio, maxPixel
 }
 /*
  * The overlay's own sheet. The essentials are also set inline, so the overlay
- * still works under a policy that refuses inline `<style>`; what lives only
- * here is the forced-colours redraw, where a dim and a white edge are both
- * replaced with the reporter's palette and would otherwise disappear. Nothing
- * moves, so `prefers-reduced-motion` has nothing to turn off.
+ * still works where a strict policy refuses the fallback in `sheet.ts`; what
+ * lives only here is the forced-colours redraw, where a dim and a white edge
+ * are both replaced with the reporter's palette and would otherwise disappear.
+ * Nothing moves, so `prefers-reduced-motion` has nothing to turn off.
  */
 const CSS = ".hint{position:fixed;left:50%;top:12px;transform:translateX(-50%);margin:0;padding:8px 14px;" +
     "max-width:calc(100vw - 32px);background:#111827;color:#fff;border:1px solid #fff;border-radius:8px;" +
@@ -114,8 +115,6 @@ function mountOverlay(text, interactive) {
                 ? `cursor:crosshair;touch-action:none;background:${DIM};outline:none`
                 : "pointer-events:none");
     const root = host.attachShadow({ mode: "open" });
-    const style = document.createElement("style");
-    style.textContent = CSS;
     const hint = document.createElement("p");
     hint.className = "hint";
     hint.textContent = text;
@@ -125,7 +124,7 @@ function mountOverlay(text, interactive) {
     const box = document.createElement("div");
     box.className = "box";
     box.style.cssText = "position:fixed;pointer-events:none;border:2px solid #fff;display:none";
-    root.append(style, hint, box);
+    root.append(hint, box);
     if (interactive) {
         // A dialog with nothing in it but a gesture: named by the instruction so
         // focus landing on it says what it is for.
@@ -135,6 +134,7 @@ function mountOverlay(text, interactive) {
         host.tabIndex = -1;
     }
     document.body.appendChild(host);
+    applySheet(root, CSS);
     return {
         host,
         box,

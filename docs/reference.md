@@ -44,12 +44,12 @@ import { initConsoleBuffer, buildReport, sendReport } from "https://cdn.jsdelivr
   route handler you write, with the validation helpers shipped alongside.
 - **Nothing in your bundle you did not ask for.** Zero dependencies. The core
   is about 1.5 kB gzipped; with the element picker and the React, Vue, Svelte
-  or Solid adapter, 6.1 kB; the optional ready-made panel, 12.8 kB; the picture
+  or Solid adapter, 5.7 kB; the optional ready-made panel, 13.0 kB; the picture
   annotator 1.4 kB on top of it, and only for the applications that ask for it;
-  breadcrumbs 1.4 kB; the network log
-  1.3 kB; the timings and storage snapshot 1.3 kB; the offline queue 2.1 kB;
-  shake-to-report 0.7 kB;
-  the everything script tag, 26.4 kB, and the slim one 22.9 kB. `html-to-image` is only pulled in by the module that
+  breadcrumbs 1.3 kB; the network log
+  1.2 kB; the timings and storage snapshot 1.2 kB; the offline queue 2.1 kB;
+  shake-to-report 0.6 kB;
+  the everything script tag, 27.2 kB, and the slim one 23.8 kB. `html-to-image` is only pulled in by the module that
   imports it, the annotator only by the panel you handed it to, and the
   scrubber only by the code that calls it.
 - **Sends itself onward.** Email through Resend, a Slack, Discord or plain
@@ -102,13 +102,20 @@ import { handleReport, fileStore } from "bugbottle/server";
 const store = fileStore({ dir: "./reports" }).store;
 
 export async function POST(request: Request) {
-  return handleReport(request, { store });
+  return handleReport(request, { store, rateLimit: { limit: 20, windowMs: 60_000 } });
 }
 ```
 
 `handleReport` checks every field before it reaches your disk, so the file in
 `./reports` is already a validated report and not a guess. The reply is
 `201 { id }`, and that `id` is the one `sendReport` handed back above.
+
+Two limits keep a script from filling that disk. Past 20 requests a minute the
+answer is `429` and nothing is stored; the count is shared by every visitor
+until you say how to tell them apart, with `remoteAddress` or `trustProxy` in
+[Receiving a report](#receiving-a-report). Past 2000 reports or 500 MB,
+`fileStore` deletes the oldest reports, pictures included, to make room for the
+new one.
 
 `export async function POST` is a Next.js route handler, a Hono handler minus
 the `app.post`, a Cloudflare Worker and a Bun route. The same file compiles
@@ -1890,7 +1897,11 @@ const store = fileStore({ dir: "./reports" }).store;
 const notify = slackSink({ webhookUrl: process.env.SLACK_WEBHOOK_URL! });
 
 export async function POST(request: Request) {
-  return handleReport(request, { store, sinks: [notify] });
+  return handleReport(request, {
+    store,
+    sinks: [notify],
+    rateLimit: { limit: 20, windowMs: 60_000 },
+  });
 }
 ```
 
@@ -2128,7 +2139,11 @@ const store = fileStore({ dir: "./reports" }).store;
 app.post(
   "/api/feedback",
   express.json({ limit: "5mb" }),
-  expressHandler({ store, sinks: [toWebhook({ endpoint: process.env.SLACK_WEBHOOK_URL!, format: "slack" })] }),
+  expressHandler({
+    store,
+    sinks: [toWebhook({ endpoint: process.env.SLACK_WEBHOOK_URL!, format: "slack" })],
+    rateLimit: { limit: 20, windowMs: 60_000 },
+  }),
 );
 ```
 
@@ -4304,7 +4319,7 @@ const widget = mountBugbottle({
 It offers the three report types, a message, the screenshot checkbox (only
 when a renderer is given), the element picker, and a thank-you state. Pass
 `trigger: "#my-feedback-button"` to use your own button instead of the
-floating one, or `trigger: false` and call `open()` yourself. About 11.3 kB
+floating one, or `trigger: false` and call `open()` yourself. About 13.0 kB
 gzipped, no framework.
 
 `open({ message })` is for the caller that already knows why it is opening: a
@@ -4325,6 +4340,21 @@ brings up on a phone; the type is deliberately not `email`, because that plus
 it as an error. Nothing validates what is typed — "call me on 12345678" is a
 perfectly good answer, and it arrives as `contact` on the report either way. It is
 personal data once it is on: see [Please read this part](#please-read-this-part).
+
+While a picture is being taken the panel says "Taking the picture…". Pressing
+Send in the middle of it does not leave the picture behind: the button says the
+same, and the report goes as soon as the picture is there. After five seconds
+it goes without it. Whenever a picture that was asked for could not be had, the
+confirmation says that the report went without one, and `onError` is called
+with the reason. The text box stays open during the wait, and what it holds
+when the report leaves is what is sent.
+
+A send that fails on a device that is offline, with no
+[queue](#when-the-network-is-down) to keep the report, says that the reporter is
+offline and that the text is still there, and the draft, picture included, stays
+in the panel. The three lines are `capturing`, `withoutScreenshot` and
+`offline` in the locale's `ui`, so `texts` overrides them. They are optional in
+a locale of your own, which falls back to English for any it lacks.
 
 "Edit picture" over the attached screenshot is the one thing the panel does
 not carry by itself: hand in `createAnnotator` and you get the button, leave
@@ -4371,7 +4401,9 @@ nothing on screen mentions them. Closing the editor puts focus back on the
 button that opened it. A polite live region announces status
 messages, and announces the element picker starting and stopping, with the way
 out — that mode hides the panel and changes the pointer, neither of which a
-screen reader reports. Targets are at least 24x24, focus rings are visible in
+screen reader reports. Targets are at least 24x24, and 44 pixels high on a touch
+device, where the fields are also set in 16px so that iOS does not zoom the page
+in when one gets focus. Focus rings are visible in
 both colour schemes, the dark scheme lightens the accent and the error red so
 they hold their contrast. A reporter who asks for
 `prefers-reduced-motion: reduce` gets every state change at once rather than
@@ -4380,7 +4412,8 @@ still announced, none of it travels there, and a smooth scroll is switched off
 along with the transitions. axe-core
 reports no violations on the panel open in either scheme, closed, with the
 picture editor open in either scheme, with the contact field on in either
-scheme, or with reduced motion asked for. That last state is read for movement
+scheme, with reduced motion asked for, or on a phone, where the size of the
+fields and controls is measured as well. The reduced-motion state is read for movement
 as well, because axe has no rule for it: no element in the shadow root may have
 a transition or a running animation longer than zero seconds. Windows High Contrast is audited too — the panel and the picture editor
 again under `forced-colors: active`, and then photographed, because axe reads a
@@ -4390,6 +4423,39 @@ label still reads as a word and the focus ring still shows. Run the
 audit yourself with `npm run build && npm run a11y` (Chrome and
   `puppeteer-core` required). All of the announced text comes from the locale,
   so it is announced in the reporter's language.
+
+### Under a Content-Security-Policy
+
+The panel and the area overlay work under `style-src 'self'`, with no
+`'unsafe-inline'`, no hash and no nonce: their stylesheets are constructed in
+script and adopted by the shadow root, which a policy does not count as inline
+style. What your policy has to allow is this:
+
+| Directive | Needs | When |
+|---|---|---|
+| `connect-src` | The origin of your `endpoint` | Always. `'self'` covers a route on the same site |
+| `img-src` | `data:` | With screenshots. The picture is rendered through, and previewed as, a `data:` URL. `blob:` is not needed |
+| `img-src` | The origin of your `brand.logo` | When the logo is an image on another host |
+| `script-src` | `https://cdn.jsdelivr.net` | Only for the script tag loaded from there; a copy on your own host is `'self'` |
+
+```
+Content-Security-Policy: default-src 'self'; script-src 'self';
+  style-src 'self'; connect-src 'self'; img-src 'self' data:
+```
+
+Without `data:` in `img-src` a screenshot fails the way any other failed
+picture does: the panel says so and the report is sent without it.
+`html-to-image` also fetches the images and web fonts on the page to put them
+in the picture, so one served from another host needs that host in
+`connect-src` too, or it is missing from the picture.
+
+Two cases fall back to a `<style>` element, which a strict policy refuses and
+which leaves the panel unstyled there unless `style-src` has
+`'unsafe-inline'`: a browser without constructable stylesheets (Safari before
+16.4, Firefox before 101), and a `container` that lives in another document,
+such as a same-origin iframe. An inline SVG given as `brand.logo` is your own
+markup, so a `style` attribute in it is refused like any other; use
+presentation attributes such as `fill`.
 
 ## WordPress
 
@@ -4583,13 +4649,15 @@ import { fileStore } from "bugbottle/server";
 import { slackSink } from "bugbottle/server";
 
 const app = new Hono();
+const store = fileStore({ dir: "./reports", maxReports: 2000 }).store;
 
 app.post("/api/feedback", (c) =>
   handleReport(c.req.raw, {
     // Header or signature — the first thing a public endpoint needs.
     authorize: (req) => req.headers.get("x-bugbottle-key") === REPORT_KEY,
-    store: fileStore({ dir: "./reports", maxReports: 2000 }).store,
+    store,
     sinks: [slackSink({ webhookUrl: SLACK_WEBHOOK })],
+    rateLimit: { limit: 20, windowMs: 60_000 },
   }),
 );
 
@@ -4816,6 +4884,7 @@ app.post(
   fastifyHandler({
     store: fileStore({ dir: "./reports", maxReports: 2000 }).store,
     sinks: [toWebhook({ endpoint: process.env.SLACK_WEBHOOK_URL!, format: "slack" })],
+    rateLimit: { limit: 20, windowMs: 60_000 },
   }),
 );
 ```
@@ -5014,6 +5083,7 @@ import type { ExpressRequestLike, ExpressResponseLike } from "bugbottle/server";
 const receive = expressHandler({
   store: fileStore({ dir: "./reports", maxReports: 2000 }).store,
   sinks: [toWebhook({ endpoint: process.env.SLACK_WEBHOOK_URL!, format: "slack" })],
+  rateLimit: { limit: 20, windowMs: 60_000 },
 });
 
 @Controller("api/bug-report")
@@ -5201,6 +5271,7 @@ app.post(
   expressHandler({
     store: fileStore({ dir: "./reports", maxReports: 2000 }).store,
     sinks: [toWebhook({ endpoint: process.env.SLACK_WEBHOOK_URL!, format: "slack" })],
+    rateLimit: { limit: 20, windowMs: 60_000 },
   }),
 );
 ```
@@ -5424,7 +5495,7 @@ upgraded from 4.
 For a site with no build step — a WordPress theme, a static page, a client
 site somebody else deploys — `dist/bugbottle.js` is a self-contained bundle
 that mounts the panel from the tag itself, the annotator included. About
-23.9 kB gzipped:
+27.2 kB gzipped:
 
 ```html
 <script
@@ -5466,8 +5537,8 @@ There are two files, and they are the same panel:
 
 | File | Gzipped | What is in it |
 |---|---|---|
-| `dist/bugbottle.js` | 24.2 kB | Everything: the annotator, the timings and storage snapshot, shake-to-report and the network log, all switchable from an attribute. |
-| `dist/bugbottle.slim.js` | 20.6 kB | The same panel, the console, breadcrumbs, the element picker, the offline queue, the scrubber, the signer and all eight locales — without those four. |
+| `dist/bugbottle.js` | 27.2 kB | Everything: the annotator, the timings and storage snapshot, shake-to-report and the network log, all switchable from an attribute. |
+| `dist/bugbottle.slim.js` | 23.8 kB | The same panel, the console, breadcrumbs, the element picker, the offline queue, the scrubber, the signer and all eight locales — without those four. |
 
 ```html
 <script
@@ -5645,7 +5716,7 @@ The whole list, and nothing else:
 
 | CSS variable | `theme` key | What it is |
 | --- | --- | --- |
-| `--bb-primary` | `primary` | The brand colour: the button, the send action, the marks the annotator draws |
+| `--bb-primary` | `primary` | The brand colour: the button, the send action, the ticked box, the marks the annotator draws, and the selected type and focus ring, which the dark scheme lightens |
 | `--bb-on-primary` | `onPrimary` | The text and icons that sit on the brand colour |
 | `--bb-bg` | `background` | The panel's ground |
 | `--bb-text` | `text` | The ink |
@@ -5659,6 +5730,10 @@ The whole list, and nothing else:
 | `--bb-offset-y` | `offsetY` | Distance from the top or bottom edge, as a CSS length; `16px` when unset |
 | — | `position` | Which corner it lives in: `"bottom-right"` (the default), `"bottom-left"`, `"top-right"` or `"top-left"` |
 | — | `scheme` | `"light"`, `"dark"` or `"auto"` — `"auto"` follows the reader's system setting |
+
+The colours may be custom properties of your own. With
+`primary: "var(--accent)"` the panel follows the page when the page changes
+`--accent` in its dark scheme.
 
 The last two are not custom properties: they are the `data-pos` and
 `data-scheme` attributes on the host, which the panel's own stylesheet reads.
@@ -6567,7 +6642,8 @@ import { fileStore, handleReport } from "bugbottle/server";
 
 const reports = fileStore({ dir: "./reports", maxReports: 2000 });
 
-export const POST = (req: Request) => handleReport(req, { store: reports.store });
+export const POST = (req: Request) =>
+  handleReport(req, { store: reports.store, rateLimit: { limit: 20, windowMs: 60_000 } });
 ```
 
 One JSON file per report, named `<arrival time>-<id>.json` so the directory
@@ -6575,8 +6651,14 @@ sorts by age, with the decoded PNG beside it as `<id>.png`. The split keeps the
 JSON readable — a megabyte of base64 in the middle of a file makes it
 unopenable — and deleting a report is deleting two files nobody has to parse.
 `maxReports` (2000 by default) deletes the oldest once the directory is over
-it, because an inbox with no ceiling is a disk that fills; `0` keeps
-everything, which is a decision about a disk rather than a default.
+it, because an inbox with no ceiling is a disk that fills; `0` switches that
+limit off, which is a decision about a disk rather than a default.
+`maxTotalBytes` (500 MB by default) is the same rule for what the reports weigh,
+JSON and pictures together, because two thousand reports with a screenshot each
+can be several gigabytes. Both are applied after every write, and whichever is
+hit first deletes the oldest reports until the directory is inside it again. The
+newest report is always kept, even when it is over `maxTotalBytes` on its own;
+`0` switches this one off too.
 `screenshots: false` keeps the JSON and never writes a picture at all.
 
 Five more calls are there for whoever builds a page over the directory:
@@ -6617,10 +6699,10 @@ retention can retry the deletion; filesystem errors are returned to the caller.
 **Retention.** "Store it like personal data" needs a way to stop storing it.
 `maxAgeDays` is how long a report is kept, and `prune()` is what applies it:
 everything that arrived longer ago than that goes first, then everything over
-`maxReports`, JSON and picture together, and the number it answers with is how
-many reports went. It is off by default, because how long you may keep
-somebody's screenshot is a question about the promise you made them and the law
-where they live, not one a library can answer.
+`maxReports` or `maxTotalBytes`, JSON and picture together, and the number it
+answers with is how many reports went. It is off by default, because how long
+you may keep somebody's screenshot is a question about the promise you made them
+and the law where they live, not one a library can answer.
 
 ```ts
 const reports = fileStore({ dir: "./reports", maxReports: 2000, maxAgeDays: 90 });
@@ -6630,9 +6712,9 @@ setInterval(() => void reports.prune(), 60 * 60 * 1000).unref();  // and hourly
 ```
 
 Nothing schedules it for you — a library owning a timer is a library that keeps
-a process alive — and the cap is the only rule a write applies on its own, so
-an inbox nobody is posting to only empties if something calls `prune()` with no
-request behind it. It is safe to call at any time, including beside a `store`
+a process alive — and the two caps are the only rules a write applies on its
+own, so an inbox nobody is posting to only empties if something calls `prune()`
+with no request behind it. It is safe to call at any time, including beside a `store`
 halfway through a write, and the first call walks the directory, so what an
 earlier run left behind is pruned too. A report whose arrival time cannot be
 parsed is left alone rather than deleted on a guess, and a file this store did
@@ -7199,23 +7281,24 @@ The eleven at a glance, before the prose walks through them one by one:
 
 | Sink | Export | What you need | The picture | Self-hosted | One report becomes | Server bundle |
 |---|---|---|---|---|---|---|
-| Resend | `sendReportEmail` | An API key and a verified sender | Attached as `screenshot.png`, from the bytes you pass | No | An email | 5.6 kB |
-| SMTP | `smtpSink`, `sendReportSmtp` | A host, a port and an account | A link, from `screenshotUrl` | Yes — any mail server you can reach | An email | 7.8 kB |
-| Webhook | `sendReportWebhook` | A URL, and headers if it wants them | Whatever the report carried: `json` passes it through untouched | Yes — the endpoint is yours | A POST of the report plus its Markdown | 4.5 kB |
-| Slack | `slackSink` | An incoming-webhook URL | A link, in an `image` block | No | A Block Kit message | 2.4 kB |
-| Discord | `discordSink` | A webhook URL | A link, as the embed's image | No | One embed, coloured by report type | 2.4 kB |
-| Teams | `teamsSink` | A Workflows webhook URL | A link, in an `Image` element | No | An Adaptive Card | 2.7 kB |
-| GitHub | `createGithubIssue` | A fine-grained token with issues write | A link from the body | No — github.com only | An issue | 4.7 kB |
-| GitLab | `gitlabSink` | A token with `api` scope and a project id | A link from the facts table | Yes — pass `host` | An issue | 4.9 kB |
+| Resend | `sendReportEmail` | An API key and a verified sender | Shown in the mail and attached as `screenshot.png`, from the bytes you pass | No | An email | 9.4 kB |
+| SMTP | `smtpSink`, `sendReportSmtp` | A host, a port and an account | A link, from `screenshotUrl` | Yes — any mail server you can reach | An email | 12.3 kB |
+| Webhook | `sendReportWebhook` | A URL, and headers if it wants them | Whatever the report carried: `json` passes it through untouched | Yes — the endpoint is yours | A POST of the report plus its Markdown | 5.0 kB |
+| Slack | `slackSink` | An incoming-webhook URL | A link, in an `image` block | No | A Block Kit message | 2.5 kB |
+| Discord | `discordSink` | A webhook URL | A link, as the embed's image | No | One embed, coloured by report type | 2.5 kB |
+| Teams | `teamsSink` | A Workflows webhook URL | A link, in an `Image` element | No | An Adaptive Card | 3.0 kB |
+| GitHub | `createGithubIssue` | A fine-grained token with issues write | A link from the body | No — github.com only | An issue | 5.2 kB |
+| GitLab | `gitlabSink` | A token with `api` scope and a project id | A link from the facts table | Yes — pass `host` | An issue | 5.3 kB |
 | Jira | `jiraSink` | A site, the account email, an API token and a project key | A link, as a fact | No — Jira Cloud's v3 API | An issue | 2.9 kB |
-| Linear | `createLinearIssue` | An API key and the team's UUID | A link from the description | No | An issue | 4.8 kB |
-| Sentry | `sentrySink` | A DSN | Attached, in the same envelope | Yes — GlitchTip and Bugsink speak the same protocol | An event, or a feedback item | 4.2 kB |
+| Linear | `createLinearIssue` | An API key and the team's UUID | A link from the description | No | An issue | 5.3 kB |
+| Sentry | `sentrySink` | A DSN | Attached, in the same envelope | Yes — GlitchTip and Bugsink speak the same protocol | An event, or a feedback item | 4.3 kB |
 
 The sizes are a server bundle that imports that one export and nothing else,
 minified and gzipped: `node scripts/measure-sinks.mjs` reproduces them, and
-these were measured on 8 September 2026 with esbuild 0.24.0. The four small
+these were measured on 22 December 2026 with esbuild 0.24.0. The four small
 ones build their own structure — blocks, an embed, a card, a node tree — while
-the rest render the report with `toMarkdown`, which is most of the difference.
+the rest render the report with `toMarkdown`, which is most of the difference,
+and the two mail sinks carry the HTML layout on top.
 None of the numbers is a budget CI enforces; they are here so the cost of a
 sink is known before it is imported, and every one of them is dwarfed by the
 framework already in a server bundle.
@@ -7236,9 +7319,9 @@ services fetch the address themselves, so a data URL is silently dropped rather
 than sent. Read "Please read this part" before that address becomes a public
 one.
 
-`sendReportEmail` posts to Resend. It renders the report with `toMarkdown`,
-attaches the decoded screenshot as `screenshot.png` when you pass the bytes,
-and returns the message id:
+`sendReportEmail` posts to Resend. It renders the report as an HTML mail with a
+text version, shows the decoded screenshot in the mail and attaches it as
+`screenshot.png` when you pass the bytes, and returns the message id:
 
 ```ts
 import { decodeScreenshotDataUrl, sendReportEmail } from "bugbottle/server";
@@ -7261,8 +7344,26 @@ export async function POST(req: Request) {
 ```
 
 The subject comes from the report's title and the locale, unless you pass
-`subject` yourself. The body is the Markdown, with a minimal HTML version
-beside it.
+`subject` yourself.
+
+The mail is the same from both mail sinks. The HTML opens with the message,
+then the screenshot, the page and the environment, the element pointed at, the
+console, and whatever else the report recorded. It fits a 360 px phone without
+scrolling sideways, follows the reader's dark mode, and shows the message as
+the preview line in the inbox. The console, the steps and the requests are cut
+to the last ten, and very long element and storage lines are clipped. Gmail
+cuts a mail off at about 102 kB, so when the finished HTML passes 100 kB the
+lists get shorter still, down to the newest entry of each. The message is never
+shortened, and neither are the `facts` you add, so very long ones can still
+take the mail past the limit. The text version is the Markdown from
+`toMarkdown`, with every entry in it; the one difference is that a screenshot
+the mail does not carry is described as not being in it.
+
+A `screenshotUrl` becomes a "View screenshot" button when it is an `http` or
+`https` address. The mail loads nothing from the network, so opening it tells
+nobody anything. Everything a reporter wrote is escaped, and only the `facts`
+you pass in `markdown` can become links. The headings are English in every
+locale, as they are in the Markdown.
 
 When the report carries a `contact` line that looks like an email address, it
 becomes the mail's `reply_to`, so answering the report answers the person who
@@ -7335,11 +7436,12 @@ the subject comes from the report's title and the locale unless you pass
 `subject`, and a `contact` line that looks like an address becomes the
 `Reply-To` so answering the mail answers the person who wrote the report.
 `replyTo` overrides it and `replyTo: false` sends none. The body is a
-`multipart/alternative` of the report as plain text and the same report
-labelled `text/markdown`, so a mail client shows the readable half and a script
-that fetches the mailbox back out gets the Markdown with its tables intact.
-There are no attachments: store the screenshot yourself and pass
-`screenshotUrl`, which is linked from the facts table.
+`multipart/alternative` of the report as plain text, the same report labelled
+`text/markdown`, and the HTML described above, so a mail client shows the
+layout and a script that fetches the mailbox back out gets the Markdown with
+its tables intact. There are no attachments: store the screenshot yourself and
+pass `screenshotUrl`, which becomes the button. `buildMessage` takes the HTML as
+an optional `html`, and leaves that part out without it.
 
 `port` decides the rest. Left unset it is 587, and `secure` follows it: true
 for 465, where TLS starts with the first byte, and false otherwise, where the
@@ -8001,9 +8103,10 @@ sent; the [offline queue](#when-the-network-is-down) holds a failed one in
 retention is the receiver's job, and the receiver is you. There is no maximum
 age anywhere in this package and no cleanup that runs on its own.
 
-`fileStore` has both a ceiling and an age: `maxReports` (2000 by default)
-deletes the oldest files once the directory is over it, `maxAgeDays` (off by
-default) deletes what is older than that, and `reports.prune()` applies both —
+`fileStore` has two ceilings and an age: `maxReports` (2000 by default) and
+`maxTotalBytes` (500 MB by default) delete the oldest files once the directory
+is over either, `maxAgeDays` (off by default) deletes what is older than that,
+and `reports.prune()` applies all three —
 the inbox example runs it at start and once an hour, from `RETENTION_DAYS`. If
 your answer is "delete after 90 days", that is `maxAgeDays: 90` and a call to
 `prune()` on a schedule; `reports.list()` gives you `receivedAt` and
@@ -8113,11 +8216,13 @@ Content-Security-Policy: default-src 'self';
 that host, and the two typefaces are served from it. Scripts and connections may
 also reach `stats.mahoje.dk`, the cookieless Umami we host ourselves in the EU,
 and a browser refuses a request to any other host. What the counter receives is in
-the [privacy policy](https://bugbottle.dev/privacy/). The two directives that are
-wider for another reason are the demo panel rather than the page — `data:` images because a screenshot arrives as a data URL, and inline
-style because the panel puts its stylesheet inside a shadow root. This is the
-site's policy and not the library's: your own application writes its own, and
-bugbottle needs nothing in it beyond a `connect-src` that allows your endpoint.
+the [privacy policy](https://bugbottle.dev/privacy/). Images may also be `data:`
+URLs, because a screenshot in the demo panel is one. Inline style is allowed
+because the panel used to need it; it no longer does. This is the site's policy
+and not the library's: your own application writes its own. What bugbottle needs
+in it is a `connect-src` that allows your endpoint and, with screenshots,
+`data:` in `img-src`; the whole list is
+[Under a Content-Security-Policy](#under-a-content-security-policy).
 
 ### What to write in your privacy policy
 

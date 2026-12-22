@@ -164,8 +164,12 @@ jobs:
           # budget goes to 26624.
           # #116 adds bounded Retry-After parsing and retains HTTP 429 reports.
           # #187 and #171 together measure 26897 bytes on Linux.
-          if [ "$iife" -gt 26944 ]; then
-            echo "dist/bugbottle.js is $iife bytes gzipped; the budget is 26944" >&2
+          # #241's constructed stylesheet and its fallback add 58 (26891 -> 26949).
+          # #242 adds 883 (26949 -> 27832): Send waiting for the picture, the
+          # touch sizes, the accent derived from the host's, and three strings
+          # in eight languages, which are most of it. The budget goes to 27904.
+          if [ "$iife" -gt 27904 ]; then
+            echo "dist/bugbottle.js is $iife bytes gzipped; the budget is 27904" >&2
             exit 1
           fi
       - name: The slim script-tag bundle stays under its budget
@@ -198,8 +202,11 @@ jobs:
           # completion. The deadline promise and guard add about 50 bytes;
           # the queue entry itself remains within its unchanged 2112 budget.
           # #187 and #171 together measure 23393 bytes on Linux.
-          if [ "$slim" -gt 23424 ]; then
-            echo "dist/bugbottle.slim.js is $slim bytes gzipped; the budget is 23424" >&2
+          # #241's constructed stylesheet and its fallback add 56 (23393 -> 23449).
+          # #242's same panel and strings add 932 (23449 -> 24381); the budget
+          # goes to 24448.
+          if [ "$slim" -gt 24448 ]; then
+            echo "dist/bugbottle.slim.js is $slim bytes gzipped; the budget is 24448" >&2
             exit 1
           fi
       - run: npm pack --pack-destination /tmp
@@ -356,8 +363,15 @@ jobs:
           # The budget goes to 12800.
           # #187's independent failure-observer deadline adds 23 bytes to the
           # merged main build (12797 -> 12820 with esbuild 0.24.0 on Linux).
-          if [ "$ui" -gt 12864 ]; then
-            echo "bugbottle/ui is $ui bytes gzipped; the budget is 12864" >&2
+          # #241 constructs the stylesheet so a strict policy lets it through,
+          # and keeps `<style>` as the fallback: 63 bytes (12825 -> 12888).
+          # #242 makes Send wait for a picture still being taken, says when a
+          # report goes without one and when the device is offline, sizes the
+          # panel for a finger and derives the dark accent from the host's: 466
+          # bytes (12888 -> 13354 with esbuild 0.24.0 on Linux), three of its
+          # strings included. The budget goes to 13440.
+          if [ "$ui" -gt 13440 ]; then
+            echo "bugbottle/ui is $ui bytes gzipped; the budget is 13440" >&2
             exit 1
           fi
           # The area and element modes on their own entry. Most of this number
@@ -601,6 +615,9 @@ jobs:
       - name: Region PNG pixels after scrolling at DPR 1 and 2
         timeout-minutes: 2
         run: npm run smoke:region
+      - name: Panel and overlay styled under a strict Content-Security-Policy
+        timeout-minutes: 2
+        run: npm run smoke:csp
       - name: Compiled Vue and Svelte packed-consumer forms
         timeout-minutes: 2
         run: npm run smoke:forms

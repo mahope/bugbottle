@@ -21,6 +21,24 @@ attribute needs a major version, and a new entry point needs a minor one.
   screen, in both languages. The hero picture is the whole panel at 28 kB
   instead of a crop at 131 kB, and every link and button is at least 44x44
   pixels on a phone. The site only; nothing in the package changed (#247).
+- Report mails from `sendReportEmail` and `smtpSink` are a designed HTML mail
+  with a text version, from one shared template: the message, the screenshot,
+  the environment and the console, readable at 360 px and in dark mode, with
+  the message as the inbox preview. Resend shows an attached screenshot inside
+  the mail, a stored one is a "View screenshot" button, and `buildMessage`
+  takes an optional `html`. Long lists are shortened until the HTML is under
+  the size Gmail cuts a mail off at, counted in bytes. A server bundle that
+  imports either sink grows by about 3 kB gzipped, to 9.4 and 12.3 kB (#246).
+
+- **`fileStore` now keeps at most 500 MB by default**, on top of the 2000
+  reports. A directory already over that loses its oldest reports, pictures
+  included, on the first write or `prune()` after the upgrade. Set
+  `maxTotalBytes` higher first to keep them, or to `0` for no byte limit
+  (`MAX_TOTAL_BYTES` in `examples/inbox`). `maxReports: 0` no longer keeps
+  everything on its own: it switches off the count, not the bytes (#243).
+- The `fileStore` snippets in the README and the documentation set
+  `rateLimit: { limit: 20, windowMs: 60_000 }`, so a pasted endpoint is a limited
+  one. `handleReport` itself still has no limit unless you ask for one (#243).
 - The README is a quickstart of about 8 kB: install, the panel, the script tag
   and the receiving route, with links into the documentation for the rest. The
   reference it used to carry lives in `docs/reference.md`, still the one source
@@ -29,6 +47,10 @@ attribute needs a major version, and a new entry point needs a minor one.
 - The contributor guide is now `AGENTS.md` (#240).
 
 ### Added
+
+- `maxTotalBytes` on `fileStore`: how much the reports may weigh together, JSON
+  and pictures both. Over it the oldest are deleted, and the newest is always
+  kept (#243).
 
 - A test that follows every link on the site and from the README into it, and a
   documentation build that fails on an `#anchor` no page holds (#240).
@@ -56,6 +78,28 @@ attribute needs a major version, and a new entry point needs a minor one.
   when it is about to show it. "Open the panel" in the hero opens it (#247).
 - bugbottle's own sizes on the comparison and self-hosting pages and in the
   reference are the ones measured at 1.1.0 (#247).
+- Pressing Send in the panel while the screenshot was still being taken sent the
+  report without it and said nothing. Send now waits up to five seconds, the
+  panel shows "Taking the picture…" meanwhile, and a report that has to go
+  without a picture that was asked for says so in the confirmation (#242).
+- Opening the panel while the picture taken at mount was still on its way threw
+  that one away and took another. The first is now kept (#242).
+- The panel's fields are 16px on a touch device, so iOS no longer zooms the page
+  in when one gets focus, and its controls are 44px high there (#242).
+- A send that fails because the device is offline, with no queue configured,
+  says so in the reporter's language instead of showing the generic error. The
+  draft stays in the panel (#242).
+- In the dark scheme the panel's focus ring and selected type are a lighter
+  shade of `primary` rather than a fixed blue, and the checkbox follows
+  `primary` in both schemes. The demo on bugbottle.dev hands the panel the
+  page's own accent (#242).
+- The panel and the area overlay are styled under a Content-Security-Policy
+  without `'unsafe-inline'`. Their stylesheets are constructed and adopted by
+  the shadow root instead of written as a `<style>` element, which
+  `style-src 'self'` refused. Browsers without constructable stylesheets still
+  get the element. The documentation now lists every source a policy has to
+  allow, `data:` in `img-src` for screenshots among them, where it said
+  `connect-src` was enough. `npm run smoke:csp` checks it in a real Chrome (#241).
 - Isolate throwing element-picker hover observers so clicks, Escape and abort
   still clean up and settle the selection promise within the existing UI
   bundle budget (#196).

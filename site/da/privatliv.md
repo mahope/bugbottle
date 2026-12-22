@@ -55,11 +55,11 @@ Efter afsendelsen er opbevaringen modtagerens ansvar, og modtageren er dig. Der
 findes ingen maksimal alder nogen steder i pakken og ingen oprydning, der kører
 af sig selv.
 
-`fileStore` har både et loft og en alder: `maxReports` (2000 som standard)
-sletter de ældste filer, når mappen bliver for stor, `maxAgeDays` (slået fra som
-standard) sletter det, der er ældre end det, og `reports.prune()` anvender begge
-— indbakke-eksemplet kører den ved start og en gang i timen ud fra
-`RETENTION_DAYS`. Er dit svar "slet efter 90 dage", er det `maxAgeDays: 90` og
+`fileStore` har to lofter og en alder: `maxReports` (2000 som standard) og
+`maxTotalBytes` (500 MB som standard) sletter de ældste filer, når mappen når et
+af dem, `maxAgeDays` (slået fra som standard) sletter det, der er ældre end det,
+og `reports.prune()` anvender alle tre — indbakke-eksemplet kører den ved start
+og en gang i timen ud fra `RETENTION_DAYS`. Er dit svar "slet efter 90 dage", er det `maxAgeDays: 90` og
 et kald til `prune()` på et skema; `reports.list()` giver dig `receivedAt`, og
 `reports.remove(id)` sletter både JSON-filen og billedet, hvis reglen er en
 anden. En `store` mod en database er det samme stykke arbejde med et `DELETE`.
@@ -172,12 +172,13 @@ Content-Security-Policy: default-src 'self';
 må komme andre steder fra end den server, og sidens to skrifttyper ligger på den
 selv. Scripts og forbindelser må også gå til `stats.mahoje.dk`, den cookiefri
 Umami, vi selv hoster i EU, og browseren afviser et kald til enhver anden server.
-Hvad tælleren modtager, står i [privatlivspolitikken](/da/privatlivspolitik/). De
-to direktiver, der er bredere af en anden grund, hører til demopanelet og ikke til siden — `data:`-billeder, fordi et
-skærmbillede ankommer som en data-adresse, og indlejret stil, fordi panelet
-lægger sin stilart ind i en shadow root. Det er webstedets politik og ikke
-bibliotekets: din egen applikation skriver sin egen, og bugbottle har ikke brug
-for andet i den end en `connect-src`, der tillader din rute.
+Hvad tælleren modtager, står i [privatlivspolitikken](/da/privatlivspolitik/).
+Billeder må også være `data:`-adresser, fordi et skærmbillede i demopanelet er
+sådan en. Indlejret stil er tilladt, fordi panelet før havde brug for det; det
+har det ikke længere. Det er webstedets politik og ikke bibliotekets: din egen
+applikation skriver sin egen. Bugbottle har brug for en `connect-src`, der
+tillader din rute, og med skærmbilleder også `data:` i `img-src`. Hele listen
+står i [referencen, på engelsk](/docs/the-ready-made-panel/#under-a-content-security-policy).
 
 ## Hvad du kan skrive i din privatlivspolitik
 

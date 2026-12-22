@@ -136,6 +136,15 @@ const mountPanel = () =>
     return null;
   }));
 
+/** In the order loadPanel() takes them apart. */
+const PANEL_FILES = [
+  "/dist/annotate.js",
+  "/dist/index.js",
+  "/dist/locales.js",
+  "/dist/markdown.js",
+  "/dist/ui/index.js",
+];
+
 async function loadPanel() {
   const [
     { createAnnotator },
@@ -143,13 +152,7 @@ async function loadPanel() {
     { da, en },
     { toMarkdown },
     { mountBugbottle },
-  ] = await Promise.all([
-    import("/dist/annotate.js"),
-    import("/dist/index.js"),
-    import("/dist/locales.js"),
-    import("/dist/markdown.js"),
-    import("/dist/ui/index.js"),
-  ]);
+  ] = await Promise.all(PANEL_FILES.map((path) => import(path)));
   const locale = danish ? da : en;
 
   // So the console section of the payload has something honest in it.
@@ -176,8 +179,9 @@ async function loadPanel() {
         ? "Siden tegner et forenklet billede af sig selv — den er ikke fotograferet."
         : "The page draws a simplified picture of itself. Nothing is photographed.",
     },
-    // The seal red the page uses. It carries white text in both schemes.
-    theme: { position: "bottom-right", primary: "#a8102b", onPrimary: "#ffffff" },
+    // The seal red the page uses, as the page's own tokens, so the panel follows
+    // it into dark mode. The panel derives its focus ring and tabs from it.
+    theme: { position: "bottom-right", primary: "var(--accent)", onPrimary: "var(--accent-ink)" },
     onSent() {
       out.textContent = lastReport
         ? toMarkdown(lastReport, { facts: { Demo: "bugbottle.dev" } })
@@ -223,19 +227,39 @@ if (heroActions && "IntersectionObserver" in window) {
   void mountPanel();
 }
 
+/**
+ * Whether a module and everything it imports can be fetched. The imports are
+ * read out of the files, so a module the library gains is asked for as well,
+ * and `reload` leaves the answers in the cache for the page that comes next.
+ */
+async function reachable(url, asked) {
+  if (asked.has(url)) return true;
+  asked.add(url);
+  try {
+    const response = await fetch(url, { cache: "reload" });
+    if (!response.ok) return false;
+    const imports = (await response.text()).matchAll(/^(?:import|export)\b[^;]*?"(\.[^"]+)"/gm);
+    return await allReachable([...imports].map(([, path]) => new URL(path, url).href), asked);
+  } catch {
+    return false;
+  }
+}
+
+async function allReachable(urls, asked = new Set()) {
+  return (await Promise.all(urls.map((url) => reachable(url, asked)))).every(Boolean);
+}
+
 /*
  * Opens the panel for somebody who asked. Chrome remembers a module it failed
  * to fetch for as long as the document lives, so importing again is not enough
- * there: once the file can be reached, the page is loaded again at
- * #demo-open, which opens the panel below.
+ * there: once every file the panel is made of can be reached, the page is
+ * loaded again at #demo-open, which opens the panel below. Asking for the
+ * entries alone would reload into a page still missing one of their imports.
  */
 async function openPanel() {
   const widget = await mountPanel();
   if (widget) return widget.open();
-  const back = await fetch("/dist/ui/index.js", { method: "HEAD", cache: "no-store" }).then(
-    (response) => response.ok,
-    () => false,
-  );
+  const back = await allReachable(PANEL_FILES.map((path) => new URL(path, location.href).href));
   if (!back) return;
   history.replaceState(null, "", "#demo-open");
   location.reload();
