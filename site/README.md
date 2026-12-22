@@ -300,9 +300,7 @@ Three decisions worth knowing before editing it:
 - **No inline style, ever.** The stage and the controls are styled from
   `docs.css`; the theme reaches the panel through `style.setProperty` on the
   host and through its `data-pos` and `data-scheme` attributes, which is what
-  the library itself does. The page's Content-Security-Policy allows inline
-  style only because the panel needs it, and no page on this site has ever had
-  any.
+  the library itself does. No page on this site has ever had any.
 
 The page-specific script hook is `PAGE_SCRIPTS` in `scripts/build-docs.mjs`,
 keyed on the slug: one shell serves thirty pages, so a file only one of them
@@ -658,21 +656,15 @@ browser (no storage, no cookies). On a click the donation link
 gets those tags and a `client_reference_id` of `bugbottle_<page>_<utm_source>`,
 cut to the characters Stripe accepts, since it drops the rest in silence. There is no inline script because the policy allows none.
 
-Two directives are wider than `'self'`, and both are the panel rather than the
-pages. `img-src` allows `data:` because a screenshot arrives as a
+Two directives are wider than `'self'`, and neither is for the pages. `img-src` allows `data:` because a screenshot arrives as a
 `data:image/png;base64,` URL, is shown in an `<img>` before it is sent, and is
 exported the same way by the annotator. `style-src` allows `'unsafe-inline'`
-because `bugbottle/ui` renders into a shadow root, puts its stylesheet there as
-a `<style>` element and sets the host's position and the `--bb-*` custom
-properties through a style attribute; CSP judges both as inline style even
-inside a shadow root. Measured on the image, with `style-src 'self'` and
-nothing else: one `style-src-elem` violation, the host `position: static`
-instead of `fixed`, the trigger `border-radius: 0px` instead of `999px`, and
-the panel 800px wide with no padding — an unstyled form in the document flow.
-Nothing in `site/*.html`, `demo.js`, `docs.js` or the generated documentation
-carries an inline style or an inline script, so `'unsafe-inline'` is the
-panel's cost alone; the pages themselves would be served by `style-src 'self'`
-today. `object-src 'none'` because there are no plugins,
+because the panel used to put its stylesheet in its shadow root as a `<style>`
+element. Since #241 the sheet is constructed in script and the panel is styled
+under `style-src 'self'`, which `npm run smoke:csp` checks, and nothing in
+`site/*.html`, `demo.js`, `docs.js` or the generated documentation carries an
+inline style or an inline script. Tightening the header is a change of its own.
+`object-src 'none'` because there are no plugins,
 `frame-ancestors 'none'` because nobody frames this site, `base-uri 'self'` so
 an injected `<base>` cannot re-point every relative URL, and
 `form-action 'self'` because the site posts nowhere.

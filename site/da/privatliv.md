@@ -172,12 +172,13 @@ Content-Security-Policy: default-src 'self';
 må komme andre steder fra end den server, og sidens to skrifttyper ligger på den
 selv. Scripts og forbindelser må også gå til `stats.mahoje.dk`, den cookiefri
 Umami, vi selv hoster i EU, og browseren afviser et kald til enhver anden server.
-Hvad tælleren modtager, står i [privatlivspolitikken](/da/privatlivspolitik/). De
-to direktiver, der er bredere af en anden grund, hører til demopanelet og ikke til siden — `data:`-billeder, fordi et
-skærmbillede ankommer som en data-adresse, og indlejret stil, fordi panelet
-lægger sin stilart ind i en shadow root. Det er webstedets politik og ikke
-bibliotekets: din egen applikation skriver sin egen, og bugbottle har ikke brug
-for andet i den end en `connect-src`, der tillader din rute.
+Hvad tælleren modtager, står i [privatlivspolitikken](/da/privatlivspolitik/).
+Billeder må også være `data:`-adresser, fordi et skærmbillede i demopanelet er
+sådan en. Indlejret stil er tilladt, fordi panelet før havde brug for det; det
+har det ikke længere. Det er webstedets politik og ikke bibliotekets: din egen
+applikation skriver sin egen. Bugbottle har brug for en `connect-src`, der
+tillader din rute, og med skærmbilleder også `data:` i `img-src`. Hele listen
+står i [referencen, på engelsk](/docs/the-ready-made-panel/#under-a-content-security-policy).
 
 ## Hvad du kan skrive i din privatlivspolitik
 
