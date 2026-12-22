@@ -38,6 +38,6 @@ export type ReportEmail = {
     markdown: string;
     html: string;
 };
-/** Everything the two mail sinks say, rendered once from an untrusted report. */
+/** Everything the two mail sinks say, rendered from an untrusted report. */
 export declare function renderReportEmail(report: unknown, options: ReportEmailOptions): ReportEmail;
 //# sourceMappingURL=email.d.ts.map

@@ -7199,8 +7199,8 @@ The eleven at a glance, before the prose walks through them one by one:
 
 | Sink | Export | What you need | The picture | Self-hosted | One report becomes | Server bundle |
 |---|---|---|---|---|---|---|
-| Resend | `sendReportEmail` | An API key and a verified sender | Shown in the mail and attached as `screenshot.png`, from the bytes you pass | No | An email | 9.3 kB |
-| SMTP | `smtpSink`, `sendReportSmtp` | A host, a port and an account | A link, from `screenshotUrl` | Yes — any mail server you can reach | An email | 12.1 kB |
+| Resend | `sendReportEmail` | An API key and a verified sender | Shown in the mail and attached as `screenshot.png`, from the bytes you pass | No | An email | 9.4 kB |
+| SMTP | `smtpSink`, `sendReportSmtp` | A host, a port and an account | A link, from `screenshotUrl` | Yes — any mail server you can reach | An email | 12.3 kB |
 | Webhook | `sendReportWebhook` | A URL, and headers if it wants them | Whatever the report carried: `json` passes it through untouched | Yes — the endpoint is yours | A POST of the report plus its Markdown | 5.0 kB |
 | Slack | `slackSink` | An incoming-webhook URL | A link, in an `image` block | No | A Block Kit message | 2.5 kB |
 | Discord | `discordSink` | A webhook URL | A link, as the embed's image | No | One embed, coloured by report type | 2.5 kB |
@@ -7269,9 +7269,13 @@ then the screenshot, the page and the environment, the element pointed at, the
 console, and whatever else the report recorded. It fits a 360 px phone without
 scrolling sideways, follows the reader's dark mode, and shows the message as
 the preview line in the inbox. The console, the steps and the requests are cut
-to the last ten and long storage lists are clipped, so Gmail does not cut the
-mail off; the text version is the Markdown from `toMarkdown`, with every entry
-in it.
+to the last ten, and very long element and storage lines are clipped. Gmail
+cuts a mail off at about 102 kB, so when the finished HTML passes 100 kB the
+lists get shorter still, down to the newest entry of each. The message is never
+shortened, and neither are the `facts` you add, so very long ones can still
+take the mail past the limit. The text version is the Markdown from
+`toMarkdown`, with every entry in it; the one difference is that a screenshot
+the mail does not carry is described as not being in it.
 
 A `screenshotUrl` becomes a "View screenshot" button when it is an `http` or
 `https` address. The mail loads nothing from the network, so opening it tells

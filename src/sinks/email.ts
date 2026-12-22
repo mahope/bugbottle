@@ -26,6 +26,7 @@ import {
   normaliseNotes,
   normalisePerf,
   normaliseStorage,
+  utf8Length,
   type ConsoleEntry,
 } from "../report-core.ts";
 import {
@@ -41,13 +42,25 @@ import type { Locale } from "../locales.ts";
 import { clip } from "./chat.ts";
 
 /**
- * How many console entries, steps and requests the HTML shows, newest kept.
- * Gmail cuts a message off at about 102 kB, and the text part has them all.
+ * How many entries each list in the HTML shows, newest kept. A mail that is
+ * still over `MAX_EMAIL_BYTES` is rendered again with fewer; the text part has
+ * them all either way.
  */
 const MAX_EMAIL_LINES = 10;
 
-/** A line of key or cookie names can be five thousand characters on its own. */
-const MAX_STORAGE_LINE = 1000;
+/**
+ * Gmail cuts a message off at about 102 kB. Counted on the finished HTML,
+ * because the limits on a report are in characters and one character can be
+ * six bytes here: a quote is `&quot;`.
+ */
+const MAX_EMAIL_BYTES = 100_000;
+
+/**
+ * A line of key names, or an element with every attribute set, can be thousands
+ * of characters on its own. Those lines are clipped at this many for each list
+ * entry allowed, so they shrink along with the lists.
+ */
+const CHARS_PER_LINE = 100;
 
 /** The width of the content column at full size, in pixels. */
 const CONTENT_WIDTH = 536;
@@ -66,6 +79,7 @@ const TABLE = 'role="presentation" width="100%" border="0" cellpadding="0" cells
 
 /** The colours are the ones bugbottle.dev uses, light and dark. */
 const HEAD_STYLE = `
+code{font-family:${MONO};font-size:13px}
 @media (max-width:620px){.bb-pad{padding-left:20px!important;padding-right:20px!important}}
 @media (prefers-color-scheme:dark){
 .bb-page{background-color:#071a16!important}
@@ -127,12 +141,12 @@ function webUrl(value: string | undefined): string | undefined {
 /**
  * One line from the Markdown renderer: escaped, with its code spans kept.
  * Escaping comes first, so the only tags in the result are the ones added here.
+ * The tag is bare because a report can hold hundreds of short code spans, and
+ * a style on each would weigh far more than the text. A client that drops the
+ * `<style>` block still draws `<code>` in a monospace face.
  */
 function inline(line: string): string {
-  return escapeHtml(line).replace(
-    /`([^`]+)`/g,
-    `<span style="font-family:${MONO};font-size:13px">$1</span>`,
-  );
+  return escapeHtml(line).replace(/`([^`]+)`/g, "<code>$1</code>");
 }
 
 /** The first heading of the rendered report, without the type prefix. */
@@ -178,12 +192,9 @@ function lines(items: string[]): string {
 }
 
 /** The newest entries, and a heading that says when that is not all of them. */
-function newest<T>(heading: string, all: T[]): { heading: string; kept: T[] } {
-  if (all.length <= MAX_EMAIL_LINES) return { heading, kept: all };
-  return {
-    heading: `${heading} (last ${MAX_EMAIL_LINES} of ${all.length})`,
-    kept: all.slice(-MAX_EMAIL_LINES),
-  };
+function newest<T>(heading: string, all: T[], max: number): { heading: string; kept: T[] } {
+  if (all.length <= max) return { heading, kept: all };
+  return { heading: `${heading} (last ${max} of ${all.length})`, kept: all.slice(-max) };
 }
 
 function consoleBlock(entries: ConsoleEntry[]): string {
@@ -251,6 +262,7 @@ function renderHtml(
   title: string,
   subject: string,
   options: ReportEmailOptions,
+  maxLines: number,
 ): string {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   const message = normaliseMessage(r.message) ?? "";
@@ -284,30 +296,32 @@ function renderHtml(
 
   // The Markdown lines are list items; a paragraph each needs no bullet.
   const plain = (line: string) => inline(line.replace(/^- /, ""));
+  const maxChars = maxLines * CHARS_PER_LINE;
 
   const elements = normaliseElements(r.elements);
   if (elements.length > 0) {
-    const heading = `Element${elements.length > 1 ? "s" : ""} pointed at`;
-    sections.push(section(heading, lines(elements.map((el) => plain(elementLine(el))))));
+    const label = `Element${elements.length > 1 ? "s" : ""} pointed at`;
+    const { heading, kept } = newest(label, elements, maxLines);
+    sections.push(section(heading, lines(kept.map((el) => plain(clip(elementLine(el), maxChars))))));
   }
 
   const consoleEntries = normaliseConsole(r.console, {
     maxEntries: options.markdown.maxConsoleEntries,
   });
   if (consoleEntries.length > 0) {
-    const { heading, kept } = newest("Console", consoleEntries);
+    const { heading, kept } = newest("Console", consoleEntries, maxLines);
     sections.push(section(heading, consoleBlock(kept)));
   }
 
   const breadcrumbs = normaliseBreadcrumbs(r.breadcrumbs);
   if (breadcrumbs.length > 0) {
-    const { heading, kept } = newest("What happened before", breadcrumbs);
+    const { heading, kept } = newest("What happened before", breadcrumbs, maxLines);
     sections.push(section(heading, lines(kept.map((crumb) => plain(breadcrumbLine(crumb))))));
   }
 
   const network = normaliseNetwork(r.network);
   if (network.length > 0) {
-    const { heading, kept } = newest("Requests", network);
+    const { heading, kept } = newest("Requests", network, maxLines);
     const items = kept.map((entry): [string, string] => {
       const status = entry.status > 0 ? String(entry.status) : entry.error ? "failed" : "";
       return [`${entry.method} ${status}`.trim(), `${inline(`\`${entry.url}\``)} ${entry.ms} ms`];
@@ -324,7 +338,9 @@ function renderHtml(
 
   const storage = normaliseStorage(r.storage);
   const stored = storage ? storageLines(storage) : [];
-  if (stored.length > 0) sections.push(section("Storage", lines(stored.map((line) => inline(clip(line, MAX_STORAGE_LINE))))));
+  if (stored.length > 0) {
+    sections.push(section("Storage", lines(stored.map((line) => inline(clip(line, maxChars))))));
+  }
 
   // The heading is the message's first line, so it is not said twice. A line
   // too long for a heading was clipped there and is printed whole here.
@@ -372,14 +388,38 @@ ${sections.filter(Boolean).join("\n")}
 `;
 }
 
-/** Everything the two mail sinks say, rendered once from an untrusted report. */
+/**
+ * The text part. A picture that stayed behind is said to have done so, where
+ * `toMarkdown` on its own would call it attached.
+ */
+function renderText(report: unknown, options: ReportEmailOptions): string {
+  const { markdown, inlineImage } = options;
+  const picture = (report as { screenshotDataUrl?: unknown } | null)?.screenshotDataUrl;
+  if (typeof picture !== "string" || !picture || inlineImage || markdown.screenshotUrl) {
+    return toMarkdown(report, markdown);
+  }
+  return toMarkdown(
+    { ...(report as object), screenshotDataUrl: undefined },
+    { ...markdown, facts: { Screenshot: "in the report, but not in this mail", ...markdown.facts } },
+  );
+}
+
+/** Everything the two mail sinks say, rendered from an untrusted report. */
 export function renderReportEmail(report: unknown, options: ReportEmailOptions): ReportEmail {
   const title = titleOf(report, options.markdown);
   const subject = options.subject ?? options.locale.email.subject.replace("{title}", () => title);
+  let maxLines = MAX_EMAIL_LINES;
+  let html = renderHtml(report, title, subject, options, maxLines);
+  // The message and the facts are never cut, so this ends at one line of each
+  // list rather than at a promise about how much the caller's own facts hold.
+  while (maxLines > 1 && utf8Length(html) > MAX_EMAIL_BYTES) {
+    maxLines = Math.floor(maxLines / 2);
+    html = renderHtml(report, title, subject, options, maxLines);
+  }
   return {
     subject,
     intro: options.locale.email.intro,
-    markdown: toMarkdown(report, options.markdown),
-    html: renderHtml(report, title, subject, options),
+    markdown: renderText(report, options),
+    html,
   };
 }

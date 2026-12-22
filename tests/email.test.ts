@@ -90,6 +90,7 @@ test("markup in a report is text in the mail, wherever it was put", () => {
     { facts: { [evil]: evil }, screenshotUrl: `https://files.example.com/${evil}` },
   );
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(html, /&lt;\/script&gt;&quot;&gt;&lt;img src=x onerror=&#39;/);
   assert.doesNotMatch(html, /<script/i);
   assert.doesNotMatch(html, /<img/i);
 });
@@ -117,6 +118,14 @@ test("the caller's own link is a link, and a reporter's address is not", () => {
 test("a picture that could not come along is mentioned rather than promised", () => {
   const html = render({ ...report, screenshotDataUrl: "data:image/png;base64,AAAA" });
   assert.match(html, /The report has a screenshot, but it is not in this mail\./);
+});
+
+test("the text part calls a picture attached only when it is", () => {
+  const raw = { ...report, screenshotDataUrl: "data:image/png;base64,AAAA" };
+  const textOf = (inlineImage?: { cid: string; bytes: Uint8Array }) =>
+    renderReportEmail(raw, { locale: en, markdown: {}, inlineImage }).markdown;
+  assert.match(textOf(), /\| Screenshot \| in the report, but not in this mail \|/);
+  assert.match(textOf({ cid: "c", bytes: new Uint8Array(24) }), /\| Screenshot \| attached \|/);
 });
 
 test("an attached picture is drawn at its own width, up to the column", () => {
@@ -148,25 +157,59 @@ test("the locale decides the language of the mail, and a malformed report still 
   }
 });
 
-test("a report filled to its limits stays under the size Gmail cuts a mail at", () => {
-  const long = (n: number) => "x".repeat(n);
+/** A report with every field past its limit, written with one repeated string. */
+function filled(unit: string) {
+  const long = (n: number) => unit.repeat(Math.ceil(n / unit.length)).slice(0, n);
   const many = <T>(n: number, make: (i: number) => T) => Array.from({ length: n }, (_, i) => make(i));
-  const html = render({
+  const keys = () => many(90, (i) => ({ key: `${i}${long(900)}`, length: 1 }));
+  const names = ["id", "name", "role", "type", "href", "title", "alt", "placeholder", "aria-label", "data-testid", ...many(10, (i) => `data-${i}`)];
+  return {
     type: "bug",
     message: long(9000),
-    context: { url: long(9000), userAgent: long(9000) },
-    elements: many(20, () => ({ selector: long(900), tag: "a", text: long(900), attributes: { title: long(900), name: long(900) }, rect: { x: 0, y: 0, width: 1, height: 1 } })),
+    contact: long(900),
+    context: Object.fromEntries(
+      ["url", "viewport", "userAgent", "screen", "language", "timezone", "connection"].map((k) => [k, long(9000)]),
+    ),
+    screenshotRegion: { mode: "element", selector: long(900), rect: { x: 0, y: 0, width: 1, height: 1 } },
+    notes: many(9, () => long(900)),
+    elements: many(20, () => ({
+      selector: long(900),
+      tag: "a",
+      text: long(900),
+      attributes: Object.fromEntries(names.map((name) => [name, long(900)])),
+      rect: { x: 0, y: 0, width: 1, height: 1 },
+    })),
     breadcrumbs: many(90, () => ({ kind: "click", target: long(900), text: long(900) })),
     network: many(90, () => ({ method: "GET", url: long(9000), status: 500, ms: 1 })),
-    console: many(90, () => ({ level: "error", message: long(9000), stack: many(10, () => ({ fn: long(900), file: long(900), line: 1, col: 1 })) })),
+    console: many(90, () => ({
+      level: "error",
+      message: long(9000),
+      stack: many(10, () => ({ fn: long(900), file: long(900), line: 1, col: 1 })),
+    })),
     storage: {
-      local: many(90, (i) => ({ key: `${i}${long(900)}`, length: 1 })),
-      session: many(90, (i) => ({ key: `${i}${long(900)}`, length: 1 })),
+      local: keys(),
+      session: keys(),
       cookies: many(190, (i) => `${i}${long(900)}`),
       values: Object.fromEntries(many(40, (i) => [`${i}${long(90)}`, long(900)])),
     },
+  };
+}
+
+// One byte a character, two, three, and the ones that escaping or a code span
+// makes longer than they were.
+for (const unit of ["x", "é", "漢", "😀", "<", '"', "`x", '`"']) {
+  test(`a report filled to its limits with ${unit} stays under the size Gmail cuts a mail at`, () => {
+    const html = render(filled(unit));
+    const bytes = Buffer.byteLength(html);
+    assert.ok(bytes < 102_000, `the mail is ${bytes} bytes`);
+    const page = dom(html);
+    assert.match(page.body.textContent ?? "", /Console \(last \d+ of 50\)/);
+    const message = unit.repeat(4000 / unit.length);
+    assert.ok([...page.querySelectorAll("p")].some((p) => p.textContent === message), "the message is whole");
   });
-  assert.match(html, /Console \(last 10 of 50\)/);
-  const bytes = Buffer.byteLength(html);
-  assert.ok(bytes < 102_000, `the mail is ${bytes} bytes`);
+}
+
+test("a list is only shortened below ten when the mail would be too big", () => {
+  const console = Array.from({ length: 50 }, (_, i) => ({ level: "error", message: `entry ${i}` }));
+  assert.match(render({ ...report, console }), /Console \(last 10 of 50\)/);
 });
