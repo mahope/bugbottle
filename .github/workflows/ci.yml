@@ -3,7 +3,7 @@ name: CI
 on:
   workflow_call:
   push:
-    branches: [main, bolge/245-ci-time]
+    branches: [main]
   pull_request:
 
 # A new push to a pull request cancels the run it replaces. Every other run, a
