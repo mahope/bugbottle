@@ -418,6 +418,9 @@ test("the plain path sends one message end to end", async () => {
     // that fetches the mail back gets the Markdown and nothing else.
     assert.match(part(message, "text/markdown"), /^## Bug: The save button does nothing/);
     assert.doesNotMatch(part(message, "text/markdown"), /A new report arrived/);
+    // A client shows the last alternative it understands, so the HTML is last.
+    assert.match(part(message, "text/html"), /^<!DOCTYPE html>[\s\S]*<\/html>\s*$/);
+    assert.ok(message.indexOf("text/html;") > message.indexOf("text/markdown;"));
     assert.equal(result.messageId, header(message, "Message-ID"));
     assert.match(result.response, /queued as 4F1D2/);
   } finally {

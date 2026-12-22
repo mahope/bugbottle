@@ -44,6 +44,9 @@ forms, pending-delivery cleanup, remount and matching TypeScript types (#156).
 **Unreleased** — form reset and destroy detach pending submissions while
 preserving original delivery and queue ownership; Svelte adapter coverage (#133).
 
+**Unreleased** — report mails as a designed HTML layout with a text version,
+one template shared by the Resend and SMTP sinks (#246).
+
 **Unreleased** — overlapping headless form submissions share one delivery
 attempt and result, preventing duplicate sends and queue entries (#132).
 

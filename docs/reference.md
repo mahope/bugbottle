@@ -7259,23 +7259,24 @@ The eleven at a glance, before the prose walks through them one by one:
 
 | Sink | Export | What you need | The picture | Self-hosted | One report becomes | Server bundle |
 |---|---|---|---|---|---|---|
-| Resend | `sendReportEmail` | An API key and a verified sender | Attached as `screenshot.png`, from the bytes you pass | No | An email | 5.6 kB |
-| SMTP | `smtpSink`, `sendReportSmtp` | A host, a port and an account | A link, from `screenshotUrl` | Yes — any mail server you can reach | An email | 7.8 kB |
-| Webhook | `sendReportWebhook` | A URL, and headers if it wants them | Whatever the report carried: `json` passes it through untouched | Yes — the endpoint is yours | A POST of the report plus its Markdown | 4.5 kB |
-| Slack | `slackSink` | An incoming-webhook URL | A link, in an `image` block | No | A Block Kit message | 2.4 kB |
-| Discord | `discordSink` | A webhook URL | A link, as the embed's image | No | One embed, coloured by report type | 2.4 kB |
-| Teams | `teamsSink` | A Workflows webhook URL | A link, in an `Image` element | No | An Adaptive Card | 2.7 kB |
-| GitHub | `createGithubIssue` | A fine-grained token with issues write | A link from the body | No — github.com only | An issue | 4.7 kB |
-| GitLab | `gitlabSink` | A token with `api` scope and a project id | A link from the facts table | Yes — pass `host` | An issue | 4.9 kB |
+| Resend | `sendReportEmail` | An API key and a verified sender | Shown in the mail and attached as `screenshot.png`, from the bytes you pass | No | An email | 9.4 kB |
+| SMTP | `smtpSink`, `sendReportSmtp` | A host, a port and an account | A link, from `screenshotUrl` | Yes — any mail server you can reach | An email | 12.3 kB |
+| Webhook | `sendReportWebhook` | A URL, and headers if it wants them | Whatever the report carried: `json` passes it through untouched | Yes — the endpoint is yours | A POST of the report plus its Markdown | 5.0 kB |
+| Slack | `slackSink` | An incoming-webhook URL | A link, in an `image` block | No | A Block Kit message | 2.5 kB |
+| Discord | `discordSink` | A webhook URL | A link, as the embed's image | No | One embed, coloured by report type | 2.5 kB |
+| Teams | `teamsSink` | A Workflows webhook URL | A link, in an `Image` element | No | An Adaptive Card | 3.0 kB |
+| GitHub | `createGithubIssue` | A fine-grained token with issues write | A link from the body | No — github.com only | An issue | 5.2 kB |
+| GitLab | `gitlabSink` | A token with `api` scope and a project id | A link from the facts table | Yes — pass `host` | An issue | 5.3 kB |
 | Jira | `jiraSink` | A site, the account email, an API token and a project key | A link, as a fact | No — Jira Cloud's v3 API | An issue | 2.9 kB |
-| Linear | `createLinearIssue` | An API key and the team's UUID | A link from the description | No | An issue | 4.8 kB |
-| Sentry | `sentrySink` | A DSN | Attached, in the same envelope | Yes — GlitchTip and Bugsink speak the same protocol | An event, or a feedback item | 4.2 kB |
+| Linear | `createLinearIssue` | An API key and the team's UUID | A link from the description | No | An issue | 5.3 kB |
+| Sentry | `sentrySink` | A DSN | Attached, in the same envelope | Yes — GlitchTip and Bugsink speak the same protocol | An event, or a feedback item | 4.3 kB |
 
 The sizes are a server bundle that imports that one export and nothing else,
 minified and gzipped: `node scripts/measure-sinks.mjs` reproduces them, and
-these were measured on 8 September 2026 with esbuild 0.24.0. The four small
+these were measured on 22 December 2026 with esbuild 0.24.0. The four small
 ones build their own structure — blocks, an embed, a card, a node tree — while
-the rest render the report with `toMarkdown`, which is most of the difference.
+the rest render the report with `toMarkdown`, which is most of the difference,
+and the two mail sinks carry the HTML layout on top.
 None of the numbers is a budget CI enforces; they are here so the cost of a
 sink is known before it is imported, and every one of them is dwarfed by the
 framework already in a server bundle.
@@ -7296,9 +7297,9 @@ services fetch the address themselves, so a data URL is silently dropped rather
 than sent. Read "Please read this part" before that address becomes a public
 one.
 
-`sendReportEmail` posts to Resend. It renders the report with `toMarkdown`,
-attaches the decoded screenshot as `screenshot.png` when you pass the bytes,
-and returns the message id:
+`sendReportEmail` posts to Resend. It renders the report as an HTML mail with a
+text version, shows the decoded screenshot in the mail and attaches it as
+`screenshot.png` when you pass the bytes, and returns the message id:
 
 ```ts
 import { decodeScreenshotDataUrl, sendReportEmail } from "bugbottle/server";
@@ -7321,8 +7322,26 @@ export async function POST(req: Request) {
 ```
 
 The subject comes from the report's title and the locale, unless you pass
-`subject` yourself. The body is the Markdown, with a minimal HTML version
-beside it.
+`subject` yourself.
+
+The mail is the same from both mail sinks. The HTML opens with the message,
+then the screenshot, the page and the environment, the element pointed at, the
+console, and whatever else the report recorded. It fits a 360 px phone without
+scrolling sideways, follows the reader's dark mode, and shows the message as
+the preview line in the inbox. The console, the steps and the requests are cut
+to the last ten, and very long element and storage lines are clipped. Gmail
+cuts a mail off at about 102 kB, so when the finished HTML passes 100 kB the
+lists get shorter still, down to the newest entry of each. The message is never
+shortened, and neither are the `facts` you add, so very long ones can still
+take the mail past the limit. The text version is the Markdown from
+`toMarkdown`, with every entry in it; the one difference is that a screenshot
+the mail does not carry is described as not being in it.
+
+A `screenshotUrl` becomes a "View screenshot" button when it is an `http` or
+`https` address. The mail loads nothing from the network, so opening it tells
+nobody anything. Everything a reporter wrote is escaped, and only the `facts`
+you pass in `markdown` can become links. The headings are English in every
+locale, as they are in the Markdown.
 
 When the report carries a `contact` line that looks like an email address, it
 becomes the mail's `reply_to`, so answering the report answers the person who
@@ -7395,11 +7414,12 @@ the subject comes from the report's title and the locale unless you pass
 `subject`, and a `contact` line that looks like an address becomes the
 `Reply-To` so answering the mail answers the person who wrote the report.
 `replyTo` overrides it and `replyTo: false` sends none. The body is a
-`multipart/alternative` of the report as plain text and the same report
-labelled `text/markdown`, so a mail client shows the readable half and a script
-that fetches the mailbox back out gets the Markdown with its tables intact.
-There are no attachments: store the screenshot yourself and pass
-`screenshotUrl`, which is linked from the facts table.
+`multipart/alternative` of the report as plain text, the same report labelled
+`text/markdown`, and the HTML described above, so a mail client shows the
+layout and a script that fetches the mailbox back out gets the Markdown with
+its tables intact. There are no attachments: store the screenshot yourself and
+pass `screenshotUrl`, which becomes the button. `buildMessage` takes the HTML as
+an optional `html`, and leaves that part out without it.
 
 `port` decides the rest. Left unset it is 587, and `secure` follows it: true
 for 465, where TLS starts with the first byte, and false otherwise, where the

@@ -62,6 +62,8 @@ import {
 } from "../src/report-core.ts";
 import { scrubReport } from "../src/scrub.ts";
 import { toMarkdown } from "../src/markdown.ts";
+import { en } from "../src/locales.ts";
+import { renderReportEmail } from "../src/sinks/email.ts";
 import {
   MAX_EXTRA_KEYS,
   MAX_EXTRA_STRING_LENGTH,
@@ -613,6 +615,7 @@ test("thousands of hostile reports pass every validator without throwing", () =>
       const validated = validateReport(payload);
       if (validated) {
         assert.equal(typeof toMarkdown(validated), "string");
+        assert.equal(typeof renderReportEmail(validated, { locale: en, markdown: {} }).html, "string");
         assert.equal(typeof toMarkdown(scrubReport(validated, { contact: true })), "string");
       }
       assert.equal(typeof toMarkdown(scrubReport(payload)), "string");

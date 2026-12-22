@@ -25,7 +25,7 @@ function fence(text, lang = "") {
     const ticks = /```/.test(text) ? "````" : "```";
     return `${ticks}${lang}\n${text}\n${ticks}`;
 }
-function elementLine(el) {
+export function elementLine(el) {
     const bits = [`\`${el.selector}\``];
     if (el.text)
         bits.push(`— "${el.text}"`);
@@ -38,7 +38,7 @@ function elementLine(el) {
     bits.push(`at ${el.rect.x},${el.rect.y} ${el.rect.width}×${el.rect.height}`);
     return `- ${bits.join(" ")}`;
 }
-function breadcrumbLine(crumb) {
+export function breadcrumbLine(crumb) {
     const bits = [];
     if (crumb.ts)
         bits.push(crumb.ts);
@@ -74,7 +74,7 @@ function requestRow(entry) {
  * measured is left out rather than printed as a zero, which would read as
  * "instant" instead of "unknown".
  */
-function perfRows(perf) {
+export function perfRows(perf) {
     const rows = [];
     if (perf.lcp !== undefined)
         rows.push(["Largest contentful paint", `${perf.lcp} ms`]);
@@ -105,7 +105,7 @@ function perfRows(perf) {
  * names, and the allow-listed values — which are the only values here, and are
  * only ever the ones an integrator named.
  */
-function storageLines(storage) {
+export function storageLines(storage) {
     const lines = [];
     const keys = (label, list) => {
         if (!list || list.length === 0)
@@ -123,37 +123,17 @@ function storageLines(storage) {
     return lines;
 }
 /**
- * Renders a report (raw request body or validated) as Markdown. Never throws
- * on malformed input: missing sections are left out.
+ * The facts table as label and value pairs, the caller's own facts last. A
+ * path or a selector keeps its backticks, which are the reader's to render.
  */
-export function toMarkdown(raw, options = {}) {
+export function reportFacts(raw, options = {}) {
     const r = (typeof raw === "object" && raw !== null ? raw : {});
     const type = isReportType(r.type) ? r.type : "other";
-    const message = normaliseMessage(r.message) ?? "";
     const context = normaliseContext(r.context);
-    const elements = normaliseElements(r.elements);
-    const breadcrumbs = normaliseBreadcrumbs(r.breadcrumbs);
-    const network = normaliseNetwork(r.network);
-    const perf = normalisePerf(r.perf);
-    const storage = normaliseStorage(r.storage);
     const replay = normaliseReplay(r.replay);
-    const notes = normaliseNotes(r.notes);
     const consoleEntries = normaliseConsole(r.console, {
         maxEntries: options.maxConsoleEntries,
     });
-    const headingLevel = options.headingLevel ?? 2;
-    const maxTitle = options.maxTitleLength ?? 80;
-    const firstLine = message.split(/\r?\n/)[0]?.trim() ?? "";
-    let title = firstLine.length > maxTitle ? `${firstLine.slice(0, maxTitle - 1).trimEnd()}…` : firstLine;
-    if (!title)
-        title = TYPE_LABEL[type] ?? "Report";
-    if (options.typeInTitle ?? true)
-        title = `${TYPE_LABEL[type] ?? "Report"}: ${title}`;
-    const out = [];
-    if (headingLevel > 0)
-        out.push(`${"#".repeat(Math.min(headingLevel, 6))} ${title}`, "");
-    if (message)
-        out.push(message, "");
     const facts = [["Type", TYPE_LABEL[type] ?? type]];
     // Directly under the type, because a reader deciding what to do with a
     // report wants to know whether they can answer it before anything else.
@@ -209,6 +189,39 @@ export function toMarkdown(raw, options = {}) {
         if (v !== undefined && v !== "")
             facts.push([k, String(v)]);
     }
+    return facts;
+}
+/**
+ * Renders a report (raw request body or validated) as Markdown. Never throws
+ * on malformed input: missing sections are left out.
+ */
+export function toMarkdown(raw, options = {}) {
+    const r = (typeof raw === "object" && raw !== null ? raw : {});
+    const type = isReportType(r.type) ? r.type : "other";
+    const message = normaliseMessage(r.message) ?? "";
+    const elements = normaliseElements(r.elements);
+    const breadcrumbs = normaliseBreadcrumbs(r.breadcrumbs);
+    const network = normaliseNetwork(r.network);
+    const perf = normalisePerf(r.perf);
+    const storage = normaliseStorage(r.storage);
+    const notes = normaliseNotes(r.notes);
+    const consoleEntries = normaliseConsole(r.console, {
+        maxEntries: options.maxConsoleEntries,
+    });
+    const headingLevel = options.headingLevel ?? 2;
+    const maxTitle = options.maxTitleLength ?? 80;
+    const firstLine = message.split(/\r?\n/)[0]?.trim() ?? "";
+    let title = firstLine.length > maxTitle ? `${firstLine.slice(0, maxTitle - 1).trimEnd()}…` : firstLine;
+    if (!title)
+        title = TYPE_LABEL[type] ?? "Report";
+    if (options.typeInTitle ?? true)
+        title = `${TYPE_LABEL[type] ?? "Report"}: ${title}`;
+    const out = [];
+    if (headingLevel > 0)
+        out.push(`${"#".repeat(Math.min(headingLevel, 6))} ${title}`, "");
+    if (message)
+        out.push(message, "");
+    const facts = reportFacts(raw, options);
     out.push("| | |", "|---|---|");
     for (const [k, v] of facts)
         out.push(`| ${cell(k)} | ${cell(v)} |`);

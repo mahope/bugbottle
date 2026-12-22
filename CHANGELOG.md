@@ -10,6 +10,15 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ### Changed
 
+- Report mails from `sendReportEmail` and `smtpSink` are a designed HTML mail
+  with a text version, from one shared template: the message, the screenshot,
+  the environment and the console, readable at 360 px and in dark mode, with
+  the message as the inbox preview. Resend shows an attached screenshot inside
+  the mail, a stored one is a "View screenshot" button, and `buildMessage`
+  takes an optional `html`. Long lists are shortened until the HTML is under
+  the size Gmail cuts a mail off at, counted in bytes. A server bundle that
+  imports either sink grows by about 3 kB gzipped, to 9.4 and 12.3 kB (#246).
+
 - **`fileStore` now keeps at most 500 MB by default**, on top of the 2000
   reports. A directory already over that loses its oldest reports, pictures
   included, on the first write or `prune()` after the upgrade. Set
