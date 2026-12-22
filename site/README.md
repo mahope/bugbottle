@@ -393,9 +393,10 @@ npm run build && npm run build:docs
 npm run a11y     # the panel audit, then this one
 ```
 
-CI runs exactly that. The `browser` job in `.github/workflows/ci.yml` builds,
-generates the pages and runs `npm run a11y` and `npm run smoke:annotate` in the
-Chrome the `ubuntu-latest` image ships, so a stylesheet or a header that breaks
+CI runs exactly that, split over four runners. The `browser` job in
+`.github/workflows/ci.yml` takes the pages from the `build` job and runs the
+panel audit with `npm run smoke:annotate`, and this one in three parts with
+`--shard 1/3` to `3/3`, in the Chrome the `ubuntu-latest` image ships, so a stylesheet or a header that breaks
 a page is caught on the pull request rather than by whoever remembers. The axe
 reports are uploaded as an artifact when the job fails. Chrome is found by
 `scripts/chrome.mjs` — `CHROME_BIN`, `CHROME_PATH`, then the usual Linux, macOS

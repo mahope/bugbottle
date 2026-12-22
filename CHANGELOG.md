@@ -10,6 +10,10 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ### Changed
 
+- CI builds once and shares the result, splits the browser audits over four
+  runners, and cancels a pull request's run when a new push replaces it. The
+  fuzz test runs 200 reports by default and 2000 in CI, set with
+  `FUZZ_ITERATIONS` (#245).
 - `bugbottle/html-to-image` loads the library with a dynamic `import()` on the
   first capture. Importing it costs 147 bytes gzipped instead of about 5.3 kB
   in a bundler that splits code, and the library is a file of its own. A bundle
@@ -76,6 +80,8 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ### Fixed
 
+- The packed-consumer smoke tests read what `npm pack --json` prints on npm 12,
+  an object rather than an array (#245).
 - Pressing Send in the panel while the screenshot was still being taken sent the
   report without it and said nothing. Send now waits up to five seconds, the
   panel shows "Taking the picture…" meanwhile, and a report that has to go
