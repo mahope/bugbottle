@@ -11,7 +11,8 @@ attribute needs a major version, and a new entry point needs a minor one.
 ### Changed
 
 - CI builds once and shares the result, splits the browser audits over four
-  runners, and cancels a pull request's run when a new push replaces it. The
+  runners, and cancels a pull request's run when a new push replaces it. A run
+  takes about two minutes where it took nearly four. The
   fuzz test runs 200 reports by default and 2000 in CI, set with
   `FUZZ_ITERATIONS` (#245).
 - `bugbottle/html-to-image` loads the library with a dynamic `import()` on the
