@@ -44,11 +44,11 @@ import { initConsoleBuffer, buildReport, sendReport } from "https://cdn.jsdelivr
   route handler you write, with the validation helpers shipped alongside.
 - **Nothing in your bundle you did not ask for.** Zero dependencies. The core
   is about 1.5 kB gzipped; with the element picker and the React, Vue, Svelte
-  or Solid adapter, 5.7 kB; the optional ready-made panel, 13.0 kB; the picture
+  or Solid adapter, 6.1 kB; the optional ready-made panel, 13.0 kB; the picture
   annotator 1.4 kB on top of it, and only for the applications that ask for it;
-  breadcrumbs 1.3 kB; the network log
-  1.2 kB; the timings and storage snapshot 1.2 kB; the offline queue 2.1 kB;
-  shake-to-report 0.6 kB;
+  breadcrumbs 1.4 kB; the network log
+  1.2 kB; the timings and storage snapshot 1.3 kB; the offline queue 2.1 kB;
+  shake-to-report 0.7 kB;
   the everything script tag, 27.2 kB, and the slim one 23.8 kB. `html-to-image` is only pulled in by the module that
   imports it, the annotator only by the panel you handed it to, and the
   scrubber only by the code that calls it.

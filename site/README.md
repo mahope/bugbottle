@@ -769,10 +769,15 @@ pages rather than templated, since the page has no build step of its own.
 `scripts/release.mjs` moves all three, and `tests/landing-page.test.ts` fails
 when they disagree with `package.json` or `CHANGELOG.md`.
 
-The sizes are measured by hand, and the caption names the version they were
-measured at; the release script leaves both alone. To refresh them, install the
-published version in a scratch project and bundle each entry with the recipe in
-`ci.yml`, then change the figures and the caption together, in both pages.
+The sizes are measured by hand, and the caption says which code they were
+measured on; the release script leaves both alone. To refresh them, pack this
+checkout, install the tarball in a scratch project and bundle each entry with the
+recipe in `ci.yml`, then change the figures and the caption together, in both
+pages. The scratch `package.json` must not say `"type": "commonjs"`, which npm 11
+writes: esbuild then wraps the entries that start a recorder and adds about 120
+bytes to each. A kB is 1024 bytes. The README, `docs/reference.md`,
+`compare.md`, `da/sammenlign.md`, `self-hosted.md` and `support.md` repeat some
+of the figures and move with them.
 
 ## Building and running
 

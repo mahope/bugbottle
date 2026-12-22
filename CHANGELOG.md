@@ -76,8 +76,9 @@ attribute needs a major version, and a new entry point needs a minor one.
 - The demo on the landing page no longer blocks the main thread while the page
   loads: its picture is drawn without the GPU, and a phone fetches the panel
   when it is about to show it. "Open the panel" in the hero opens it (#247).
-- bugbottle's own sizes on the comparison and self-hosting pages and in the
-  reference are the ones measured at 1.1.0 (#247).
+- bugbottle's own sizes on the landing, comparison, self-hosting and support
+  pages, in the README and in the reference are one measurement of the code as it
+  is now, and agree with each other (#247).
 - Pressing Send in the panel while the screenshot was still being taken sent the
   report without it and said nothing. Send now waits up to five seconds, the
   panel shows "Taking the picture…" meanwhile, and a report that has to go

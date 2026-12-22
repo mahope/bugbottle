@@ -85,7 +85,7 @@ already own.
   [plain functions](https://bugbottle.dev/docs/the-form-anything-else/).
 - **Your backend.** There is no dashboard and no hosted service to sign up for.
 - **Small.** Zero dependencies. The core is about 1.5 kB gzipped, a framework
-  adapter with the element picker 5.7 kB and the panel 13.0 kB. The script tag,
+  adapter with the element picker 6.1 kB and the panel 13.0 kB. The script tag,
   which carries everything, is 27.2 kB, and the slim one 23.8 kB.
 - **Your language, your brand.** Eight bundled locales, every string
   overridable, and a panel

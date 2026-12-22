@@ -225,7 +225,10 @@ for (const path of ["/", "/da/"]) {
     if (Math.abs(top) > 2) opened.push(`the demo section landed ${Math.round(top)} px from the top`);
     report(`${label} open`, opened, "the panel opens over the demo and takes the focus");
 
-    // The same tap while the network is gone, and another once it is back.
+    // The same tap while the network is gone, and another once it is back. The
+    // cache goes as well: nginx lets it keep /dist/ for an hour, and a file it
+    // still has from the visit above was never lost.
+    await tab.setCacheEnabled(false);
     lost = [PANEL_ENTRY, PANEL_IMPORT];
     await tab.goto(origin + path, { waitUntil: "networkidle0" });
     await tab.click('.hero a[href="#demo"]');
@@ -238,6 +241,7 @@ for (const path of ["/", "/da/"]) {
 
     // The entry is back and one of its imports is not. Loading the page again
     // now would only lose the reader's place, so it has to stay.
+    if (await tab.$("[data-bugbottle=ui]")) recovered.push("the panel loaded without its files");
     lost = [PANEL_IMPORT];
     await tab.evaluate(() => (window.sameDocument = true));
     await tab.click("#demo-open");

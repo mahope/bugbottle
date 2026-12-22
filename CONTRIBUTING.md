@@ -95,7 +95,7 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   `bugbottle/triggers` 1300 bytes, `bugbottle/shake` 768 bytes,
   `bugbottle/sign` 512 bytes, `bugbottle/rrweb` 1024 bytes,
   `bugbottle/locales-extra` printed but never budgeted — it is data, about
-  4.7 kB gzipped for all five languages and about 1.1 kB for one of them, and
+  5.4 kB gzipped for all five languages and 1.2 to 1.7 kB for one of them, and
   what matters is that nothing imports it,
   `bugbottle/vue`, `bugbottle/svelte` and `bugbottle/solid` 1.5 kB each *over* a bundle of
   `buildReport`/`sendReport`/`captureScreenshot`/`pickElement` (the adapters
@@ -123,7 +123,7 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   core moved 1272 → 1310 bytes for it, which is the two registry reads in
   `buildReport` and nothing else — the observers, the store walk and the cookie
   parse are only ever bundled by an application that imports `bugbottle/perf`.
-  `bugbottle/server` is budgeted at 1024 bytes and measures 583, and 584 with
+  `bugbottle/server` is budgeted at 1024 bytes and measures 654; it was 583, and 584 with
   retention on `fileStore` (#89) — a byte esbuild's choice of identifier
   letters can move on its own, since none of that code reaches this bundle: it
   is a

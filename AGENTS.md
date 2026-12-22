@@ -468,7 +468,7 @@ the whole point — eight languages in every panel is already generous.
 `bugbottle/server` is budgeted at 1024 bytes gzipped, and CI greps the same
 minified bundle for `document`, `window.`, `navigator` and `localStorage`,
 failing on any of them. Everything else in the entry is tree-shaken away from a
-consumer that imports only the validators: that bundle is 583 bytes gzipped
+consumer that imports only the validators: that bundle is 654 bytes gzipped (583 when this was written)
 with the Sentry, Jira, GitLab, Teams and SMTP sinks and `fileStore` exported,
 which is the proof that no sink leaked into the shared path — and for the SMTP
 one also the proof that `node:net` and `node:tls` stayed out. #82 added `fileStore`

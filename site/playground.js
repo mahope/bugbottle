@@ -18,8 +18,7 @@
  *   - No inline style anywhere. The stage and the controls are styled by
  *     docs.css; the theme reaches the panel through `style.setProperty` on the
  *     host and through its two data attributes, which is what the library
- *     itself does and what the site's `style-src 'self' 'unsafe-inline'`
- *     allows.
+ *     itself does and what a `style-src 'self'` allows.
  *
  * The defaults are read off the mounted panel with getComputedStyle rather
  * than written down, so the controls always start where the panel starts —
