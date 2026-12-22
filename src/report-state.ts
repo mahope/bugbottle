@@ -104,7 +104,7 @@ export type UseBugReportOptions = {
    * Signs the body before it is sent. Pass the signer:
    * `import { createSigner } from "bugbottle/sign"; sign: createSigner({ key })`.
    * A key in the browser is public, so this deters spam rather than
-   * authenticating anybody. See the README.
+   * authenticating anybody. See the documentation.
    */
   sign?: SendOptions["sign"];
   /**

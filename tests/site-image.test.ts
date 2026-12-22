@@ -20,7 +20,7 @@
  *
  * There are now three families rather than two, and the third arrived on the
  * day the second was fixed. `build-docs.mjs` also reads the *pictures* the
- * README points at, to measure them — and a picture it cannot read is not a
+ * reference points at, to measure them — and a picture it cannot read is not a
  * failed build but a rendered page without the intrinsic `width`/`height`
  * that keep the text under it from jumping. Same list, same cause, a third of
  * the symptoms, and the quietest of the three.
@@ -52,7 +52,7 @@ function read(path: string): string {
 }
 const dockerfile = read("site/Dockerfile");
 const buildDocs = read("scripts/build-docs.mjs");
-const readme = read("README.md");
+const reference = read("docs/reference.md");
 
 /**
  * The source paths of every `COPY` line in the **builder** stage — the one that
@@ -174,7 +174,7 @@ test("the files the docs build reads outside site/ are copied into the image", (
   // Named in the script's own source rather than derived from it, because
   // these are plain literals in three separate readFile calls rather than a
   // list. Each is a file whose absence fails the build the same way.
-  for (const path of ["README.md", "package.json", "CHANGELOG.md"]) {
+  for (const path of ["docs/reference.md", "package.json", "CHANGELOG.md"]) {
     assert.ok(copied.has(path), `site/Dockerfile does not copy ${path}, which the docs build reads`);
   }
 });
@@ -191,12 +191,12 @@ test("every picture the docs build measures is copied into the image", () => {
      size is gone, which is how `/docs/install/` served the panel without it
      for a whole deploy window while the repository build had both.
 
-     Read from the README rather than written down, so the second picture on
+     Read from the reference rather than written down, so the second picture on
      this site is covered by the same rule as the first. */
-  const own = [...readme.matchAll(/!\[[^\]]*\]\(https:\/\/bugbottle\.dev\/([^)\s]+)\)/g)].map(
+  const own = [...reference.matchAll(/!\[[^\]]*\]\(https:\/\/bugbottle\.dev\/([^)\s]+)\)/g)].map(
     (m) => `site/${m[1]!}`,
   );
-  assert.ok(own.length > 0, "the README points at at least one picture on this site");
+  assert.ok(own.length > 0, "the reference points at at least one picture on this site");
 
   const missing = own.filter((path) => !copied.has(path));
   assert.deepEqual(
@@ -280,7 +280,8 @@ test("the builder stage's GIT_DIR points at the history the COPY lands", () => {
     repoWithKnownHistory(history);
 
     // The working tree the image has at this point: the sources, checked out.
-    cpSync(join(history, "README.md"), join(work, "README.md"));
+    mkdirSync(join(work, "docs"));
+    cpSync(join(history, "docs/reference.md"), join(work, "docs/reference.md"));
     mkdirSync(join(work, "site"));
     cpSync(join(history, "site/compare.md"), join(work, "site/compare.md"));
     cpSync(join(history, "CHANGELOG.md"), join(work, "CHANGELOG.md"));
@@ -339,7 +340,7 @@ const SHALLOW_TIP_DATE = "2019-01-01";
 
 /** Everything the build needs on disk, which is also everything the history
  *  has to have touched for git to have a date to give back. */
-const LAYER = ["scripts", "site", "README.md", "package.json", "CHANGELOG.md"];
+const LAYER = ["scripts", "site", "docs/reference.md", "package.json", "CHANGELOG.md"];
 
 function git(cwd: string, args: string[], env?: Record<string, string>): void {
   execFileSync("git", args, {

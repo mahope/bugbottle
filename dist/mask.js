@@ -32,7 +32,7 @@ export const DEFAULT_MASK_COLOUR = "#999";
  * roots on the way. `querySelectorAll` stops at a shadow boundary, but a
  * renderer clones `shadowRoot` children into the picture, so an input inside a
  * web component is photographed unless we go and find it ourselves. A closed
- * root has no `shadowRoot` to follow and cannot be masked at all; the README
+ * root has no `shadowRoot` to follow and cannot be masked at all; the documentation
  * says so.
  */
 function collect(host, selector, out) {

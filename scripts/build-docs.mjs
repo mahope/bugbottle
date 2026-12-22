@@ -939,8 +939,8 @@ function renderer(page, links) {
        for a file, which is what the landing page's own panel shot already
        does. So an image whose src is the site's own (or a path under it) is
        rendered, and only a genuinely foreign one becomes its alt text — which
-       is what the badge row in the intro needs, since shields.io is
-       somebody else's host.
+       is what a badge from shields.io needs, since that is somebody
+       else's host.
 
        A docs page that showed a bare sentence where a picture belongs is the
        reader's first impression of the panel, and the panel is the product.

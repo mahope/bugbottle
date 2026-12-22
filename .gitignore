@@ -1,7 +1,9 @@
 node_modules/
 dist/
 *.tsbuildinfo
-.claude/
+# Local tool settings, whatever the tool: every dot directory but .github.
+/.*/
+!/.github/
 site/docs/
 site/compare/
 site/da/sammenlign/

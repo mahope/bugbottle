@@ -33,6 +33,7 @@ for (const unstable of [false, true]) {
         ["package.json", '{"version":"1.1.0"}'],
         ["CHANGELOG.md", "## Unreleased\n"],
         ["README.md", "v1.1.0"],
+        ["docs/reference.md", "v1.1.0"],
         ["site/index.html", "Version 1.1.0"],
         ["site/da/index.html", "Version 1.1.0"],
         ["site/da/kom-i-gang.md", "v1.1.0"],

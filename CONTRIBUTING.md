@@ -168,7 +168,8 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   15.9 kB, and neither shrinks by dropping a recorder. Both files are built by
   the same `scripts/build-iife.mjs` from the same settings, so anything that
   makes one smaller makes the other smaller too.
-- The docs moved with the code: README section and API list, CHANGELOG under
+- The docs moved with the code: the section and API list in `docs/reference.md`,
+  the README when the quickstart changes, CHANGELOG under
   Unreleased, `docs/roadmap.md`, and the layout table in AGENTS.md when a
   file is added.
 - Any string a reporter can see goes through `src/locales.ts`, in every
@@ -190,7 +191,7 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   `browser` job runs them on every push and pull request, so a violation is
   caught whether or not anybody remembered. Run them by hand to see a failure
   before CI does.
-- A new or changed sink has a row in the table at the top of the README's
+- A new or changed sink has a row in the table at the top of the reference's
   "Sending it somewhere" — what you need, whether the picture travels or is
   linked, whether a self-hosted instance works, what one report becomes, and
   what a server bundle importing only that sink weighs. `tests/exports.test.ts`

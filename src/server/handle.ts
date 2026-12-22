@@ -1,7 +1,7 @@
 /**
  * One receiver for every runtime that speaks the web `Request`.
  *
- * The README's hand-written handler is still the honest way to see what
+ * The documentation's hand-written handler is still the honest way to see what
  * happens to a report, and it stays documented. This is the same sequence with
  * the boilerplate removed: authorise, bound the body, validate every field
  * through the `normalise*` helpers, optionally scrub, decide what happens to
@@ -109,7 +109,7 @@ export type ValidatedReport = {
   /**
    * How to reach the reporter, when the form asked and they answered. Absent
    * when they did not, so a row never carries an empty contact line — and
-   * personal data when it is there: see the privacy section of the README.
+   * personal data when it is there: see the privacy section of the documentation.
    */
   contact?: string;
   context: ReportContext;
@@ -327,7 +327,7 @@ export type RateLimitOptions = {
   /**
    * What counts as one caller. Default: the client address `trustProxy`
    * resolved, which is the connection address unless a proxy is trusted for a
-   * header — see the README. Clipped to 64 characters, because the key is a
+   * header — see the documentation. Clipped to 64 characters, because the key is a
    * map entry an attacker would otherwise size. The resolved address is passed
    * as the second argument, so a key of your own can mix it with something you
    * issued.
@@ -456,7 +456,7 @@ export const MAX_DEDUPE_ENTRIES = 10_000;
 /**
  * Checking the HMAC the browser put on the body, from `bugbottle/sign`.
  *
- * Read the README before turning this on: the key ships to the browser, so it
+ * Read the documentation before turning this on: the key ships to the browser, so it
  * is public, and this is spam deterrence beside a rate limit rather than
  * authentication. What it buys is that a script pointed at the endpoint has to
  * read your bundle and implement HMAC-SHA-256 before it can post anything, and
@@ -1339,7 +1339,7 @@ export async function handleReport(
     }
     // A stored picture travels on as its URL: handing the bytes to a sink as
     // well would attach the same image twice, once inline and once by link.
-    // `store` sees them on the same terms, which is what the README promises:
+    // `store` sees them on the same terms, which is what the documentation promises:
     // only `"keep"` hands bytes on.
     const screenshot = mode === "keep" ? bytes : undefined;
 

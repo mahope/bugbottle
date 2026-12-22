@@ -11,6 +11,5 @@
 # dates every page today.
 node_modules
 .github
-.claude
 *.tsbuildinfo
 site/docs

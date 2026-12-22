@@ -1,7 +1,7 @@
 /**
  * What each sink weighs, measured the way CI measures everything else.
  *
- * The README's "Sending it somewhere" table has a column for the gzipped size
+ * The documentation's "Sending it somewhere" table has a column for the gzipped size
  * of a server bundle that imports one sink and nothing more. Numbers written by
  * hand rot, so this script reproduces the column: pack the package as it would
  * be published, install the tarball in a scratch project, bundle one entry per
@@ -13,7 +13,7 @@
  * It is deliberately not part of `npm run check`: it installs from the network
  * and takes about a minute, and the sizes only need refreshing when a sink
  * changes or a release is being prepared. Paste the printed rows into the
- * README table and move the date on the line under it.
+ * documentation table and move the date on the line under it.
  *
  * The recipe is the one in `.github/workflows/ci.yml` — the same esbuild
  * version, `--bundle --minify --format=esm --platform=node`, gzip over the
@@ -33,7 +33,7 @@ const ESBUILD = "esbuild@0.24.0";
 const root = fileURLToPath(new URL("../", import.meta.url));
 
 /**
- * One entry per row of the README table, in the order the rows appear. The
+ * One entry per row of the documentation table, in the order the rows appear. The
  * `exports` are what a bundle imports and what `tests/exports.test.ts` checks
  * the table names; the first of them is enough to pull the sink in.
  */
@@ -114,7 +114,7 @@ try {
   const date = new Date().toISOString().slice(0, 10);
   process.stdout.write(`\nMeasured ${date} with ${ESBUILD}:\n\n`);
   for (const { row, bytes } of rows) {
-    // The README quotes kilobytes to one decimal; the raw byte count is on the
+    // The documentation quotes kilobytes to one decimal; the raw byte count is on the
     // same line so a small regression is visible without re-running this.
     process.stdout.write(`| ${row} | ${(bytes / 1024).toFixed(1)} kB | ${bytes} bytes |\n`);
   }

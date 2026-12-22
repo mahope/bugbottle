@@ -27,10 +27,10 @@ served from this host and the favicon is an inline SVG.
 | `fonts/` | The four woff2 faces the page is set in, latin only. See "The typefaces" below |
 | `docs/` | **Generated, never committed.** Written by `scripts/build-docs.mjs`; see "The documentation" below |
 | `docs/search.json` | **Generated, never committed.** The search index the field in the sidebar reads; see "The search" below |
-| `compare.md` | The English "Compared with" page, as Markdown. The only prose on the site that is neither the landing page nor the README |
+| `compare.md` | The English "Compared with" page, as Markdown. The only prose on the site that is neither the landing page nor the reference |
 | `da/sammenlign.md` | The same page in Danish, written for a Danish reader rather than translated |
 | `da/kom-i-gang.md` | The Danish getting-started page, as Markdown: three routes to a first report and the privacy part in Danish. See "Kom i gang" below |
-| `da/privatliv.md` | The Danish privacy checklist, as Markdown: the same page as the README's `## A privacy checklist`, in Danish. See "Privatliv" below |
+| `da/privatliv.md` | The Danish privacy checklist, as Markdown: the same page as the reference's `## A privacy checklist`, in Danish. See "Privatliv" below |
 | `privacy.md`, `da/privatlivspolitik.md`, `terms.md`, `da/vilkaar.md` | The site's own privacy policy and terms, as Markdown, in both languages. See "The policy and the terms" below |
 | `privacy/`, `terms/`, `da/privatlivspolitik/`, `da/vilkaar/` | **Generated, never committed.** The four pages above |
 | `compare/`, `da/sammenlign/`, `da/kom-i-gang/`, `da/privatliv/` | **Generated, never committed.** The four pages above, rendered by `scripts/build-docs.mjs`; see "The comparison", "Kom i gang" and "Privatliv" below |
@@ -69,8 +69,8 @@ against each other with only a hairline between them.
 `sinks` names all eleven rather than counting them, because the question a
 reader arrives with is "does it reach the tracker we already use" and the
 answer is a name they can see. The names are written by hand in both pages,
-in the order of the README's own table under "Sending it somewhere", and the
-heading says how many there are: a twelfth sink means editing the README
+in the order of the reference's own table under "Sending it somewhere", and the
+heading says how many there are: a twelfth sink means editing the reference
 table, both headings and both lists. `.sinks` is the only style it needed —
 a wrapping row of terms held to `--measure`, so it sits in the same column as
 the prose around it.
@@ -213,35 +213,37 @@ in Times.
 
 ## The documentation
 
-`/docs/` is generated from `README.md` by `scripts/build-docs.mjs`, which runs
+`/docs/` is generated from `docs/reference.md` by `scripts/build-docs.mjs`, which runs
 in the first stage of the Dockerfile. Nothing it writes is committed:
 `site/docs/` is gitignored, so there is exactly one copy of that text and a
-README edit is live the next time the site is deployed, with no step for anyone
+reference edit is live the next time the site is deployed, with no step for anyone
 to forget. Build it on its own while working on the styles:
 
 ```bash
 npm run build:docs   # writes site/docs/
 ```
 
-The script slices the README at its `##` headings and renders one page per
+The script slices the reference at its `##` headings and renders one page per
 section with `marked`, pinned to an exact version. It tracks fenced code blocks
 while it slices, because "Feeding reports to an agent" contains a Markdown
 sample with `##` headings of its own. The prose above the first heading becomes
-`/docs/install/`, without the H1, the shields.io badge row or the line linking
-back to this site.
+`/docs/install/`, without the H1. `README.md` is not a source of any page: it is
+the quickstart npm and GitHub show, and it links here for the rest.
 
 The one editorial decision lives in the script: `GROUPS` puts each section in
 Get started, Evidence, Server, Privacy, Reference or About, and that order is
-also the order of the sidebar and of the previous/next links. A README section
+also the order of the sidebar and of the previous/next links. A reference section
 that is not placed there **fails the build** rather than quietly becoming a page
-nothing links to — so adding a `##` to the README means adding a slug to
+nothing links to — so adding a `##` to the reference means adding a slug to
 `GROUPS`.
 
 Each page gets the same header and footer as the landing page, a sidebar
 marking the current page, an anchor on every subheading, a copy button on every
 code block, previous/next links, and an "Edit this page on GitHub" link to the
 section it came from. Links written for GitHub are rewritten: `#anchor` becomes
-the page that now holds that anchor, and a relative path becomes a blob URL.
+the page that holds that anchor, an anchor no page holds **fails the build**,
+and a relative path becomes a blob URL. `tests/docs-links.test.ts` builds the
+site and follows every link on it, and every link from the README into it.
 An image on another host becomes its alt text, so a documentation page never
 loads a picture from anywhere but this site.
 
@@ -271,7 +273,7 @@ endings, so compare normalised.
 ## The theme playground
 
 `/docs/languages-and-branding/#branding-and-theme` carries the one piece of the
-documentation that is not README prose: a block of labelled controls — primary
+documentation that is not reference prose: a block of labelled controls — primary
 colour, ground, ink, corner radius, font, position, colour scheme — beside a
 real `bugbottle/ui` panel that is restyled as they move, with the
 `mountBugbottle({ theme: … })` call and the CSS-variable block printed below it
@@ -281,7 +283,7 @@ by that page alone.
 Three decisions worth knowing before editing it:
 
 - **The variable names are not in the playground.** `scripts/build-docs.mjs`
-  reads them out of the README's own "Branding and theme" table — the one the
+  reads them out of the reference's own "Branding and theme" table — the one the
   reader is looking at when they reach the controls — and writes them onto each
   control as `data-var`, so the CSS the playground prints is the CSS that table
   documents. What the script does hold is `PLAYGROUND_CONTROLS`, which says
@@ -355,7 +357,7 @@ The field is built by `docs.js` rather than written into the HTML: a page
 whose JavaScript never ran must not offer a box that cannot answer, and what
 that reader has instead is the full list of pages, which is what the page had
 before there was a search at all. The build fails when a page it wrote is
-missing from the index, the same way it fails on a README section with no
+missing from the index, the same way it fails on a reference section with no
 group.
 
 Nothing had to be added to `Dockerfile` for it: the image copies the generated
@@ -439,7 +441,7 @@ Two rules hold the page together, and both are the point of it:
 
 The English page is also listed in the documentation sidebar under About,
 which is the `extras` array on that group in the script rather than a slug,
-because it is not a README section.
+because it is not a reference section.
 
 ## Kom i gang
 
@@ -459,7 +461,7 @@ nowhere in the English tree.
 Two decisions worth writing down, because both look like omissions:
 
 - **No `hreflang`, and no counterpart in the sitemap.** `/docs/install/` is the
-  nearest English page and it is not this one: it is the README's opening —
+  nearest English page and it is not this one: it is the reference's opening —
   what the package is and how to install it — while this page walks three
   routes to a first report, the WordPress plugin among them, and repeats the
   privacy section. `hreflang` is a promise that two URLs are the same page in
@@ -475,7 +477,7 @@ Two decisions worth writing down, because both look like omissions:
   own — `docs.js` builds one only in the documentation sidebar.
 
 The jsDelivr script tag on the page pins the current version, so
-`scripts/release.mjs` edits this file along with the README and the two landing
+`scripts/release.mjs` edits this file along with the README, the reference and the two landing
 pages. Add any new file that names a version to that list, or the page will
 hand out a stale tag one release later.
 
@@ -487,7 +489,7 @@ lines or it is simply missing from the image.
 
 ## Privatliv
 
-`/da/privatliv/` is the Danish half of the README's `## A privacy checklist`,
+`/da/privatliv/` is the Danish half of the reference's `## A privacy checklist`,
 rendered from `site/da/privatliv.md` exactly the way the comparison pages are.
 Unlike "Kom i gang", this one **is** the same page as its English counterpart:
 the same thirteen fields in the same order, the same retention paragraph, the
@@ -498,10 +500,10 @@ place a documentation page is told it has a twin.
 
 Two things keep the pair honest.
 
-- **The URL is shortened on purpose.** The README heading slugifies to
+- **The URL is shortened on purpose.** The reference heading slugifies to
   `a-privacy-checklist`, and `SLUG_OVERRIDES` maps it to `privacy-checklist`,
   because this URL is the one quoted in an `hreflang`, in the Danish page and
-  in the WordPress plugin's README. The README's own anchor is untouched, and
+  in the WordPress plugin's README. The reference's own anchor is untouched, and
   the anchor map carries both, so a link written for GitHub still lands on the
   page here.
 - **The field table cannot drift.** `tests/privacy-checklist.test.ts` reads the
@@ -529,7 +531,7 @@ same Markdown renderer as the comparison: one long article, no sidebar, no
 previous/next. It lives under `/docs/` rather than beside the comparison
 because it is documentation — it is the answer to "what moved" — and it is
 listed in the sidebar and on the documentation index under About, in the same
-`extras` array, for the same reason: it is not a README section.
+`extras` array, for the same reason: it is not a reference section.
 
 Each `##` in the file is a release, and each becomes an `<h2>` whose id is the
 version with hyphens for dots: `/docs/changelog/#0-9-0`, which is an anchor
@@ -571,7 +573,7 @@ that last touched the file the page is generated from — `git log -1
 --format=%cs -- <file>`, which prints exactly the `YYYY-MM-DD` the element
 wants. The landing pages are dated by their own HTML, the comparison pages by
 their own Markdown, the changelog by `CHANGELOG.md`, and the documentation index and every documentation
-pages by `README.md`, since that is the only source they have. Never file
+pages by `docs/reference.md`, since that is the only source they have. Never file
 mtimes: a checkout resets every one of them, so mtimes would tell a crawler
 that the whole site changed on the day it was last deployed.
 

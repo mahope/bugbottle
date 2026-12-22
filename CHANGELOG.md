@@ -8,7 +8,19 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ## Unreleased
 
+### Changed
+
+- The README is a quickstart of about 8 kB: install, the panel, the script tag
+  and the receiving route, with links into the documentation for the rest. The
+  reference it used to carry lives in `docs/reference.md`, still the one source
+  of every page under bugbottle.dev/docs, whose addresses are unchanged. The
+  unpacked npm package is about 400 kB smaller (#240).
+- The contributor guide is now `AGENTS.md` (#240).
+
 ### Added
+
+- A test that follows every link on the site and from the README into it, and a
+  documentation build that fails on an `#anchor` no page holds (#240).
 
 - A privacy policy and terms for bugbottle.dev, in English and Danish, linked
   from every footer. Clicks on the donation, GitHub and npm links are counted

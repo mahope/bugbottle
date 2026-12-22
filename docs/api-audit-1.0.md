@@ -25,7 +25,7 @@ At 1.0 (the numbers below are the generated table's, not the 0.8.0 reading's):
 | Exported bindings | 454 (367 distinct names: 124 types, 122 constants, 113 functions, 8 classes) |
 | Untyped exports | 0 — every entry is a `tsc`-emitted declaration, so nothing can be exported without a type |
 | Documented in the README but not exported | 0 |
-| Exported but not named in the README | 0 individually or by a group line; `tests/exports.test.ts` fails when that stops being true |
+| Exported but not named in the reference (the README, when this was written) | 0 individually or by a group line; `tests/exports.test.ts` fails when that stops being true |
 
 The schema cannot drift from the types: `scripts/build-schema.ts` generates
 `report.schema.json` from `BugReport` and `tests/schema.test.ts` pins its
@@ -73,7 +73,7 @@ rather than by whichever module it lands in.
    `network` and `perf`, so all nineteen are. `data-sign-key` is `sign`
    deliberately: the attribute takes a key because a script tag cannot pass a
    function, and the option takes the signer that key would have built.
-7. **Nothing is exported without being named in the README.** A group line
+7. **Nothing is exported without being named in the reference.** A group line
    ("the `MAX_*` limits") covers a family; anything else is named.
 
 ## What landed with this audit
@@ -99,7 +99,7 @@ thing to guess about.
 Also landed: the three `init*` return values from rule 2, the thirty-five
 export names the README never mentioned, and `tests/exports.test.ts`, which
 fails if `package.json#exports` gains or loses an entry without AGENTS.md's
-count and the README's API list following it.
+count and the reference's API list following it.
 
 ## What 1.0 removed
 

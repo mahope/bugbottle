@@ -1908,7 +1908,7 @@ no boundary, because it looks like it works.
 ## Angular
 
 Angular closes the error path more completely than any other framework in this
-README, and that is an advantage rather than an obstacle. Every error the
+reference, and that is an advantage rather than an obstacle. Every error the
 framework catches ends in one injectable, `ErrorHandler`, and
 `provideBrowserGlobalErrorListeners()` feeds the browser's own `error` and
 `unhandledrejection` events into the same place — the JSDoc calls it "an
@@ -3214,7 +3214,7 @@ measured. Google Suggest, fetched 28/9:
 | `tanstack start error handling` | **5** |
 
 Nine, against `sveltekit error handling`'s seven and everything else in the
-range — and zero pages here, zero mentions of the word in this README before
+range — and zero pages here, zero mentions of the word in this reference before
 this section. Its documentation is also the thinnest of the frameworks above:
 the error-handling page ends at `errorComponent: ({ error }) => <div>{error.message}</div>`
 and `onCatch` gets a paragraph, and **neither of them is where a report goes**.

@@ -15,7 +15,7 @@
  * write may not contain a raw `@` inside a jsDelivr URL, and `protectAtIn` is
  * the only thing allowed to put one there.
  *
- * The README deliberately keeps a literal `@`. npm and GitHub render it
+ * The Markdown deliberately keeps a literal `@`. npm and GitHub render it
  * themselves and print `&#64;` verbatim inside a fenced code block, so encoding
  * it there would show the reader an entity rather than a package name. This
  * test is therefore about server-bound HTML, not about the repository at large.
