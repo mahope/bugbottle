@@ -4,9 +4,10 @@
  *
  * One JSON file per report with the decoded picture beside it, an in-memory
  * index of the few strings a list shows, a ceiling on how many reports the
- * directory holds and, when it is asked for, a limit on how long they are
- * kept. It is the `store` function `handleReport` takes, plus the calls
- * whoever builds a page over it needs: `list`, `read`, `remove`, `prune`.
+ * directory holds and how much they weigh and, when it is asked for, a limit
+ * on how long they are kept. It is the `store` function `handleReport` takes,
+ * plus the calls whoever builds a page over it needs: `list`, `read`, `remove`,
+ * `prune`.
  *
  * This is the one module under `src/server/` that reaches for Node — `node:fs`,
  * `node:path`, `node:crypto`. It is re-exported from `bugbottle/server` like
@@ -20,7 +21,8 @@
  *
  * const reports = fileStore({ dir: "./reports", maxReports: 2000 });
  *
- * export const POST = (req: Request) => handleReport(req, { store: reports.store });
+ * export const POST = (req: Request) =>
+ *   handleReport(req, { store: reports.store, rateLimit: { limit: 20, windowMs: 60_000 } });
  * ```
  */
 import type { ValidatedReport } from "./handle.ts";
@@ -66,6 +68,13 @@ export type FileStoreOptions = {
      */
     maxReports?: number;
     /**
+     * How many bytes the reports may take up together, JSON and pictures both.
+     * 500 MB by default. The oldest are deleted once the directory is over it;
+     * the newest is always kept, even when it is over the limit on its own. Zero
+     * or `Infinity` switches it off.
+     */
+    maxTotalBytes?: number;
+    /**
      * How long a report is kept, in days. Off by default, because how long you
      * may keep somebody's screenshot is a decision about your obligations rather
      * than one this library should make for you. Set it and `prune()` deletes
@@ -98,10 +107,10 @@ export type FileStore = {
      * Applies retention, and answers with how many reports it deleted.
      *
      * Everything that arrived longer than `maxAgeDays` ago goes first, then
-     * everything over `maxReports`, JSON and picture together. It is safe
-     * beside a `store` that is halfway through a write: both work on the one
-     * index in place, and a report stored while this runs is simply a report it
-     * did not consider.
+     * everything over `maxReports` or `maxTotalBytes`, JSON and picture
+     * together. It is safe beside a `store` that is halfway through a write:
+     * both work on the one index in place, and a report stored while this runs
+     * is simply a report it did not consider.
      *
      * Nothing calls it on a schedule, because a library has no business owning a
      * timer. Call it when the process starts and on whatever interval suits the

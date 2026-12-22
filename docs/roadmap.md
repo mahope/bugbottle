@@ -18,6 +18,10 @@ frames and the wider context added about 0.45 kB that every consumer pays for.
 
 ## Already shipped
 
+**Unreleased** — safe server defaults (#243). `fileStore` takes `maxTotalBytes`,
+500 MB unless told otherwise, and deletes the oldest reports over it; the
+receiving snippets set a rate limit.
+
 **Unreleased** — the README is a quickstart of about 8 kB and the reference
 lives in `docs/reference.md`, the source of bugbottle.dev/docs, which takes
 about 400 kB off the unpacked npm package. Every link on the site and from the

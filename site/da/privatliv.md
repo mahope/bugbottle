@@ -55,11 +55,11 @@ Efter afsendelsen er opbevaringen modtagerens ansvar, og modtageren er dig. Der
 findes ingen maksimal alder nogen steder i pakken og ingen oprydning, der kører
 af sig selv.
 
-`fileStore` har både et loft og en alder: `maxReports` (2000 som standard)
-sletter de ældste filer, når mappen bliver for stor, `maxAgeDays` (slået fra som
-standard) sletter det, der er ældre end det, og `reports.prune()` anvender begge
-— indbakke-eksemplet kører den ved start og en gang i timen ud fra
-`RETENTION_DAYS`. Er dit svar "slet efter 90 dage", er det `maxAgeDays: 90` og
+`fileStore` har to lofter og en alder: `maxReports` (2000 som standard) og
+`maxTotalBytes` (500 MB som standard) sletter de ældste filer, når mappen når et
+af dem, `maxAgeDays` (slået fra som standard) sletter det, der er ældre end det,
+og `reports.prune()` anvender alle tre — indbakke-eksemplet kører den ved start
+og en gang i timen ud fra `RETENTION_DAYS`. Er dit svar "slet efter 90 dage", er det `maxAgeDays: 90` og
 et kald til `prune()` på et skema; `reports.list()` giver dig `receivedAt`, og
 `reports.remove(id)` sletter både JSON-filen og billedet, hvis reglen er en
 anden. En `store` mod en database er det samme stykke arbejde med et `DELETE`.

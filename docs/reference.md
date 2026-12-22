@@ -102,13 +102,20 @@ import { handleReport, fileStore } from "bugbottle/server";
 const store = fileStore({ dir: "./reports" }).store;
 
 export async function POST(request: Request) {
-  return handleReport(request, { store });
+  return handleReport(request, { store, rateLimit: { limit: 20, windowMs: 60_000 } });
 }
 ```
 
 `handleReport` checks every field before it reaches your disk, so the file in
 `./reports` is already a validated report and not a guess. The reply is
 `201 { id }`, and that `id` is the one `sendReport` handed back above.
+
+Two limits keep a script from filling that disk. Past 20 requests a minute the
+answer is `429` and nothing is stored; the count is shared by every visitor
+until you say how to tell them apart, with `remoteAddress` or `trustProxy` in
+[Receiving a report](#receiving-a-report). Past 2000 reports or 500 MB,
+`fileStore` deletes the oldest reports, pictures included, to make room for the
+new one.
 
 `export async function POST` is a Next.js route handler, a Hono handler minus
 the `app.post`, a Cloudflare Worker and a Bun route. The same file compiles
@@ -1890,7 +1897,11 @@ const store = fileStore({ dir: "./reports" }).store;
 const notify = slackSink({ webhookUrl: process.env.SLACK_WEBHOOK_URL! });
 
 export async function POST(request: Request) {
-  return handleReport(request, { store, sinks: [notify] });
+  return handleReport(request, {
+    store,
+    sinks: [notify],
+    rateLimit: { limit: 20, windowMs: 60_000 },
+  });
 }
 ```
 
@@ -2128,7 +2139,11 @@ const store = fileStore({ dir: "./reports" }).store;
 app.post(
   "/api/feedback",
   express.json({ limit: "5mb" }),
-  expressHandler({ store, sinks: [toWebhook({ endpoint: process.env.SLACK_WEBHOOK_URL!, format: "slack" })] }),
+  expressHandler({
+    store,
+    sinks: [toWebhook({ endpoint: process.env.SLACK_WEBHOOK_URL!, format: "slack" })],
+    rateLimit: { limit: 20, windowMs: 60_000 },
+  }),
 );
 ```
 
@@ -4583,13 +4598,15 @@ import { fileStore } from "bugbottle/server";
 import { slackSink } from "bugbottle/server";
 
 const app = new Hono();
+const store = fileStore({ dir: "./reports", maxReports: 2000 }).store;
 
 app.post("/api/feedback", (c) =>
   handleReport(c.req.raw, {
     // Header or signature — the first thing a public endpoint needs.
     authorize: (req) => req.headers.get("x-bugbottle-key") === REPORT_KEY,
-    store: fileStore({ dir: "./reports", maxReports: 2000 }).store,
+    store,
     sinks: [slackSink({ webhookUrl: SLACK_WEBHOOK })],
+    rateLimit: { limit: 20, windowMs: 60_000 },
   }),
 );
 
@@ -4816,6 +4833,7 @@ app.post(
   fastifyHandler({
     store: fileStore({ dir: "./reports", maxReports: 2000 }).store,
     sinks: [toWebhook({ endpoint: process.env.SLACK_WEBHOOK_URL!, format: "slack" })],
+    rateLimit: { limit: 20, windowMs: 60_000 },
   }),
 );
 ```
@@ -5014,6 +5032,7 @@ import type { ExpressRequestLike, ExpressResponseLike } from "bugbottle/server";
 const receive = expressHandler({
   store: fileStore({ dir: "./reports", maxReports: 2000 }).store,
   sinks: [toWebhook({ endpoint: process.env.SLACK_WEBHOOK_URL!, format: "slack" })],
+  rateLimit: { limit: 20, windowMs: 60_000 },
 });
 
 @Controller("api/bug-report")
@@ -5201,6 +5220,7 @@ app.post(
   expressHandler({
     store: fileStore({ dir: "./reports", maxReports: 2000 }).store,
     sinks: [toWebhook({ endpoint: process.env.SLACK_WEBHOOK_URL!, format: "slack" })],
+    rateLimit: { limit: 20, windowMs: 60_000 },
   }),
 );
 ```
@@ -6567,7 +6587,8 @@ import { fileStore, handleReport } from "bugbottle/server";
 
 const reports = fileStore({ dir: "./reports", maxReports: 2000 });
 
-export const POST = (req: Request) => handleReport(req, { store: reports.store });
+export const POST = (req: Request) =>
+  handleReport(req, { store: reports.store, rateLimit: { limit: 20, windowMs: 60_000 } });
 ```
 
 One JSON file per report, named `<arrival time>-<id>.json` so the directory
@@ -6575,8 +6596,14 @@ sorts by age, with the decoded PNG beside it as `<id>.png`. The split keeps the
 JSON readable — a megabyte of base64 in the middle of a file makes it
 unopenable — and deleting a report is deleting two files nobody has to parse.
 `maxReports` (2000 by default) deletes the oldest once the directory is over
-it, because an inbox with no ceiling is a disk that fills; `0` keeps
-everything, which is a decision about a disk rather than a default.
+it, because an inbox with no ceiling is a disk that fills; `0` switches that
+limit off, which is a decision about a disk rather than a default.
+`maxTotalBytes` (500 MB by default) is the same rule for what the reports weigh,
+JSON and pictures together, because two thousand reports with a screenshot each
+can be several gigabytes. Both are applied after every write, and whichever is
+hit first deletes the oldest reports until the directory is inside it again. The
+newest report is always kept, even when it is over `maxTotalBytes` on its own;
+`0` switches this one off too.
 `screenshots: false` keeps the JSON and never writes a picture at all.
 
 Five more calls are there for whoever builds a page over the directory:
@@ -6617,10 +6644,10 @@ retention can retry the deletion; filesystem errors are returned to the caller.
 **Retention.** "Store it like personal data" needs a way to stop storing it.
 `maxAgeDays` is how long a report is kept, and `prune()` is what applies it:
 everything that arrived longer ago than that goes first, then everything over
-`maxReports`, JSON and picture together, and the number it answers with is how
-many reports went. It is off by default, because how long you may keep
-somebody's screenshot is a question about the promise you made them and the law
-where they live, not one a library can answer.
+`maxReports` or `maxTotalBytes`, JSON and picture together, and the number it
+answers with is how many reports went. It is off by default, because how long
+you may keep somebody's screenshot is a question about the promise you made them
+and the law where they live, not one a library can answer.
 
 ```ts
 const reports = fileStore({ dir: "./reports", maxReports: 2000, maxAgeDays: 90 });
@@ -6630,9 +6657,9 @@ setInterval(() => void reports.prune(), 60 * 60 * 1000).unref();  // and hourly
 ```
 
 Nothing schedules it for you — a library owning a timer is a library that keeps
-a process alive — and the cap is the only rule a write applies on its own, so
-an inbox nobody is posting to only empties if something calls `prune()` with no
-request behind it. It is safe to call at any time, including beside a `store`
+a process alive — and the two caps are the only rules a write applies on its
+own, so an inbox nobody is posting to only empties if something calls `prune()`
+with no request behind it. It is safe to call at any time, including beside a `store`
 halfway through a write, and the first call walks the directory, so what an
 earlier run left behind is pruned too. A report whose arrival time cannot be
 parsed is left alone rather than deleted on a guess, and a file this store did
@@ -8001,9 +8028,10 @@ sent; the [offline queue](#when-the-network-is-down) holds a failed one in
 retention is the receiver's job, and the receiver is you. There is no maximum
 age anywhere in this package and no cleanup that runs on its own.
 
-`fileStore` has both a ceiling and an age: `maxReports` (2000 by default)
-deletes the oldest files once the directory is over it, `maxAgeDays` (off by
-default) deletes what is older than that, and `reports.prune()` applies both —
+`fileStore` has two ceilings and an age: `maxReports` (2000 by default) and
+`maxTotalBytes` (500 MB by default) delete the oldest files once the directory
+is over either, `maxAgeDays` (off by default) deletes what is older than that,
+and `reports.prune()` applies all three —
 the inbox example runs it at start and once an hour, from `RETENTION_DAYS`. If
 your answer is "delete after 90 days", that is `maxAgeDays: 90` and a call to
 `prune()` on a schedule; `reports.list()` gives you `receivedAt` and

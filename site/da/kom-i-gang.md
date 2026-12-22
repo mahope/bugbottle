@@ -21,11 +21,13 @@ import { handleReport } from "bugbottle/server";
 export const POST = (req: Request) =>
   handleReport(req, {
     store: async (report) => await db.reports.insert(report),
+    rateLimit: { limit: 20, windowMs: 60_000 },
   });
 ```
 
 Ruten svarer `201 { id }`, når `store` gav et id tilbage, og `202 {}`, når den
-ikke gjorde. Alt andet end `POST` får `405`. Du kan sende rapporten videre til
+ikke gjorde. Alt andet end `POST` får `405`, og efter 20 kald på et minut
+svarer ruten `429` uden at gemme noget. Du kan sende rapporten videre til
 en indbakke, Slack, GitHub, GitLab, Jira, Linear eller Sentry med de færdige
 `sinks` — se [Receiving a report](/docs/receiving-a-report/) og
 [Sending it somewhere](/docs/sending-it-somewhere/).
