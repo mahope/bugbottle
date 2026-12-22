@@ -10,8 +10,9 @@
  * A name rather than a `?v=` query, because a query is ignored by whatever
  * serves the file: during a deploy the old container would answer the new
  * page's `style.css?v=new` with the old stylesheet, and a cache would keep that
- * for a year. A name the old container does not have is a 404, which nobody
- * keeps.
+ * for a year. A name the old container does not have is a 404. The CDN lets a
+ * browser keep one of those for four hours when the address ends in .css or .js
+ * and the answer says `no-cache`, so site/nginx.conf sends it as `no-store`.
  *
  * Fonts go first and stylesheets second, because a stylesheet names its fonts:
  * its hash has to be taken after those names have changed, or a new font would
@@ -50,7 +51,10 @@ export function hashAssets(dir) {
     const css = readFileSync(join(dir, file), "utf8");
     add(
       `/${file}`,
-      css.replace(/url\("(\/[^"]+)"\)/g, (_, path) => `url("${rename(path, file)}")`),
+      css.replace(
+        /url\(\s*(["']?)(?![\w+.-]+:|\/\/|#)([^"')\s]+)\1\s*\)/g,
+        (_, _quote, path) => `url("${rename(path, file)}")`,
+      ),
     );
   }
   for (const file of top.filter((name) => name.endsWith(".js"))) {
@@ -58,13 +62,15 @@ export function hashAssets(dir) {
   }
 
   /* Only the tags that load something. A code sample on a documentation page
-     has its quotes and brackets escaped, so it is never one of them. */
+     has its quotes and brackets escaped, so it is never one of them. Either
+     quote or none, a query and a relative address are all read, so that a tag
+     written another way stops the build instead of keeping its plain name. */
   for (const file of readdirSync(dir, { recursive: true, encoding: "utf8" })) {
     if (!file.endsWith(".html")) continue;
     const html = readFileSync(join(dir, file), "utf8");
     const out = html.replace(
-      /(<(?:link|script)\s[^>]*?(?:href|src)=")(\/(?!\/)[^"]+\.(?:css|js|woff2))"/g,
-      (_, before, path) => `${before}${rename(path, file)}"`,
+      /(<(?:link|script)\s[^>]*?(?:href|src)=)(["']?)(?![\w+.-]+:|\/\/)([^"'\s>]+\.(?:css|js|woff2)(?:[?#][^"'\s>]*)?)\2(?=[\s>])/g,
+      (_, before, _quote, path) => `${before}"${rename(path, file)}"`,
     );
     if (out !== html) writeFileSync(join(dir, file), out);
   }

@@ -108,6 +108,16 @@ test("every link on the site that stays on the site goes somewhere", () => {
   assert.deepEqual([...new Set(dead)], []);
 });
 
+test("llms.txt lists the pages of the documentation index, in its order", () => {
+  const llms = readFileSync(join(repo, "site", "llms.txt"), "utf8");
+  const listed = [...llms.matchAll(/^- \[[^\]]+\]\((\S+)\): \S.*$/gm)].map((m) => m[1]!);
+  const index = [...pages.get("/docs/")!.matchAll(/<li><a href="([^"]+)">[^\n]*<\/a><span>/g)].map(
+    (m) => ORIGIN + m[1]!,
+  );
+  assert.ok(index.length > 40, `only ${index.length} pages were read off the index`);
+  assert.deepEqual(listed, index);
+});
+
 test("every link in the README goes somewhere", () => {
   const readme = readFileSync(join(root, "README.md"), "utf8");
   const links = [...readme.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]!);

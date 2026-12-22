@@ -71,12 +71,36 @@ test("a page that loads a file nobody hashed stops the build", () => {
   assert.throws(() => hashAssets(dir), /index\.html loads \/gone\.js/);
 });
 
+test("the way an address is written does not get it past the hashing", () => {
+  const dir = site({
+    "index.html": `<link rel='stylesheet' href='/style.css'><script src=/demo.js></script>`,
+    "style.css": `a { src: url(/fonts/a.woff2); b: url('/fonts/a.woff2'); c: url(data:font/woff2;base64,AA); }`,
+  });
+  const names = hashAssets(dir);
+  const font = names.get("/fonts/a.woff2");
+  assert.equal(
+    readFileSync(join(dir, "index.html"), "utf8"),
+    `<link rel='stylesheet' href="${names.get("/style.css")}"><script src="${names.get("/demo.js")}"></script>`,
+  );
+  assert.equal(
+    readFileSync(join(dir, names.get("/style.css")!), "utf8"),
+    `a { src: url("${font}"); b: url("${font}"); c: url(data:font/woff2;base64,AA); }`,
+  );
+
+  for (const tag of [`<script src="/demo.js?v=1"></script>`, `<link href="style.css">`]) {
+    assert.throws(() => hashAssets(site({ "index.html": tag })), /index\.html loads/, tag);
+  }
+  assert.throws(() => hashAssets(site({ "style.css": "a { src: url(/fonts/gone.woff2) }" })), /style\.css loads/);
+});
+
 test("nginx keeps exactly the hashed names for a year", () => {
   const conf = readFileSync(join(root, "site/nginx.conf"), "utf8");
   const block = /location ~ "([^"]+)" \{([^}]*)\}/.exec(conf);
   assert.ok(block, "no location for the hashed files in site/nginx.conf");
   assert.match(block[2]!, /Cache-Control "public, max-age=31536000, immutable"/);
   assert.equal(conf.split(/add_header [^\n]*immutable/).length - 1, 1, "and nothing else");
+  const missing = /location = \/404\.html \{([^}]*)\}/.exec(conf);
+  assert.match(missing?.[1] ?? "", /Cache-Control "no-store"/, "a 404 is not kept at all");
 
   const dir = mkdtempSync(join(tmpdir(), "bugbottle-hash-"));
   scratch.push(dir);

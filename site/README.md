@@ -627,10 +627,18 @@ page that loaded it; a year is longer than that, and the CDN leaves it alone.
 the finished docroot. The files here keep their plain names and so do the pages
 that load them: write `href="/style.css"` as before. Fonts are hashed before the
 stylesheet that names them, so a new font moves the stylesheet too, and a page
-that loads a local file nobody hashed **fails the image build**. The hash is in
+that loads a local file nobody hashed **fails the image build**, and so does one
+that asks for it by a relative address or with a query. The hash is in
 the name rather than in a `?v=` query because the old container would answer the
 new query with the old file while a deploy is running, and a cache would then
-keep that for a year.
+keep that for a year. The old container answers a new name with a 404 instead,
+sent as `Cache-Control: no-store`: the CDN raises `no-cache` to four hours on a
+404 for a `.css` or `.js` address too. Whether it leaves `no-store` alone can
+only be seen on the live site, so check it after a deploy:
+
+```bash
+curl -sI https://bugbottle.dev/nope.css | grep -i cache-control   # no-store
+```
 
 The plain names are still in the image, for a page somebody has had open since
 an older deploy. The pictures and `/dist/` are not hashed. `demo.js` and

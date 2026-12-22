@@ -1155,10 +1155,7 @@ function pageScripts(page) {
 
 function sidebar(pages, currentSlug) {
   const groups = GROUPS.map((group) => {
-    const items = group.slugs
-      .map((slug) => pages.find((p) => p.slug === slug))
-      .filter((page) => page !== undefined)
-      .concat(group.extras ?? [])
+    const items = pagesIn(group, pages)
       .map((page) => {
         const current = page.slug !== undefined && page.slug === currentSlug;
         const mark = current ? ' aria-current="page"' : "";
@@ -1456,14 +1453,20 @@ Allow: /
 Sitemap: ${ORIGIN}/sitemap.xml
 `;
 
+/* What a group lists, in order. The sidebar, the index page and llms.txt all
+   ask here, so a new page is in every one of them. */
+function pagesIn(group, pages) {
+  return group.slugs
+    .map((slug) => pages.find((p) => p.slug === slug))
+    .filter((page) => page !== undefined)
+    .concat(group.extras ?? []);
+}
+
 /* The documentation as a plain list, for a reader that wants text rather than
    pages. The groups, the order and the sentences are the index page's own. */
 function llmsTxt(pages) {
   const groups = GROUPS.map((group) => {
-    const items = group.slugs
-      .map((slug) => pages.find((p) => p.slug === slug))
-      .filter((page) => page !== undefined)
-      .concat(group.extras ?? [])
+    const items = pagesIn(group, pages)
       .map((page) => `- [${page.navTitle.replace(/`/g, "")}](${ORIGIN}${page.url}): ${page.description}`)
       .join("\n");
     return `## ${group.title}\n\n${items}\n`;
@@ -1479,10 +1482,7 @@ ${groups}`;
 
 function indexHtml(pages) {
   const groups = GROUPS.map((group) => {
-    const items = group.slugs
-      .map((slug) => pages.find((p) => p.slug === slug))
-      .filter((page) => page !== undefined)
-      .concat(group.extras ?? [])
+    const items = pagesIn(group, pages)
       .map(
         (page) =>
           `        <li><a href="${page.url}">${escapeHtml(page.navTitle)}</a>` +
