@@ -10,6 +10,13 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ### Changed
 
+- Report mails from `sendReportEmail` and `smtpSink` are a designed HTML mail
+  with a text version, from one shared template: the message, the screenshot,
+  the environment and the console, readable at 360 px and in dark mode, with
+  the message as the inbox preview. Resend shows an attached screenshot inside
+  the mail, a stored one is a "View screenshot" button, and `buildMessage`
+  takes an optional `html`. A server bundle that imports either sink grows by
+  about 3 kB gzipped, to 9.3 and 12.1 kB (#246).
 - The README is a quickstart of about 8 kB: install, the panel, the script tag
   and the receiving route, with links into the documentation for the rest. The
   reference it used to carry lives in `docs/reference.md`, still the one source

@@ -101,7 +101,7 @@ test("a stored screenshot is a button, and only a web address becomes a link", (
   assert.equal(link?.getAttribute("href"), url);
 
   const script = render(report, { screenshotUrl: "javascript:alert(1)" });
-  assert.equal(dom(script).querySelector("a"), null);
+  assert.equal(dom(script).querySelectorAll("a").length, 0);
   assert.doesNotMatch(script, /href="javascript/i);
 });
 
