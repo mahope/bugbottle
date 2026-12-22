@@ -650,9 +650,9 @@ host (`Outbound Link: Click`) and on files (`File Download`), both with a `url`
 prop. Beside the first, three destinations have an event of their own:
 `checkout-klik` for the donation link (`produkt: "bugbottle-donation"` and
 `kilde`), and `github-klik` and `npm-klik` (`url` and `kilde`). `kilde` is the
-`utm_source` the visit arrived with, or `ingen-utm`. The five `utm_*` tags of the
-first tagged page are kept in `sessionStorage` (`bugbottle-utm`) until the tab is
-closed, and nothing is stored when there are none. On a click the donation link
+`utm_source` in the current page's address, or `ingen-utm`. The five `utm_*` tags
+are read from that address at the moment of the click and are never stored in the
+browser (no storage, no cookies). On a click the donation link
 gets those tags and a `client_reference_id` of `bugbottle_<page>_<utm_source>`,
 cut to the characters Stripe accepts, since it drops the rest in silence. There is no inline script because the policy allows none.
 

@@ -62,7 +62,7 @@ test("the image ships the hooks file", () => {
 });
 
 /** `site/visit-counter.js` run against a fake window; returns what a page would have. */
-function load(address = "https://bugbottle.dev", session: Map<string, string> | null = new Map()) {
+function load(address = "https://bugbottle.dev") {
   const url = new URL(address);
   const listeners: Record<string, { fn: (e: unknown) => void; capture: unknown }[]> = {};
   const timers: (() => void)[] = [];
@@ -70,17 +70,6 @@ function load(address = "https://bugbottle.dev", session: Map<string, string> | 
     URL,
     URLSearchParams,
     location: { origin: url.origin, host: url.host, pathname: url.pathname, search: url.search },
-    /* `null` is a browser that refuses storage, which throws rather than answering null. */
-    sessionStorage: {
-      getItem: (key: string) => {
-        if (!session) throw new Error("storage is refused");
-        return session.get(key) ?? null;
-      },
-      setItem: (key: string, value: string) => {
-        if (!session) throw new Error("storage is refused");
-        session.set(key, value);
-      },
-    },
     document: {
       addEventListener: (type: string, fn: (e: unknown) => void, capture: unknown) => {
         (listeners[type] ??= []).push({ fn, capture });
@@ -89,9 +78,27 @@ function load(address = "https://bugbottle.dev", session: Map<string, string> | 
     setTimeout: (fn: () => void) => timers.push(fn),
   };
   sandbox.window = sandbox;
+  /* Any touch of browser storage is recorded. The storage holds an old campaign, so a read would show on the link. */
+  const touched: string[] = [];
+  const storage = { getItem: () => '{"utm_source":"stored"}', setItem: () => {} };
+  for (const name of ["sessionStorage", "localStorage"]) {
+    Object.defineProperty(sandbox, name, {
+      get: () => {
+        touched.push(name);
+        return storage;
+      },
+    });
+  }
+  Object.defineProperty(sandbox.document as object, "cookie", {
+    get: () => {
+      touched.push("cookie");
+      return "";
+    },
+    set: () => touched.push("cookie"),
+  });
   createContext(sandbox);
   runInContext(read("site/visit-counter.js"), sandbox);
-  return { sandbox, listeners, timers };
+  return { sandbox, listeners, timers, touched };
 }
 
 type Payload = { url: string; referrer?: string; name?: string };
@@ -211,26 +218,30 @@ test("a donation link carries the page, the source and the campaign tags, and is
   assert.equal(follow(DONATE, ctx, "auxclick").a.href, expected, "nor does a middle click lose them");
 });
 
-test("the tags of the first tagged page follow the visitor to the next one", () => {
-  const session = new Map<string, string>();
-  load("https://bugbottle.dev/?utm_source=linkedin&utm_medium=social", session);
-  const { a } = follow(DONATE, load("https://bugbottle.dev/support/?utm_source=other", session));
-  assert.equal(
-    a.href,
-    `${DONATE}?utm_source=linkedin&utm_medium=social&client_reference_id=bugbottle_support_linkedin`,
-  );
-  const npm = follow("https://www.npmjs.com/package/bugbottle", load("https://bugbottle.dev/da/", session));
-  assert.deepEqual(npm.calls[1], [
-    "npm-klik",
-    { url: "https://www.npmjs.com/package/bugbottle", kilde: "linkedin" },
-  ]);
+test("the campaign stays on its own page: nothing is stored or read back", () => {
+  const first = load("https://bugbottle.dev/?utm_source=linkedin&utm_medium=social");
+  follow(DONATE, first);
+  assert.deepEqual(first.touched, []);
+
+  const next = load("https://bugbottle.dev/support/");
+  const { a, calls } = follow(DONATE, next);
+  assert.equal(a.href, `${DONATE}?client_reference_id=bugbottle_support`);
+  assert.deepEqual(calls[1], ["checkout-klik", { produkt: "bugbottle-donation", kilde: "ingen-utm" }]);
+  const npm = follow("https://www.npmjs.com/package/bugbottle", next);
   assert.equal(npm.a.href, "https://www.npmjs.com/package/bugbottle", "only the donation link is rewritten");
+  assert.deepEqual(next.touched, []);
 });
 
-test("a visit without campaign tags stores nothing", () => {
-  const session = new Map<string, string>();
-  const { a } = follow(DONATE, load("https://bugbottle.dev/?ref=x&token=SECRET", session));
-  assert.equal(session.size, 0);
+test("the address is read at the click, and old tags do not stay on the link", () => {
+  const ctx = load("https://bugbottle.dev/support/?utm_source=before");
+  const { a, event } = follow(DONATE, ctx);
+  (ctx.sandbox.location as { search: string }).search = "?utm_medium=now";
+  handler(ctx, "click")(event);
+  assert.equal(a.href, `${DONATE}?client_reference_id=bugbottle_support&utm_medium=now`);
+});
+
+test("a visit without campaign tags adds only the reference", () => {
+  const { a } = follow(DONATE, load("https://bugbottle.dev/?ref=x&token=SECRET"));
   assert.equal(a.href, `${DONATE}?client_reference_id=bugbottle_home`);
 });
 
@@ -241,12 +252,4 @@ test("a hostile or endless tag is cut down to what Stripe accepts", () => {
   assert.match(params.get("utm_source") ?? "", /^[A-Za-z0-9_-]{150}$/);
   assert.match(params.get("client_reference_id") ?? "", /^bugbottle_docs-api_[A-Za-z0-9_-]{1,181}$/);
   assert.ok((params.get("client_reference_id") ?? "").length <= 200);
-});
-
-test("refused or corrupt storage still counts the click and follows the link", () => {
-  for (const session of [null, new Map([["bugbottle-utm", "{not json"]])]) {
-    const { a, calls } = follow(DONATE, load("https://bugbottle.dev/support/?utm_source=x", session));
-    assert.equal(a.href, `${DONATE}?utm_source=x&client_reference_id=bugbottle_support_x`);
-    assert.equal(calls.length, 2);
-  }
 });
