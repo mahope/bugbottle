@@ -24,31 +24,27 @@
   };
 })();
 
-// Where a visit came from: the utm_* tags of the first page that had any, kept in sessionStorage until the tab is
-// closed, and nothing stored when there are none. Values are cut down to what Stripe accepts on a payment link, which
+// Where a visit came from: the utm_* tags in this page's own address, read at the moment they are used and never
+// stored in the browser, which would need consent. Values are cut down to what Stripe accepts on a payment link, which
 // silently drops a parameter holding anything else.
 var bugbottleSource = (function () {
-  var KEY = 'bugbottle-utm', TAGS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+  var TAGS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
   function clean(value, max) { return String(value).replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, max); }
-  function pick(get) {
+  function read() {
     var out = {};
-    TAGS.forEach(function (tag) { var v = get(tag); if (v) out[tag] = clean(v, 150); });
+    try {
+      var query = new URLSearchParams(location.search);
+      TAGS.forEach(function (tag) { var v = query.get(tag); if (v) out[tag] = clean(v, 150); });
+    } catch (e) {}
     return out;
   }
-  var tags = {};
-  try { var query = new URLSearchParams(location.search); tags = pick(function (t) { return query.get(t); }); } catch (e) {}
-  try {
-    var stored = JSON.parse(sessionStorage.getItem(KEY) || 'null');
-    if (stored) tags = pick(function (t) { return stored[t]; });
-    else if (Object.keys(tags).length) sessionStorage.setItem(KEY, JSON.stringify(tags));
-  } catch (e) {}
   return {
-    name: tags.utm_source || 'ingen-utm',
+    name: function () { return read().utm_source || 'ingen-utm'; },
     // The donation link with the tags and a reference on it. set() rather than append(), so a second click is the same.
     decorate: function (href) {
-      var u = new URL(href);
+      var tags = read(), u = new URL(href);
       var page = clean(location.pathname.replace(/^\/+|\/+$/g, ''), 80) || 'home';
-      TAGS.forEach(function (tag) { if (tags[tag]) u.searchParams.set(tag, tags[tag]); });
+      TAGS.forEach(function (tag) { if (tags[tag]) u.searchParams.set(tag, tags[tag]); else u.searchParams.delete(tag); });
       u.searchParams.set('client_reference_id', clean(['bugbottle', page].concat(tags.utm_source || []).join('_'), 200));
       return u.href;
     }
@@ -73,7 +69,7 @@ var bugbottleSource = (function () {
       var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
       if (!a || !/^https?:$/.test(a.protocol)) return;
       if (e.type === 'auxclick' && e.button !== 1) return;
-      var source = bugbottleSource.name;
+      var source = bugbottleSource.name();
       if (a.host === 'donate.stripe.com') {
         var plain = a.protocol + '//' + a.host + a.pathname;
         a.href = bugbottleSource.decorate(a.href);

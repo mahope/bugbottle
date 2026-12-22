@@ -61,9 +61,9 @@ browser before anything is sent. We also count clicks on links that lead to othe
 sites, including GitHub, npm and the donation page, and on file downloads.
 
 **Campaign tags.** If you arrive through a link with `utm_` tags, for example
-from a newsletter, those tags are kept in your browser's session storage until
-you close the tab. They tell us which link led to a click on GitHub, npm or the
-donation page. If there are no such tags, nothing is stored.
+from a newsletter, those tags are read from the address of the page you are on
+and are not stored in your browser. They tell us which link led to a click on
+GitHub, npm or the donation page.
 
 **Delivery and server logs.** The site is delivered through Cloudflare, which
 processes your IP address and technical request details to deliver the page and
@@ -95,7 +95,7 @@ and pull requests on GitHub are public and are covered by
 
 | What | Legal basis (GDPR) | How long |
 |---|---|---|
-| Visit statistics and campaign tags | Legitimate interest in knowing what is read and which links work, article 6(1)(f) | Statistics as long as they are useful for comparing periods; campaign tags until you close the tab |
+| Visit statistics and campaign tags | Legitimate interest in knowing what is read and which links work, article 6(1)(f) | Statistics as long as they are useful for comparing periods; campaign tags are not stored in your browser |
 | Delivery and server logs | Legitimate interest in running and protecting the site, article 6(1)(f) | Only as long as they are needed for operation, troubleshooting and security |
 | Donations | Legal obligation to keep accounts, article 6(1)(c) | Five years from the end of the financial year, as Danish bookkeeping law requires |
 | Mail | Legitimate interest in answering you, article 6(1)(f) | Until the matter is closed and there is no longer a reason to keep it |

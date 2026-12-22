@@ -62,9 +62,9 @@ andre websteder, herunder GitHub, npm og donationssiden, og på filer, der blive
 hentet.
 
 **Kampagnemærker.** Kommer du fra et link med `utm_`-mærker, for eksempel fra et
-nyhedsbrev, bliver mærkerne gemt i din browsers session storage, indtil du lukker
-fanen. De fortæller os, hvilket link der førte til et klik på GitHub, npm eller
-donationssiden. Er der ingen mærker, bliver der ikke gemt noget.
+nyhedsbrev, læses mærkerne fra adressen på den side, du står på, og gemmes ikke
+i din browser. De fortæller os, hvilket link der førte til et klik på GitHub, npm
+eller donationssiden.
 
 **Levering og serverlogs.** Webstedet bliver leveret gennem Cloudflare, som
 behandler din IP-adresse og tekniske oplysninger om forespørgslen for at levere
@@ -96,7 +96,7 @@ Issues og pull requests på GitHub er offentlige og hører under
 
 | Hvad | Retsgrundlag (GDPR) | Hvor længe |
 |---|---|---|
-| Besøgsstatistik og kampagnemærker | Legitim interesse i at vide, hvad der bliver læst, og hvilke links der virker, artikel 6, stk. 1, litra f | Statistikken, så længe den er nyttig til at sammenligne perioder; kampagnemærkerne, til du lukker fanen |
+| Besøgsstatistik og kampagnemærker | Legitim interesse i at vide, hvad der bliver læst, og hvilke links der virker, artikel 6, stk. 1, litra f | Statistikken, så længe den er nyttig til at sammenligne perioder; kampagnemærkerne gemmes ikke i din browser |
 | Levering og serverlogs | Legitim interesse i at drive og beskytte webstedet, artikel 6, stk. 1, litra f | Kun så længe de er nødvendige for drift, fejlsøgning og sikkerhed |
 | Donationer | Retlig forpligtelse til at føre regnskab, artikel 6, stk. 1, litra c | Fem år fra regnskabsårets afslutning, som bogføringsloven kræver |
 | Mail | Legitim interesse i at svare dig, artikel 6, stk. 1, litra f | Til sagen er afsluttet, og der ikke længere er grund til at gemme den |
