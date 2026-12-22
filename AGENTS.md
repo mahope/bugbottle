@@ -19,6 +19,7 @@ Solid adapters wrap it; server-side validators check what arrives. No UI, no bac
 | `src/stack.ts` | `parseStack(stack)` — one expression turning `error.stack` into at most ten `{ file, line, col, fn? }` frames, V8 and Firefox/Safari alike. Imported only by console-buffer, which keeps the parsing out of report-core; it does not make the core bundle smaller, since console-buffer is in it | report-core (types and limits) |
 | `src/capture.ts` | `captureScreenshot(renderer)`, `collectContext()`. Captures run one at a time through a module-level promise chain, so a second one masks the page only after the first has restored it; a render gets 30 s before it fails and the page is put back | mask, report-core |
 | `src/mask.ts` | `applyMask(root, options)` — hides field values and marked regions for the length of one render, returns the restore. Never touches anything under `[data-bugbottle]`: it is never in a picture, and bulleting the panel's own text box lost what the reporter was typing | nothing |
+| `src/sheet.ts` | `applySheet(root, css)` — the stylesheet of a shadow root as a constructed, adopted sheet, which `style-src 'self'` allows where it refuses a `<style>` element. The element is the fallback for a browser without constructable sheets and for a host mounted in another document. Called after the host is attached, because changing document empties `adoptedStyleSheets`. Imported by the panel and the region overlay; internal, not exported | nothing |
 | `src/element-picker.ts` | `pickElement()`, `describeElement()`, `buildSelector()`. The selector steps are an id, a `data-testid`, an `aria-label` (which ends the walk only once unique), then `nth-of-type`; an anchor over 64 characters is skipped as generated, and the whole selector stops before 200 | report-core |
 | `src/breadcrumbs.ts` | `initBreadcrumbs()` — clicks, navigation, submits, visibility. Own entry point | element-picker, registry, report-core |
 | `src/network.ts` | `initNetwork()` — the failed and slow requests, `fetch` and `XMLHttpRequest` patched. Own entry point. Never bodies, never headers | registry, report-core, scrub |
@@ -87,6 +88,7 @@ Solid adapters wrap it; server-side validators check what arrives. No UI, no bac
 | `scripts/capture-panel.mjs` | The four hero pictures: the real panel, opened on the real page over the demo section, clipped wide and narrow at 2x from `/` and again from `/da/` (where the panel speaks Danish), each under a 150 kB budget. `npm run shot:panel` | site, dist (at run time), chrome |
 | `scripts/render-og.mjs` | `site/og.png` from `site/og.svg` at 1200x630, with the two faces loaded as data URLs and `document.fonts.ready` awaited before the shutter. `npm run shot:og` | site (at run time), chrome |
 | `scripts/annotate-smoke.mjs` | The pixel proof of the blur in a real Chrome: paints a noisy picture, drags a blur and a rectangle over it, decodes the export and checks that every block in the region is flat, none of them is the original, and nothing outside changed. `npm run smoke:annotate`, and the last step of CI's `browser` job | dist (at run time), chrome |
+| `scripts/csp-smoke.mjs` | The panel and the area overlay under `default-src 'self'; style-src 'self'; script-src 'self'` in a real Chrome: computed styles, a delivered report and no violation; then with a renderer, where only `img-src` may be refused and the report still goes out, and with `img-src data:`, where the picture is in the report. `npm run smoke:csp`, in CI's `browser` job | dist (at run time), chrome |
 | `scripts/queue-idb-smoke.mjs` | Real IndexedDB queue persistence with a PNG across closing/reopening a page, concurrent two-page enqueues and successful flushes without duplicate delivery. Unique database, cleanup on failure, phase and browser diagnostics, 60-second deadline. `npm run smoke:queue-idb`, in CI's `browser` job with a two-minute step timeout | dist (at run time), chrome |
 | `scripts/measure-sinks.mjs` | The "Server bundle" column of the reference's sinks table: packs the package, installs the tarball in a scratch project with the pinned esbuild, bundles one entry per sink with the recipe from `ci.yml` (`--bundle --minify --format=esm --platform=node`) and gzips each. Prints the rows and the date. Dev-only and deliberately outside `npm run check` — it wants the network and about a minute; run it after `npm run build` when a sink changes | dist (packed at run time) |
 | `scripts/api-table.mjs` | The "Every export" half of `docs/api-audit-1.0.md`, generated from the build: `package.json#exports` names the entry points, the TypeScript checker names what each exports, and the declaration each name resolves to says which `src/` file it came from. `node scripts/api-table.mjs` after a build; it rewrites everything under that heading and leaves the prose above it alone. From 1.0 that table is the API contract, so regenerate it in the same change that moves an export | dist (at run time) |
@@ -246,6 +248,7 @@ npx --yes @redocly/cli@2.51.2 lint dist/openapi.json  # zero errors, zero warnin
 npm run shot:panel  # re-capture the hero pictures from the current panel
 npm run shot:og     # re-render site/og.png from site/og.svg
 npm run smoke:annotate  # the blur really pixelates, in a real Chrome; needs a build first
+npm run smoke:csp   # panel and overlay styled under a CSP without 'unsafe-inline'; needs a build first
 npm run smoke:queue-idb # IndexedDB persistence and cross-tab delivery, in real Chrome; needs a build first
 node scripts/measure-sinks.mjs  # the reference's sink sizes; needs a build and the network
 node scripts/measure-competitors.mjs  # the /compare/ row for a competitor; needs the network
@@ -256,7 +259,7 @@ npm pack --dry-run  # confirm only dist/, README, LICENSE, package.json ship
 Bundle-size check when touching the client: pack, install the tarball in a
 scratch project **without** `html-to-image`, and bundle `bugbottle` and
 `bugbottle/react` with esbuild. Both must succeed; `bugbottle/react` must
-stay under 6144 bytes gzipped and `bugbottle/ui` under 12864 bytes (CI enforces
+stay under 6144 bytes gzipped and `bugbottle/ui` under 12928 bytes (CI enforces
 both; about 5.8 kB and 11.8 kB with masking, the queued state, the triggers,
 the accessibility pass, the 0.6 evidence, the contact field and the two recorder
 seams), and the bare core
@@ -502,6 +505,11 @@ mask and the picker). The form state took `attachScreenshot` rather than a
 `region` seam with its own status, because the seam cost each marginal adapter
 about 240 bytes and took all three over their 1536; the action and its race guard cost about 100.
 
+#241's constructed stylesheet cost the panel 63 bytes (12 825 → 12 888), the
+region entry 50, `dist/bugbottle.js` 58 and `dist/bugbottle.slim.js` 56, for
+`src/sheet.ts` and its fallback; the budgets went to 12928, 27008 and 23488,
+and the region entry's stayed at 6144.
+
 UI changes need a headless smoke test as well as unit tests: there is no DOM
 in `node:test`. Serve `dist/` from a scratch page, drive it with the global
 `puppeteer-core` and Chrome, and check the posted body.
@@ -539,7 +547,7 @@ uses `BugReport.screenshotDataUrl`, checked in storage and delivered reports.
 None of these is part of `npm run check`, because each needs a browser and
 `npm run check` must run anywhere. They are not optional for that reason: the
 `browser` job in `.github/workflows/ci.yml` builds, generates the site and runs
-`npm run a11y`, `npm run smoke:annotate` and `npm run smoke:queue-idb` on the Chrome the `ubuntu-latest`
+`npm run a11y`, `npm run smoke:annotate`, `npm run smoke:csp` and `npm run smoke:queue-idb` on the Chrome the `ubuntu-latest`
 image ships, on every push and every pull request, uploading the axe reports as
 an artifact when it fails. `scripts/chrome.mjs` is what makes the same command
 work in both places: `CHROME_BIN`, `CHROME_PATH`, then the usual Linux, macOS

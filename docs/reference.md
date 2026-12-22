@@ -4391,6 +4391,39 @@ audit yourself with `npm run build && npm run a11y` (Chrome and
   `puppeteer-core` required). All of the announced text comes from the locale,
   so it is announced in the reporter's language.
 
+### Under a Content-Security-Policy
+
+The panel and the area overlay work under `style-src 'self'`, with no
+`'unsafe-inline'`, no hash and no nonce: their stylesheets are constructed in
+script and adopted by the shadow root, which a policy does not count as inline
+style. What your policy has to allow is this:
+
+| Directive | Needs | When |
+|---|---|---|
+| `connect-src` | The origin of your `endpoint` | Always. `'self'` covers a route on the same site |
+| `img-src` | `data:` | With screenshots. The picture is rendered through, and previewed as, a `data:` URL. `blob:` is not needed |
+| `img-src` | The origin of your `brand.logo` | When the logo is an image on another host |
+| `script-src` | `https://cdn.jsdelivr.net` | Only for the script tag loaded from there; a copy on your own host is `'self'` |
+
+```
+Content-Security-Policy: default-src 'self'; script-src 'self';
+  style-src 'self'; connect-src 'self'; img-src 'self' data:
+```
+
+Without `data:` in `img-src` a screenshot fails the way any other failed
+picture does: the panel says so and the report is sent without it.
+`html-to-image` also fetches the images and web fonts on the page to put them
+in the picture, so one served from another host needs that host in
+`connect-src` too, or it is missing from the picture.
+
+Two cases fall back to a `<style>` element, which a strict policy refuses and
+which leaves the panel unstyled there unless `style-src` has
+`'unsafe-inline'`: a browser without constructable stylesheets (Safari before
+16.4, Firefox before 101), and a `container` that lives in another document,
+such as a same-origin iframe. An inline SVG given as `brand.logo` is your own
+markup, so a `style` attribute in it is refused like any other; use
+presentation attributes such as `fill`.
+
 ## WordPress
 
 A WordPress site gets both halves from one activation. The plugin
@@ -8113,11 +8146,13 @@ Content-Security-Policy: default-src 'self';
 that host, and the two typefaces are served from it. Scripts and connections may
 also reach `stats.mahoje.dk`, the cookieless Umami we host ourselves in the EU,
 and a browser refuses a request to any other host. What the counter receives is in
-the [privacy policy](https://bugbottle.dev/privacy/). The two directives that are
-wider for another reason are the demo panel rather than the page — `data:` images because a screenshot arrives as a data URL, and inline
-style because the panel puts its stylesheet inside a shadow root. This is the
-site's policy and not the library's: your own application writes its own, and
-bugbottle needs nothing in it beyond a `connect-src` that allows your endpoint.
+the [privacy policy](https://bugbottle.dev/privacy/). Images may also be `data:`
+URLs, because a screenshot in the demo panel is one. Inline style is allowed
+because the panel used to need it; it no longer does. This is the site's policy
+and not the library's: your own application writes its own. What bugbottle needs
+in it is a `connect-src` that allows your endpoint and, with screenshots,
+`data:` in `img-src`; the whole list is
+[Under a Content-Security-Policy](#under-a-content-security-policy).
 
 ### What to write in your privacy policy
 

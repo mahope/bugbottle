@@ -34,6 +34,10 @@ for (const key of Object.getOwnPropertyNames(win)) {
   }
 }
 
+// The sheet is read back as it was written, so these tests take the `<style>`
+// fallback: happy-dom drops a rule it cannot parse from a constructed sheet.
+globals.CSSStyleSheet = undefined;
+
 const { mountBugbottle } = await import("../src/ui/index.ts");
 
 const ENDPOINT = "https://example.test/api/bug-reports";
