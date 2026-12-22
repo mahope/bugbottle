@@ -43,8 +43,8 @@ COPY CHANGELOG.md ./
 # copied here is a build that fails on a file it cannot read — which is what
 # took the site down from 27/9 23:32, when `/support/` was added and this line
 # was not updated. `tests/site-image.test.ts` pins the two lists together.
-COPY site/compare.md site/self-hosted.md site/support.md ./site/
-COPY site/da/sammenlign.md site/da/kom-i-gang.md site/da/privatliv.md ./site/da/
+COPY site/compare.md site/self-hosted.md site/support.md site/privacy.md site/terms.md ./site/
+COPY site/da/sammenlign.md site/da/kom-i-gang.md site/da/privatliv.md site/da/privatlivspolitik.md site/da/vilkaar.md ./site/da/
 # The panel shot, for the same reason and not for its own sake: `build-docs.mjs`
 # reads the picture's own IHDR to give the `<img>` its intrinsic `width` and
 # `height`, so an `<img>` whose size it cannot measure renders without them and
@@ -139,6 +139,10 @@ COPY --from=docs /build/site/support/ /usr/share/nginx/html/support/
 COPY --from=docs /build/site/da/sammenlign/ /usr/share/nginx/html/da/sammenlign/
 COPY --from=docs /build/site/da/kom-i-gang/ /usr/share/nginx/html/da/kom-i-gang/
 COPY --from=docs /build/site/da/privatliv/ /usr/share/nginx/html/da/privatliv/
+COPY --from=docs /build/site/privacy/ /usr/share/nginx/html/privacy/
+COPY --from=docs /build/site/terms/ /usr/share/nginx/html/terms/
+COPY --from=docs /build/site/da/privatlivspolitik/ /usr/share/nginx/html/da/privatlivspolitik/
+COPY --from=docs /build/site/da/vilkaar/ /usr/share/nginx/html/da/vilkaar/
 COPY --from=docs /build/site/sitemap.xml /build/site/robots.txt /usr/share/nginx/html/
 COPY dist/ /usr/share/nginx/html/dist/
 

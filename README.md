@@ -8105,21 +8105,25 @@ which ids, when, what we answered" is one you write.
   your server and speak to the services you configured, with the keys you passed
   as arguments — never read from the environment behind your back.
 
-The site at [bugbottle.dev](https://bugbottle.dev) makes the same promise about
-itself, and there it is enforced rather than asserted.
+The site at [bugbottle.dev](https://bugbottle.dev) keeps close to the same
+promise, and there it is enforced rather than asserted. It sets no cookies, and
+the one other host it talks to is our own visit counter.
 `site/security-headers.conf` puts this on every response:
 
 ```
-Content-Security-Policy: default-src 'self'; img-src 'self' data:;
+Content-Security-Policy: default-src 'self';
+  script-src 'self' https://stats.mahoje.dk;
+  connect-src 'self' https://stats.mahoje.dk; img-src 'self' data:;
   style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none';
   base-uri 'self'; form-action 'self'
 ```
 
-`default-src 'self'` means no script, style, font, image or connection may come
-from anywhere but that host: the two typefaces are served from it, there is no
-analytics to block, and a browser refuses the first request that would break the
-claim. The two directives that are wider are the demo panel rather than the
-page — `data:` images because a screenshot arrives as a data URL, and inline
+`default-src 'self'` means no style, font or image may come from anywhere but
+that host, and the two typefaces are served from it. Scripts and connections may
+also reach `stats.mahoje.dk`, the cookieless Umami we host ourselves in the EU,
+and a browser refuses a request to any other host. What the counter receives is in
+the [privacy policy](https://bugbottle.dev/privacy/). The two directives that are
+wider for another reason are the demo panel rather than the page — `data:` images because a screenshot arrives as a data URL, and inline
 style because the panel puts its stylesheet inside a shadow root. This is the
 site's policy and not the library's: your own application writes its own, and
 bugbottle needs nothing in it beyond a `connect-src` that allows your endpoint.

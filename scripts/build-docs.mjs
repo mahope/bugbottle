@@ -173,6 +173,60 @@ const STANDALONE = [
        order, and a crawler told two URLs are one page in two languages would
        be told it is two pages with the same text. */
   },
+  {
+    id: "privacy",
+    lang: "en",
+    source: join("site", "privacy.md"),
+    out: join("privacy"),
+    url: "/privacy/",
+    title: "Privacy policy",
+    navTitle: "Privacy policy",
+    eyebrow: "About",
+    heading: "Privacy policy",
+    /* The site's own policy, not the checklist: that one is for somebody who
+       puts the library on their site, this one is for somebody reading ours.
+       The Danish halves of this and the terms stay out of the search index,
+       which is the English documentation's. */
+    otherUrl: "/da/privatlivspolitik/",
+  },
+  {
+    id: "privatlivspolitik",
+    lang: "da",
+    source: join("site", "da", "privatlivspolitik.md"),
+    out: join("da", "privatlivspolitik"),
+    url: "/da/privatlivspolitik/",
+    title: "Privatlivspolitik",
+    navTitle: "Privatlivspolitik",
+    eyebrow: "Om",
+    heading: "Privatlivspolitik",
+    otherUrl: "/privacy/",
+    indexed: false,
+  },
+  {
+    id: "terms",
+    lang: "en",
+    source: join("site", "terms.md"),
+    out: join("terms"),
+    url: "/terms/",
+    title: "Terms",
+    navTitle: "Terms",
+    eyebrow: "About",
+    heading: "Terms",
+    otherUrl: "/da/vilkaar/",
+  },
+  {
+    id: "vilkaar",
+    lang: "da",
+    source: join("site", "da", "vilkaar.md"),
+    out: join("da", "vilkaar"),
+    url: "/da/vilkaar/",
+    title: "Vilkår",
+    navTitle: "Vilkår",
+    eyebrow: "Om",
+    heading: "Vilkår",
+    otherUrl: "/terms/",
+    indexed: false,
+  },
 ];
 
 /* The changelog. Also its own Markdown file rather than a README section, but
@@ -1082,16 +1136,18 @@ function foot(page) {
       <a href="https://www.npmjs.com/package/bugbottle">${da ? "bugbottle på npm" : "bugbottle on npm"}</a>
       <a href="${da ? "/da/sammenlign/" : "/compare/"}">${da ? "Sammenlignet med" : "Compared with"}</a>
       <a href="${REPO}/issues">${da ? "Meld et problem" : "Report a problem"}</a>
+      <a href="${da ? "/da/privatlivspolitik/" : "/privacy/"}">${da ? "Privatlivspolitik" : "Privacy policy"}</a>
+      <a href="${da ? "/da/vilkaar/" : "/terms/"}">${da ? "Vilkår" : "Terms"}</a>
     </nav>
     <p>${
       da
-        ? `MIT-licens. Skrevet og vedligeholdt af <a href="https://mahoje.dk">Mahope</a> i Danmark.`
-        : `MIT licence. Written and maintained by <a href="https://mahoje.dk">Mahope</a> in Denmark.`
+        ? `MIT-licens. Skrevet og vedligeholdt af <a href="https://mahoje.dk">Mahope</a>, CVR 39413892, Danmark.`
+        : `MIT licence. Written and maintained by <a href="https://mahoje.dk">Mahope</a>, CVR 39413892, Denmark.`
     }</p>
     <p>${
       da
-        ? "Siden sætter ingen cookies og indsamler ingen persondata. Besøg tælles med Umami, en cookiefri statistiktjeneste, som vi selv hoster i EU."
-        : "This page sets no cookies and collects no personal data. Visits are counted with Umami, a cookieless analytics service we host ourselves in the EU."
+        ? "Siden sætter ingen cookies. Besøg tælles med Umami, en cookiefri statistiktjeneste, som vi selv hoster i EU."
+        : "This page sets no cookies. Visits are counted with Umami, a cookieless analytics service we host ourselves in the EU."
     }</p>
     <div class="lang lang-footer">
       <a href="${enUrl}" lang="en" hreflang="en"${da ? "" : ' aria-current="page"'}>English</a>
@@ -1354,6 +1410,26 @@ function sitemapXml(pages) {
       loc: `${ORIGIN}/self-hosted/`,
       source: "site/self-hosted.md",
       alternates: [],
+    },
+    {
+      loc: `${ORIGIN}/privacy/`,
+      source: "site/privacy.md",
+      alternates: pair("/privacy/", "/da/privatlivspolitik/", "en", "da"),
+    },
+    {
+      loc: `${ORIGIN}/da/privatlivspolitik/`,
+      source: "site/da/privatlivspolitik.md",
+      alternates: pair("/da/privatlivspolitik/", "/privacy/", "da", "en"),
+    },
+    {
+      loc: `${ORIGIN}/terms/`,
+      source: "site/terms.md",
+      alternates: pair("/terms/", "/da/vilkaar/", "en", "da"),
+    },
+    {
+      loc: `${ORIGIN}/da/vilkaar/`,
+      source: "site/da/vilkaar.md",
+      alternates: pair("/da/vilkaar/", "/terms/", "da", "en"),
     },
     { loc: `${ORIGIN}/docs/`, source: "README.md", alternates: [] },
     ...pages.map((page) => {

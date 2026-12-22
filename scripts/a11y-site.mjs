@@ -146,6 +146,10 @@ const PAGES = [
   /* The support page, because it is the one with an external link in the
      middle of an article and a list of links in the middle of a paragraph. */
   ["support", "/support/"],
+  ["privacy", "/privacy/"],
+  ["privatlivspolitik", "/da/privatlivspolitik/"],
+  ["terms", "/terms/"],
+  ["vilkaar", "/da/vilkaar/"],
   /* The landing page and a documentation page under
      `prefers-reduced-motion: reduce`. The landing page is the one with the
      reveal, the demo's panel and a scroll a script asks for; the documentation
