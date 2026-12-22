@@ -4469,9 +4469,10 @@ two JavaScript files. It is the only route in this documentation where the
 receiving end is not yours to write.
 
 It requires WordPress 6.4 or later and PHP 8.1, and is tested to WordPress 7.1.
-The bundled panel is this package's `dist/bugbottle.js`, unmodified, so what a
-visitor downloads is the build documented under "Two builds" — 66 500 bytes, 24.6
-kB gzipped. The screenshot renderer is a second file of about 15 kB (6 kB over
+The bundled panel is this package's `dist/bugbottle.js`, unmodified, from the
+library version the plugin was released with. Plugin 1.0.0 carries bugbottle
+1.0.0, whose build is 66 500 bytes, 24.6 kB gzipped; the current one, under "Two
+builds", is larger. The screenshot renderer is a second file of about 15 kB (6 kB over
 the wire) and is loaded only while the Screenshots setting is on, because the
 panel build deliberately carries no renderer.
 

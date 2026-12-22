@@ -9,7 +9,8 @@
  *     screen.
  *   - The hero's "Open the panel" opens it, and still lands on the demo, with a
  *     second chance to open the panel, when the network drops its files. The
- *     page stays where it is until every one of them is back.
+ *     page stays where it is until every one of them is back, and then loads
+ *     again in a browser that will not import a failed module twice.
  *   - At 390 pixels every link and button is at least 44x44, and no two of
  *     them claim the same spot. Offenders are listed, not counted. The panel
  *     itself is closed; its own controls are `scripts/a11y-audit.mjs`'s.
@@ -173,9 +174,15 @@ for (const path of ["/", "/da/"]) {
     // The visit counter is not what is being measured, and CI should not call it.
     await tab.setRequestInterception(true);
     let lost = [];
+    // Files a `fetch` reaches and an `import` does not, until the page loads again.
+    let remembered = [];
     tab.on("request", (request) => {
       const url = new URL(request.url());
-      const dropped = url.origin !== origin || lost.includes(url.pathname);
+      if (request.isNavigationRequest()) remembered = [];
+      const dropped =
+        url.origin !== origin ||
+        lost.includes(url.pathname) ||
+        (request.resourceType() === "script" && remembered.includes(url.pathname));
       return dropped ? request.abort() : request.continue();
     });
     await tab.setViewport({ width, height, isMobile: phone, hasTouch: phone });
@@ -256,6 +263,27 @@ for (const path of ["/", "/da/"]) {
       .waitForFunction(PANEL_HAS_FOCUS, { timeout: 5000 })
       .catch(() => recovered.push("the panel does not open once the network is back"));
     report(`${label} dropped network`, recovered, "the demo is reached, and the panel opens on the next try");
+
+    // This Chrome imports a lost module again by itself, so the run above never
+    // needs the page to load again. A browser that remembers the failure does:
+    // here every import keeps failing until there is a new document.
+    lost = [PANEL_ENTRY];
+    await tab.goto(origin + path, { waitUntil: "networkidle0" });
+    await tab.click("#demo-open");
+    await tab.waitForNetworkIdle();
+    const reloaded = [];
+    if (await tab.$("[data-bugbottle=ui]")) reloaded.push("the panel loaded without its files");
+    lost = [];
+    remembered = [PANEL_ENTRY];
+    await tab.evaluate(() => (window.sameDocument = true));
+    await tab.click("#demo-open");
+    await tab
+      .waitForFunction(() => !window.sameDocument && location.hash === "#demo-open", { timeout: 5000 })
+      .catch(() => reloaded.push("the page did not load again at #demo-open"));
+    await tab
+      .waitForFunction(PANEL_HAS_FOCUS, { timeout: 5000 })
+      .catch(() => reloaded.push("the panel is not open after the page loaded again"));
+    report(`${label} remembered failure`, reloaded, "the page loads again with the panel open");
     await tab.close();
   }
 }

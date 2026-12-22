@@ -88,7 +88,7 @@ release separately. Gate fixtures run with `node --experimental-strip-types
 - The client entry points stayed small. Pack, install the tarball in a scratch
   project without `html-to-image`, and bundle `bugbottle/react` with esbuild.
   It should build, and the budgets CI enforces are: bare core 1.5 kB gzipped,
-  `bugbottle/react` 6 kB, `bugbottle/ui` 13440 bytes, `bugbottle/annotate` 2048
+  `bugbottle/react` 6272 bytes, `bugbottle/ui` 13440 bytes, `bugbottle/annotate` 2048
   bytes, `bugbottle/region` 6144 bytes, `bugbottle/breadcrumbs`
   1.5 kB, `bugbottle/network` 1330 bytes, `bugbottle/perf` 1536 bytes,
   `bugbottle/queue` 2112 bytes, `bugbottle/queue-idb` 1024 bytes,

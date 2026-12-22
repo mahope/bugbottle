@@ -89,7 +89,7 @@ Solid adapters wrap it; server-side validators check what arrives. No UI, no bac
 | `scripts/a11y-site.mjs` | The same audit aimed at the pages rather than the widget: both landing pages, the documentation index, one deep documentation page, the search field on results, the theme playground with four controls moved, the two comparison pages, the Danish getting-started page, the changelog, the support page, the policy and the terms in both languages, the 404 page, and the landing and deep documentation pages again under `prefers-reduced-motion: reduce`, in both colour schemes — forty-two runs — failing on a console message as well as on a violation. The second half of `npm run a11y`; needs `npm run build:docs` first, and runs in CI's `browser` job beside the panel audit | site, dist (at run time), chrome |
 | `scripts/motionless.mjs` | `movingElements(tab)` + `reportMotion(label, moving)` — the reduced-motion check both audits make, in one place because both ask the same question. Walks the document and every open shadow root and returns a line per element whose `transition-duration`, or a running `animation-duration`, is above zero, plus one for a document that still scrolls smoothly. axe has no rule for motion, so this is the only thing that would notice | nothing (runs inside the page) |
 | `scripts/capture-panel.mjs` | The hero pictures: the real panel, opened on the real page, clipped whole at 2x with the page behind it hidden, from `/` and again from `/da/` (where the panel speaks Danish), each as WebP and as an indexed PNG under a 50 kB budget. `npm run shot:panel` | site, dist (at run time), chrome |
-| `scripts/landing-check.mjs` | The first screen of both landing pages at 390x844 and 1440x900: the install command and a copy button that copies, the star, plugin and Marketplace links, and nothing under the demo's corner button, on arrival and back at the top. The hero's button opens the panel, and recovers from a dropped network. Then every target at 390 px at 44x44 or more with no two overlapping, offenders listed. The third part of `npm run a11y`; `--origin` aims it at a running container | site, dist (at run time), chrome |
+| `scripts/landing-check.mjs` | The first screen of both landing pages at 390x844 and 1440x900: the install command and a copy button that copies, the star, plugin and Marketplace links, and nothing under the demo's corner button, on arrival and back at the top. The hero's button opens the panel, and recovers from a dropped network, also in a browser that will not import a failed module twice. Then every target at 390 px at 44x44 or more with no two overlapping, offenders listed. The third part of `npm run a11y`; `--origin` aims it at a running container | site, dist (at run time), chrome |
 | `scripts/render-og.mjs` | `site/og.png` from `site/og.svg` at 1200x630, with the two faces loaded as data URLs and `document.fonts.ready` awaited before the shutter. `npm run shot:og` | site (at run time), chrome |
 | `scripts/annotate-smoke.mjs` | The pixel proof of the blur in a real Chrome: paints a noisy picture, drags a blur and a rectangle over it, decodes the export and checks that every block in the region is flat, none of them is the original, and nothing outside changed. `npm run smoke:annotate`, and the last step of CI's `browser` job | dist (at run time), chrome |
 | `scripts/csp-smoke.mjs` | The panel and the area overlay under `default-src 'self'; style-src 'self'; script-src 'self'` in a real Chrome: computed styles, a delivered report and no violation; then with a renderer, where only `img-src` may be refused and the report still goes out, and with `img-src data:`, where the picture is in the report. `npm run smoke:csp`, in CI's `browser` job | dist (at run time), chrome |
@@ -269,12 +269,12 @@ npm pack --dry-run  # confirm only dist/, README, LICENSE, package.json ship
 Bundle-size check when touching the client: pack, install the tarball in a
 scratch project **without** `html-to-image`, and bundle `bugbottle` and
 `bugbottle/react` with esbuild. Both must succeed; `bugbottle/react` must
-stay under 6144 bytes gzipped and `bugbottle/ui` under 13440 bytes (CI enforces
-both; about 5.8 kB and 11.8 kB with masking, the queued state, the triggers,
+stay under 6272 bytes gzipped and `bugbottle/ui` under 13440 bytes (CI enforces
+both; about 6.1 kB and 13.0 kB with masking, the queued state, the triggers,
 the accessibility pass, the 0.6 evidence, the contact field and the two recorder
 seams), and the bare core
 under 1536 bytes
-(about 1.4 kB). The core budget was 1 kB and 0.8 kB measured until 0.6: the
+(about 1.5 kB). The core budget was 1 kB and 0.8 kB measured until 0.6: the
 stack parser costs about 250 bytes gzipped and the six optional context facts
 about 190, and both are on by default, so the core, the hook, the panel and the
 script tag all carry them. The react budget is measured on the hook
@@ -468,7 +468,7 @@ the whole point — eight languages in every panel is already generous.
 `bugbottle/server` is budgeted at 1024 bytes gzipped, and CI greps the same
 minified bundle for `document`, `window.`, `navigator` and `localStorage`,
 failing on any of them. Everything else in the entry is tree-shaken away from a
-consumer that imports only the validators: that bundle is 654 bytes gzipped (583 when this was written)
+consumer that imports only the validators: that bundle is 654 bytes gzipped
 with the Sentry, Jira, GitLab, Teams and SMTP sinks and `fileStore` exported,
 which is the proof that no sink leaked into the shared path — and for the SMTP
 one also the proof that `node:net` and `node:tls` stayed out. #82 added `fileStore`

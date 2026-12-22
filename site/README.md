@@ -131,9 +131,11 @@ phone it is when the hero's buttons leave the screen or one of the two "Open
 the panel" buttons is pressed. The one in the hero is a link to `#demo`, so it
 goes somewhere without JavaScript too; with it, the panel opens over the demo.
 When the network drops one of the panel's files the reader still lands on the
-demo, and the next press gets the panel: Chrome never fetches a failed module
-twice in one document, so `demo.js` reloads the page at `#demo-open`, the hash
-that opens the panel as the page loads.
+demo, and the next press gets the panel. Chrome 159 fetches a failed module
+again when it is asked to. A browser that remembers the failure for as long as
+the document lives does not, and for that one `demo.js` reloads the page at
+`#demo-open`, the hash that opens the panel as the page loads, once every file
+can be reached. `scripts/landing-check.mjs` tests both.
 
 ### The picture the demo draws
 

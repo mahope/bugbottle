@@ -250,10 +250,10 @@ async function allReachable(urls, asked = new Set()) {
 }
 
 /*
- * Opens the panel for somebody who asked. Chrome remembers a module it failed
- * to fetch for as long as the document lives, so importing again is not enough
- * there: once every file the panel is made of can be reached, the page is
- * loaded again at #demo-open, which opens the panel below. Asking for the
+ * Opens the panel for somebody who asked. Some browsers remember a module they
+ * failed to fetch for as long as the document lives. Chrome 159 asks again, so
+ * the import below is enough there. Where it is not, the page is loaded again,
+ * once every file the panel is made of can be reached, at #demo-open, which opens the panel below. Asking for the
  * entries alone would reload into a page still missing one of their imports.
  */
 async function openPanel() {
