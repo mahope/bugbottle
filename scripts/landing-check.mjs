@@ -7,7 +7,8 @@
  *     the WordPress plugin and the Marketplace action.
  *   - The corner button of the demo panel covers none of the text on that
  *     screen.
- *   - The hero's "Open the panel" opens it.
+ *   - The hero's "Open the panel" opens it, and still lands on the demo, with a
+ *     second chance to open the panel, when the network drops its files.
  *   - At 390 pixels every link and button is at least 44x44, and no two of
  *     them claim the same spot. Offenders are listed, not counted. The panel
  *     itself is closed; its own controls are `scripts/a11y-audit.mjs`'s.
@@ -62,6 +63,8 @@ const CORNER_SHOWS = () =>
     .querySelector("[data-bugbottle=ui]")
     ?.shadowRoot.querySelector(".trigger")
     .checkVisibility({ visibilityProperty: true });
+const PANEL_HAS_FOCUS = () =>
+  document.querySelector("[data-bugbottle=ui]")?.shadowRoot.activeElement?.matches("textarea");
 const MINIMUM = 44;
 const COMMAND = "npm i bugbottle";
 const LINKS = [
@@ -160,9 +163,12 @@ for (const path of ["/", "/da/"]) {
     const tab = await browser.newPage();
     // The visit counter is not what is being measured, and CI should not call it.
     await tab.setRequestInterception(true);
-    tab.on("request", (request) =>
-      new URL(request.url()).origin === origin ? request.continue() : request.abort(),
-    );
+    let offline = false;
+    tab.on("request", (request) => {
+      const url = new URL(request.url());
+      const dropped = url.origin !== origin || (offline && url.pathname === "/dist/ui/index.js");
+      return dropped ? request.abort() : request.continue();
+    });
     await tab.setViewport({ width, height, isMobile: phone, hasTouch: phone });
     await tab.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
     await tab.goto(origin + path, { waitUntil: "networkidle0" });
@@ -189,21 +195,42 @@ for (const path of ["/", "/da/"]) {
       await tab.waitForFunction(CORNER_SHOWS, { timeout: 5000 });
       const { count, problems: small } = await tab.evaluate(readTargets, MINIMUM);
       report(`${label} targets`, small, `${count} at ${MINIMUM}x${MINIMUM} or more`);
+
+      // Back at the top the corner button exists, which it did not on arrival,
+      // so this is where it can cover the hero. The page gets a moment to
+      // notice the scroll.
+      await tab.evaluate(() => window.scrollTo(0, 0));
+      await new Promise((done) => setTimeout(done, 300));
+      const covered = await tab.evaluate(readFirstScreen, COMMAND, LINKS);
+      report(`${label} back at the top`, covered, "complete, nothing covered");
     }
 
     // The hero's button opens the panel, with the reader ready to type.
     await tab.evaluate(() => window.scrollTo(0, 0));
     await tab.click('.hero a[href="#demo"]');
     const opened = await tab
-      .waitForFunction(
-        () =>
-          document.querySelector("[data-bugbottle=ui]")?.shadowRoot.activeElement?.matches("textarea"),
-        { timeout: 5000 },
-      )
+      .waitForFunction(PANEL_HAS_FOCUS, { timeout: 5000 })
       .then(() => [], () => ["the hero's button did not open the panel"]);
     const top = await tab.evaluate(() => document.getElementById("demo").getBoundingClientRect().top);
     if (Math.abs(top) > 2) opened.push(`the demo section landed ${Math.round(top)} px from the top`);
     report(`${label} open`, opened, "the panel opens over the demo and takes the focus");
+
+    // The same tap while the network is gone, and another once it is back.
+    offline = true;
+    await tab.goto(origin + path, { waitUntil: "networkidle0" });
+    await tab.click('.hero a[href="#demo"]');
+    const recovered = await tab
+      .waitForFunction(() => Math.abs(document.getElementById("demo").getBoundingClientRect().top) <= 2, {
+        timeout: 5000,
+      })
+      .then(() => [], () => ["offline, the hero's button did not reach the demo"]);
+    await tab.waitForNetworkIdle();
+    offline = false;
+    await tab.click("#demo-open");
+    await tab
+      .waitForFunction(PANEL_HAS_FOCUS, { timeout: 5000 })
+      .catch(() => recovered.push("the panel does not open once the network is back"));
+    report(`${label} dropped network`, recovered, "the demo is reached, and the panel opens on the next try");
     await tab.close();
   }
 }

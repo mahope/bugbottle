@@ -129,6 +129,10 @@ desktop that is at once, because the corner button is on the first screen; on a
 phone it is when the hero's buttons leave the screen or one of the two "Open
 the panel" buttons is pressed. The one in the hero is a link to `#demo`, so it
 goes somewhere without JavaScript too; with it, the panel opens over the demo.
+When the network drops one of the panel's files the reader still lands on the
+demo, and the next press gets the panel: Chrome never fetches a failed module
+twice in one document, so `demo.js` reloads the page at `#demo-open`, the hash
+that opens the panel as the page loads.
 
 ### The picture the demo draws
 

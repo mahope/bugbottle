@@ -48,6 +48,8 @@ attribute needs a major version, and a new entry point needs a minor one.
 - The demo on the landing page no longer blocks the main thread while the page
   loads: its picture is drawn without the GPU, and a phone fetches the panel
   when it is about to show it. "Open the panel" in the hero opens it (#247).
+- bugbottle's own sizes on the comparison and self-hosting pages and in the
+  reference are the ones measured at 1.1.0 (#247).
 - Isolate throwing element-picker hover observers so clicks, Escape and abort
   still clean up and settle the selection promise within the existing UI
   bundle budget (#196).

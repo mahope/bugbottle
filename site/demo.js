@@ -125,10 +125,16 @@ async function drawDemoPicture(_root, options) {
 /*
  * The panel is imported rather than loaded with the page: on a phone nothing of
  * it shows on the first screen, and mounting it there is the longest task the
- * page has. Every caller gets the same widget.
+ * page has. Every caller gets the same widget, or null when the network dropped
+ * one of its files; that attempt is forgotten, so the next caller tries again.
  */
 let mounting = null;
-const mountPanel = () => (mounting ??= loadPanel());
+const mountPanel = () =>
+  (mounting ??= loadPanel().catch((error) => {
+    mounting = null;
+    console.warn("The demo panel did not load", error);
+    return null;
+  }));
 
 async function loadPanel() {
   const [
@@ -217,20 +223,39 @@ if (heroActions && "IntersectionObserver" in window) {
   void mountPanel();
 }
 
-document.getElementById("demo-open")?.addEventListener("click", async () => {
-  (await mountPanel()).open();
-});
+/*
+ * Opens the panel for somebody who asked. Chrome remembers a module it failed
+ * to fetch for as long as the document lives, so importing again is not enough
+ * there: once the file can be reached, the page is loaded again at
+ * #demo-open, which opens the panel below.
+ */
+async function openPanel() {
+  const widget = await mountPanel();
+  if (widget) return widget.open();
+  const back = await fetch("/dist/ui/index.js", { method: "HEAD", cache: "no-store" }).then(
+    (response) => response.ok,
+    () => false,
+  );
+  if (!back) return;
+  history.replaceState(null, "", "#demo-open");
+  location.reload();
+}
+
+document.getElementById("demo-open")?.addEventListener("click", openPanel);
+if (location.hash === "#demo-open") void mountPanel().then((widget) => widget?.open());
 
 // The hero's button is a link to the demo, so it still goes somewhere without
 // JavaScript. With it, the reader lands there with the panel open. Following
-// the link as well would take the focus back out of the panel.
-document.querySelector('.hero a[href="#demo"]')?.addEventListener("click", async (event) => {
+// the link as well would take the focus back out of the panel. The scroll does
+// not wait for the panel, so a slow or lost network never makes a dead button.
+document.querySelector('.hero a[href="#demo"]')?.addEventListener("click", (event) => {
+  // Asked for in a new tab or window: that is the browser's to answer.
+  if (event.ctrlKey || event.metaKey || event.shiftKey) return;
   event.preventDefault();
-  const widget = await mountPanel();
   document
     .getElementById("demo")
     .scrollIntoView({ behavior: stillness.matches ? "auto" : "smooth" });
-  widget.open();
+  void openPanel();
 });
 
 /*

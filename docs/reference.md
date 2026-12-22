@@ -46,9 +46,9 @@ import { initConsoleBuffer, buildReport, sendReport } from "https://cdn.jsdelivr
   is about 1.5 kB gzipped; with the element picker and the React, Vue, Svelte
   or Solid adapter, 6.1 kB; the optional ready-made panel, 12.8 kB; the picture
   annotator 1.4 kB on top of it, and only for the applications that ask for it;
-  breadcrumbs 1.3 kB; the network log
-  1.2 kB; the timings and storage snapshot 1.2 kB; the offline queue 2.1 kB;
-  shake-to-report 0.6 kB;
+  breadcrumbs 1.4 kB; the network log
+  1.3 kB; the timings and storage snapshot 1.3 kB; the offline queue 2.1 kB;
+  shake-to-report 0.7 kB;
   the everything script tag, 26.4 kB, and the slim one 22.9 kB. `html-to-image` is only pulled in by the module that
   imports it, the annotator only by the panel you handed it to, and the
   scrubber only by the code that calls it.

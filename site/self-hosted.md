@@ -120,7 +120,7 @@ sourced:
 Choose it when the reports are a by-product of something you already run: you
 have an API, a database and an inbox, and what is missing is the few kilobytes
 that turn "it's broken" into JSON you can act on. The panel is about
-[11.5 kB gzipped](/compare/) and the core about 1.4 kB, so the whole cost of
+[12.8 kB gzipped](/compare/) and the core about 1.5 kB, so the whole cost of
 the library is smaller than one image on the page that reports it.
 
 Choose a self-hosted *product* when the reporters are not developers and what
