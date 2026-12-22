@@ -23,7 +23,7 @@ served from this host and the favicon is an inline SVG.
 | `demo.js` | Mounts the real `bugbottle/ui` panel with a fake `fetch`, a picture it draws itself and the annotator over it, plus the scroll reveal and the copy buttons on the code slabs |
 | `docs.js` | The documentation pages only: copy buttons, the search field, the topic list closing on a phone, and the current heading in "On this page" |
 | `playground.js` | The theme playground on `/docs/languages-and-branding/` and nowhere else: labelled controls over a real panel, and the code to copy. See "The theme playground" below |
-| `visit-counter.js` | The two hooks for the Umami visit counter every page loads from `stats.mahoje.dk`: the `umamiBeforeSend` scrub (path and `utm_*`/`ref` only, never other query parameters) the outbound-link and file-download events, and where a click on the donation, GitHub or npm link came from. A file because the CSP allows no inline script. See "The Content-Security-Policy" below |
+| `visit-counter.js` | The two hooks for the Umami visit counter every page loads from `stats.mahoje.dk`: the `umamiBeforeSend` scrub (path and `utm_*`/`ref` only, never other query parameters), the outbound-link and file-download events, and where a click on the donation, GitHub or npm link came from. A file because the CSP allows no inline script. See "The Content-Security-Policy" below |
 | `fonts/` | The four woff2 faces the page is set in, latin only. See "The typefaces" below |
 | `docs/` | **Generated, never committed.** Written by `scripts/build-docs.mjs`; see "The documentation" below |
 | `docs/search.json` | **Generated, never committed.** The search index the field in the sidebar reads; see "The search" below |
@@ -84,8 +84,8 @@ monospace stack, which is a third family only in the sense that every machine
 already has it.
 
 The files came from Google Fonts and are **served from this host**, not linked
-from `fonts.googleapis.com`. The footer promises that the page makes no
-external request, and a stylesheet fetched from a third party would hand that
+from `fonts.googleapis.com`. The only other host a page contacts is our own
+visit counter, and a stylesheet fetched from a third party would hand that
 party the address of every reader of a page whose whole argument is that
 nothing sits in the middle. It is also faster: no second connection to open
 before the first line of text can be drawn.
@@ -242,8 +242,8 @@ marking the current page, an anchor on every subheading, a copy button on every
 code block, previous/next links, and an "Edit this page on GitHub" link to the
 section it came from. Links written for GitHub are rewritten: `#anchor` becomes
 the page that now holds that anchor, and a relative path becomes a blob URL.
-Images become their alt text, so the footer's promise about external requests
-stays true.
+An image on another host becomes its alt text, so a documentation page never
+loads a picture from anywhere but this site.
 
 The sidebar is a `<details>` written **open**, so a reader without JavaScript
 gets the whole list at every width, which is what the page did before there
@@ -631,11 +631,11 @@ connect-src 'self' https://stats.mahoje.dk; img-src 'self' data:;
 style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
 ```
 
-The footer promises the page makes no external request. `default-src 'self'`
-is that promise written where a browser enforces it: the site is static, it
-self-hosts both typefaces and its copy of `dist/`, and it speaks to nothing
-off-origin, so the strict default costs the site nothing and a third-party
-script that ever appeared in one of these files would simply not run.
+The pages speak to no other host than our own visit counter.
+`default-src 'self'` is that rule written where a browser enforces it: the site
+is static and self-hosts both typefaces and its copy of `dist/`, so the strict
+default costs the site nothing and a third-party script that ever appeared in
+one of these files would simply not run.
 
 The one exception is the visit counter: the live policy also has
 `script-src 'self' https://stats.mahoje.dk` and

@@ -119,8 +119,8 @@ COPY site/playground.js /usr/share/nginx/html/
 # script every page loads; a file because the Content-Security-Policy allows no inline script.
 COPY site/visit-counter.js /usr/share/nginx/html/
 
-# The two faces the page is set in, served from this host so the footer's
-# promise about external requests stays true.
+# The two faces the page is set in, served from this host so no reader's
+# address is handed to a font service.
 COPY site/fonts/ /usr/share/nginx/html/fonts/
 # Named rather than `site/da/`, so the Markdown sources of the Danish
 # comparison and getting-started pages are not served next to the pages

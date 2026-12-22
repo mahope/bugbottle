@@ -4,7 +4,7 @@
  *
  * Two faces, and they are served from this host. The files came from Google
  * Fonts; they are copied into site/fonts/ rather than linked, because the
- * footer promises that the page makes no external request and a stylesheet
+ * visit counter is the only other host a page may contact and a stylesheet
  * from fonts.googleapis.com would hand every reader's address to a third
  * party on a page whose whole argument is that nothing sits in the middle.
  * See site/README.md for the recipe that fetched them.

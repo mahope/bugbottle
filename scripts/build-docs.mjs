@@ -948,7 +948,7 @@ function renderer(page, links) {
       return `<a href="${escapeHtml(href)}"${rel}>${text}</a>`;
     },
 
-    /* The footer promises no external request, and that promise is about the
+    /* A page loads no picture from another host, and that rule is about the
        *host*: a picture served from bugbottle.dev is this site asking itself
        for a file, which is what the landing page's own panel shot already
        does. So an image whose src is the site's own (or a path under it) is
