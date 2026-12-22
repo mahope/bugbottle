@@ -82,6 +82,8 @@ jobs:
       # nothing.
       - name: The OpenAPI document lints clean
         run: npx --yes @redocly/cli@2.51.2 lint dist/openapi.json
+      - name: The published sizes agree with the build
+        run: npm run check:sizes
       - run: npm run build:docs
       # The committed dist is what a GitHub or jsDelivr install gets, with no
       # build step of its own, so it has to be both current and complete. The
@@ -168,8 +170,12 @@ jobs:
           # #242 adds 883 (26949 -> 27832): Send waiting for the picture, the
           # touch sizes, the accent derived from the host's, and three strings
           # in eight languages, which are most of it. The budget goes to 27904.
-          if [ "$iife" -gt 27904 ]; then
-            echo "dist/bugbottle.js is $iife bytes gzipped; the budget is 27904" >&2
+          # #244 loads a renderer before the page is masked, 5 bytes, and takes
+          # the budget to 28160. That is room rather than cost: at 67 bytes of
+          # headroom every change to the panel was also a change to this line.
+          # Keep about 300 free, and argue a rise that is a feature's own.
+          if [ "$iife" -gt 28160 ]; then
+            echo "dist/bugbottle.js is $iife bytes gzipped; the budget is 28160" >&2
             exit 1
           fi
       - name: The slim script-tag bundle stays under its budget
@@ -205,8 +211,9 @@ jobs:
           # #241's constructed stylesheet and its fallback add 56 (23393 -> 23449).
           # #242's same panel and strings add 932 (23449 -> 24381); the budget
           # goes to 24448.
-          if [ "$slim" -gt 24448 ]; then
-            echo "dist/bugbottle.slim.js is $slim bytes gzipped; the budget is 24448" >&2
+          # #244 takes it to 24704 for the same 300 bytes of room.
+          if [ "$slim" -gt 24704 ]; then
+            echo "dist/bugbottle.slim.js is $slim bytes gzipped; the budget is 24704" >&2
             exit 1
           fi
       - run: npm pack --pack-destination /tmp
@@ -216,6 +223,7 @@ jobs:
           npm init -y >/dev/null
           npm i --silent /tmp/bugbottle-*.tgz esbuild@0.24.0
           echo 'import { initConsoleBuffer, buildReport } from "bugbottle"; initConsoleBuffer(); buildReport({ type: "bug", message: "x" });' > core.js
+          echo 'import { initConsoleBuffer, buildReport, sendReport } from "bugbottle"; initConsoleBuffer(); sendReport("/api/feedback", buildReport({ type: "bug", message: "x" }));' > hello.js
           echo 'import { useBugReport } from "bugbottle/react"; export { useBugReport };' > react.js
           echo 'import { useBugReport } from "bugbottle/vue"; export { useBugReport };' > vue.js
           echo 'import { createBugReport } from "bugbottle/svelte"; export { createBugReport };' > svelte.js
@@ -240,6 +248,7 @@ jobs:
         run: |
           set -e
           npx esbuild core.js --bundle --minify --format=esm --outfile=out-core.js
+          npx esbuild hello.js --bundle --minify --format=esm --outfile=out-hello.js
           npx esbuild react.js --bundle --minify --format=esm --external:react --outfile=out-react.js
           npx esbuild vue.js --bundle --minify --format=esm --external:vue --outfile=out-vue.js
           npx esbuild svelte.js --bundle --minify --format=esm --outfile=out-svelte.js
@@ -264,7 +273,7 @@ jobs:
           # What the budgets above guard is that none of it reaches a bundle
           # that did not ask for it, which is why nothing imports this entry.
           npx esbuild locales-extra.js --bundle --minify --format=esm --outfile=out-locales-extra.js
-          for f in out-core out-react out-vue out-svelte out-solid out-form-core out-server out-ui out-annotate out-region out-breadcrumbs out-network out-perf out-queue out-queue-idb out-triggers out-shake out-sign out-rrweb out-locales-extra; do
+          for f in out-core out-hello out-react out-vue out-svelte out-solid out-form-core out-server out-ui out-annotate out-region out-breadcrumbs out-network out-perf out-queue out-queue-idb out-triggers out-shake out-sign out-rrweb out-locales-extra; do
             echo "$f: $(gzip -c $f.js | wc -c) bytes gzipped"
           done
           core=$(gzip -c out-core.js | wc -c)
@@ -293,6 +302,15 @@ jobs:
           # `record` in.
           if [ "$core" -gt 1536 ]; then
             echo "bugbottle is $core bytes gzipped; the budget is 1536" >&2
+            exit 1
+          fi
+          # The first report in the documentation: the core above plus the
+          # `sendReport` every application needs to get it anywhere. The core
+          # budget never saw that half, so the README could say 1.5 kB for
+          # something that weighed 2.3 (#244). 2356 bytes when this landed.
+          hello=$(gzip -c out-hello.js | wc -c)
+          if [ "$hello" -gt 2560 ]; then
+            echo "buildReport and sendReport are $hello bytes gzipped; the budget is 2560" >&2
             exit 1
           fi
           breadcrumbs=$(gzip -c out-breadcrumbs.js | wc -c)
@@ -566,6 +584,23 @@ jobs:
           fi
           if [ "$solid" -gt 1792 ]; then
             echo "bugbottle/solid adds $solid bytes gzipped; the budget is 1792" >&2
+            exit 1
+          fi
+      # Last, because it installs the library every bundle above has to manage
+      # without. `--splitting` is what an application's bundler does with a
+      # dynamic import; entry.js is then what the page pays for the import, and
+      # the library is a chunk the first capture downloads.
+      - name: The screenshot renderer does not carry its library
+        working-directory: /tmp/consumer
+        run: |
+          set -e
+          npm i --silent html-to-image@1.11.13
+          echo 'import { htmlToImage } from "bugbottle/html-to-image"; export { htmlToImage };' > entry.js
+          npx esbuild entry.js --bundle --minify --format=esm --splitting --outdir=out-renderer
+          renderer=$(gzip -c out-renderer/entry.js | wc -c)
+          echo "bugbottle/html-to-image: $renderer bytes gzipped before the first capture"
+          if [ "$renderer" -ge 300 ]; then
+            echo "bugbottle/html-to-image is $renderer bytes gzipped; the budget is under 300" >&2
             exit 1
           fi
 

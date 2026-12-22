@@ -42,15 +42,15 @@ import { initConsoleBuffer, buildReport, sendReport } from "https://cdn.jsdelivr
 - **Bring your own backend.** There is no dashboard and no hosted service to
   sign up for. A report is a JSON body on a `fetch`; the receiving end is a
   route handler you write, with the validation helpers shipped alongside.
-- **Nothing in your bundle you did not ask for.** Zero dependencies. The core
-  is about 1.5 kB gzipped; with the element picker and the React, Vue, Svelte
-  or Solid adapter, 5.7 kB; the optional ready-made panel, 13.0 kB; the picture
+- **Nothing in your bundle you did not ask for.** Zero dependencies.
+  Recording the console and sending a report is about 2.3 kB gzipped; with the element picker and the React, Vue, Svelte
+  or Solid adapter, 6.1 kB; the optional ready-made panel, 13.0 kB; the picture
   annotator 1.4 kB on top of it, and only for the applications that ask for it;
   breadcrumbs 1.3 kB; the network log
   1.2 kB; the timings and storage snapshot 1.2 kB; the offline queue 2.1 kB;
   shake-to-report 0.6 kB;
   the everything script tag, 27.2 kB, and the slim one 23.8 kB. `html-to-image` is only pulled in by the module that
-  imports it, the annotator only by the panel you handed it to, and the
+  imports it, and downloaded with the first picture, the annotator only by the panel you handed it to, and the
   scrubber only by the code that calls it.
 - **Sends itself onward.** Email through Resend, a Slack, Discord or plain
   webhook, an issue in GitHub, GitLab, Jira or Linear, or an event in Sentry —
@@ -3924,7 +3924,7 @@ returning `undefined`, which throws a different error in production than the
 ## Opening it without a button
 
 A form nobody can find is a form nobody uses, and a floating button is not
-always wanted. `bugbottle/triggers` is two listeners, under 1.3 kB gzipped
+always wanted. `bugbottle/triggers` is two listeners, about 1.2 kB gzipped
 together and importing nothing but the fingerprint hash:
 
 ```ts
@@ -3979,7 +3979,7 @@ From the script tag it is `data-shortcut` (`data-shortcut="off"` for none) and
 ### Shake to report
 
 On a phone there is no keyboard, and shaking the device is what people already
-expect from a bug reporter. `bugbottle/shake` is that gesture in 685 bytes
+expect from a bug reporter. `bugbottle/shake` is that gesture in 0.7 kB
 gzipped, importing nothing:
 
 ```ts
@@ -4204,7 +4204,7 @@ without reopening throws on every transaction afterwards and is memory-only for
 good.
 
 It is a separate entry point because the default must not pay for it:
-`bugbottle/queue` is about 2.1 kB and this is another 650 bytes, only for those
+`bugbottle/queue` is about 2.1 kB and this is another 0.6 kB, only for those
 who ask for it. A browser with no IndexedDB at all makes the queue memory-only,
 and the reports are still sent.
 
@@ -4470,8 +4470,7 @@ receiving end is not yours to write.
 
 It requires WordPress 6.4 or later and PHP 8.1, and is tested to WordPress 7.1.
 The bundled panel is this package's `dist/bugbottle.js`, unmodified, so what a
-visitor downloads is the build documented under "Two builds" — 66 500 bytes, 24.6
-kB gzipped. The screenshot renderer is a second file of about 15 kB (6 kB over
+visitor downloads is the build documented under "Two builds". The screenshot renderer is a second file of about 15 kB (6 kB over
 the wire) and is loaded only while the Screenshots setting is on, because the
 panel build deliberately carries no renderer.
 
@@ -6171,8 +6170,17 @@ resolves every import it can see, optional or not, so a built-in import of
 `html-to-image` would make it a hard dependency for every application —
 including the ones that never take a picture.
 
-`bugbottle/html-to-image` is the ready-made renderer. Any function with the
-same shape works in its place:
+`bugbottle/html-to-image` is the ready-made renderer. It loads the library with
+a dynamic `import()`, so a bundler that splits code keeps it out of your page:
+the import costs a few hundred bytes at most, and the library itself, about
+5.3 kB gzipped, is downloaded when the first picture is taken. A form of your own
+decides when that is; the ready-made panel takes one as it mounts, whenever the
+report type it starts on asks for a picture. If the download fails, the report
+goes without a picture, and the next picture tries again. A bundler that
+writes a single file (esbuild without `--splitting`, for one) puts the library
+in it, as before.
+
+Any function with the same shape works in its place:
 
 ```ts
 type ScreenshotRenderer = (
@@ -6180,6 +6188,10 @@ type ScreenshotRenderer = (
   options: { filter: (node: Node) => boolean; pixelRatio: number },
 ) => Promise<string>; // PNG data URL
 ```
+
+If yours has something to download first, put that on the function as `load`.
+`captureScreenshot` awaits `load()` before it masks the page, so the fields are
+not shown as bullets while the network is slow.
 
 The capture renders from the DOM, not from the screen, so it can only ever
 show the page the reporter is on — never another tab, another window, or the
@@ -7294,8 +7306,8 @@ The eleven at a glance, before the prose walks through them one by one:
 | Sentry | `sentrySink` | A DSN | Attached, in the same envelope | Yes — GlitchTip and Bugsink speak the same protocol | An event, or a feedback item | 4.3 kB |
 
 The sizes are a server bundle that imports that one export and nothing else,
-minified and gzipped: `node scripts/measure-sinks.mjs` reproduces them, and
-these were measured on 22 December 2026 with esbuild 0.24.0. The four small
+minified and gzipped. `npm run check:sizes` compares them with the build on
+every change. The four small
 ones build their own structure — blocks, an embed, a card, a node tree — while
 the rest render the report with `toMarkdown`, which is most of the difference,
 and the two mail sinks carry the HTML layout on top.
@@ -8456,7 +8468,7 @@ the actions, and the `UseBugReportOptions` and `BugReportStatus` types.
 Optional peer `solid-js` >= 1.8.
 
 **`bugbottle/html-to-image`** — `htmlToImage`, a `ScreenshotRenderer`.
-Requires `html-to-image`.
+Requires `html-to-image`, which it loads on the first capture.
 
 **`bugbottle/ui`** — `mountBugbottle`, and the `MountOptions` (whose
 `annotate` takes `createAnnotator` itself, whose `region` takes

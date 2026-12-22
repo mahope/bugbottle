@@ -19,11 +19,18 @@ import { type ReportContext } from "./report-core.ts";
  * Renders an element to a PNG data URL. `filter` returns false for nodes to
  * leave out; `pixelRatio` is the scale to render at — 1 for a full-scale
  * capture and 0.5 for the reduced one.
+ *
+ * A renderer that has to download something first can carry a `load`. It is
+ * awaited before the page is masked, so the masking lasts for the render and
+ * not for the network.
  */
-export type ScreenshotRenderer = (root: HTMLElement, options: {
-    filter: (node: Node) => boolean;
-    pixelRatio: number;
-}) => Promise<string>;
+export type ScreenshotRenderer = {
+    (root: HTMLElement, options: {
+        filter: (node: Node) => boolean;
+        pixelRatio: number;
+    }): Promise<string>;
+    load?: () => Promise<unknown>;
+};
 /** What one call to `captureScreenshot` cost, and what it settled on. */
 export type CaptureInfo = {
     /** The scale the returned picture was rendered at. */

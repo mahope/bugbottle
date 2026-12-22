@@ -455,6 +455,7 @@ async function shoot(
           },
     );
   };
+  measured.load = render.load;
   const region: ScreenshotRegion = { mode, rect: selection.rect, viewport: selection.viewport };
   if (selector) region.selector = selector;
   const base = { mask: options.mask, exclude: options.exclude, root };

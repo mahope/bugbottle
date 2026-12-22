@@ -479,3 +479,39 @@ test("a render that never answers times out, puts the page back and lets the nex
   assert.equal(secondSaw, "•••••••");
   assert.equal(field().value, "hunter2");
 });
+
+test("a renderer's library is loaded before the page is masked", async () => {
+  const root = page(`<input value="hunter2">`);
+  const seen: string[] = [];
+  let loaded!: () => void;
+  const render = Object.assign(
+    async () => {
+      seen.push(field().value);
+      return "data:image/png;base64,AAAA";
+    },
+    { load: () => new Promise<void>((resolve) => (loaded = resolve)) },
+  );
+  const shot = captureScreenshot(render, { root, maxDataUrlLength: 1_000_000 });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(field().value, "hunter2", "readable while the library is on its way");
+  assert.deepEqual(seen, []);
+  loaded();
+  await shot;
+  assert.deepEqual(seen, ["•••••••"], "masked for the render");
+  assert.equal(field().value, "hunter2");
+});
+
+test("a library that cannot be loaded fails the capture without masking, and is asked for again", async () => {
+  const root = page(`<input value="hunter2">`);
+  let loads = 0;
+  const render = Object.assign(async () => "data:image/png;base64,AAAA", {
+    load: async () => {
+      loads += 1;
+      if (loads === 1) throw new Error("offline");
+    },
+  });
+  const opts = { root, maxDataUrlLength: 1_000_000 };
+  await assert.rejects(captureScreenshot(render, opts), /offline/);
+  assert.equal(field().value, "hunter2");
+  assert.equal(await captureScreenshot(render, opts), "data:image/png;base64,AAAA");
+});

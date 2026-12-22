@@ -21,11 +21,18 @@ import { MAX_SCREENSHOT_DATA_URL_LENGTH, type ReportContext } from "./report-cor
  * Renders an element to a PNG data URL. `filter` returns false for nodes to
  * leave out; `pixelRatio` is the scale to render at — 1 for a full-scale
  * capture and 0.5 for the reduced one.
+ *
+ * A renderer that has to download something first can carry a `load`. It is
+ * awaited before the page is masked, so the masking lasts for the render and
+ * not for the network.
  */
-export type ScreenshotRenderer = (
-  root: HTMLElement,
-  options: { filter: (node: Node) => boolean; pixelRatio: number },
-) => Promise<string>;
+export type ScreenshotRenderer = {
+  (
+    root: HTMLElement,
+    options: { filter: (node: Node) => boolean; pixelRatio: number },
+  ): Promise<string>;
+  load?: () => Promise<unknown>;
+};
 
 /** What one call to `captureScreenshot` cost, and what it settled on. */
 export type CaptureInfo = {
@@ -215,6 +222,7 @@ async function shoot(render: ScreenshotRenderer, options: CaptureOptions): Promi
     timer = setTimeout(() => fail(new Error("Screenshot timed out")), RENDER_TIMEOUT_MS);
   });
   try {
+    await Promise.race([render.load?.(), timeout]);
     // Masking is applied once and covers the retry too: the second render is
     // the same picture at a different scale, and unmasking between the two
     // would put the reporter's data in the very capture we keep. It is applied

@@ -115,6 +115,7 @@ async function shoot(render, options) {
         timer = setTimeout(() => fail(new Error("Screenshot timed out")), RENDER_TIMEOUT_MS);
     });
     try {
+        await Promise.race([render.load?.(), timeout]);
         // Masking is applied once and covers the retry too: the second render is
         // the same picture at a different scale, and unmasking between the two
         // would put the reporter's data in the very capture we keep. It is applied

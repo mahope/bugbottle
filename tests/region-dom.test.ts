@@ -231,6 +231,16 @@ test("an area is rendered at the device pixel ratio and cut out at it", async ()
   });
 });
 
+test("an area waits for the renderer's library like a whole page does", async () => {
+  let loads = 0;
+  const pending = captureArea(Object.assign(renderer.bind(null), { load: async () => void loads++ }));
+  const layer = overlay()!;
+  pointer(layer, "pointerdown", 100, 50);
+  pointer(layer, "pointerup", 400, 200);
+  await pending;
+  assert.equal(loads, 1);
+});
+
 test("annotate draws the rectangle on the whole page instead of cutting it out", async () => {
   const pending = captureArea(renderer, { annotate: true });
   const layer = overlay()!;
