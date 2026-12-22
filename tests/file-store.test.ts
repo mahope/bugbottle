@@ -312,21 +312,29 @@ test("the byte cap counts what an earlier run left behind", async () => {
   assert.ok((await bytesIn(dir)) <= 25_000);
 });
 
-test("removing and refreshing keep the byte count in step with the directory", async () => {
+test("removing a report makes room for another under the byte cap", async () => {
   const dir = await scratch();
   const store = fileStore({ dir, maxTotalBytes: 35_000 });
   const first = await store.store(report("Removed", at(1)), pictureOf(10_000));
   await store.store(report("Second", at(2)), pictureOf(10_000));
   await store.store(report("Third", at(3)), pictureOf(10_000));
   await store.remove(first.id);
-  await store.refresh();
-  // Room for exactly one more: a count that forgot the removal, or that added
-  // the refreshed files to the ones it already knew, would delete a report.
+  // Room for exactly one more: a count that forgot the removal would delete a
+  // report. No `refresh` here, because that counts afresh and would hide it.
   await store.store(report("Fourth", at(4)), pictureOf(10_000));
   assert.deepEqual(
     (await store.list()).map((entry) => entry.title),
     ["Fourth", "Third", "Second"],
   );
+});
+
+test("refreshing does not count the same files twice", async () => {
+  const dir = await scratch();
+  const store = fileStore({ dir, maxTotalBytes: 35_000 });
+  for (let i = 1; i <= 3; i++) await store.store(report(`Report ${i}`, at(i)), pictureOf(10_000));
+  await store.refresh();
+  assert.equal(await store.prune(), 0, "the directory is still under the cap");
+  assert.equal((await store.list()).length, 3);
 });
 
 test("the newest report is kept even when it is over the byte cap on its own", async () => {

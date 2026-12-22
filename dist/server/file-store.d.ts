@@ -63,8 +63,9 @@ export type FileStoreOptions = {
     dir: string;
     /**
      * How many reports to keep. The oldest are deleted once the directory is
-     * over it. Zero or `Infinity` keeps everything, which is a decision about a
-     * disk rather than about a default.
+     * over it. Zero or `Infinity` switches this limit off and no other: the
+     * reports still count towards `maxTotalBytes`, so keeping everything means
+     * switching both off.
      */
     maxReports?: number;
     /**

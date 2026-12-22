@@ -14,7 +14,8 @@ attribute needs a major version, and a new entry point needs a minor one.
   reports. A directory already over that loses its oldest reports, pictures
   included, on the first write or `prune()` after the upgrade. Set
   `maxTotalBytes` higher first to keep them, or to `0` for no byte limit
-  (`MAX_TOTAL_BYTES` in `examples/inbox`) (#243).
+  (`MAX_TOTAL_BYTES` in `examples/inbox`). `maxReports: 0` no longer keeps
+  everything on its own: it switches off the count, not the bytes (#243).
 - The `fileStore` snippets in the README and the documentation set
   `rateLimit: { limit: 20, windowMs: 60_000 }`, so a pasted endpoint is a limited
   one. `handleReport` itself still has no limit unless you ask for one (#243).

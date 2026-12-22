@@ -27,7 +27,9 @@ export const POST = (req: Request) =>
 
 Ruten svarer `201 { id }`, når `store` gav et id tilbage, og `202 {}`, når den
 ikke gjorde. Alt andet end `POST` får `405`, og efter 20 kald på et minut
-svarer ruten `429` uden at gemme noget. Du kan sende rapporten videre til
+svarer ruten `429` uden at gemme noget. De 20 kald deles af alle besøgende,
+indtil du fortæller ruten, hvem der kalder, med `remoteAddress` eller
+`trustProxy` (se [Receiving a report](/docs/receiving-a-report/)). Du kan sende rapporten videre til
 en indbakke, Slack, GitHub, GitLab, Jira, Linear eller Sentry med de færdige
 `sinks` — se [Receiving a report](/docs/receiving-a-report/) og
 [Sending it somewhere](/docs/sending-it-somewhere/).
