@@ -6,36 +6,77 @@ on:
     branches: [main]
   pull_request:
 
+# A new push to a pull request cancels the run it replaces. Every other run, a
+# push to main or a release calling this file, is a group of its own, because
+# those commits each need an answer.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  react-consumer:
-    name: Packed React 18 and 19 StrictMode consumers
+  # The one build. The jobs that read dist/ or the generated site download this
+  # artifact, and `bundle` checks that it is the committed dist.
+  build:
+    name: Build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          # `npm run build:docs` dates every generated page from the last commit
+          # that touched its source, and the sitemap's <lastmod> comes from those
+          # dates. A shallow clone carries one commit, so every page would be
+          # dated from the checkout; the whole history is cheap on this
+          # repository and keeps the generated site identical to a local build.
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: npm run build:docs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build
+          path: |
+            dist/
+            site/
+          if-no-files-found: error
+          retention-days: 7
+
+  react-consumer:
+    name: Packed React 18 and 19 StrictMode consumers
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
       - run: npm run smoke:react
 
   inbox-docker:
     name: Inbox Docker persistence
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
       - run: npm run smoke:inbox-docker
 
   min-node-smoke:
+    needs: build
     uses: ./.github/workflows/min-node-smoke.yml
 
   action-smoke:
@@ -75,7 +116,24 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
+        env:
+          # The default is a tenth of this, to keep a local `npm test` quick.
+          FUZZ_ITERATIONS: 2000
+
+  bundle:
+    name: Bundles without html-to-image
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       # The generated document is what other people's tooling reads, so it has
       # to satisfy a real OpenAPI linter and not only our own tests. Pinned,
       # because a new rule in a later release would fail a build that changed
@@ -84,7 +142,6 @@ jobs:
         run: npx --yes @redocly/cli@2.51.2 lint dist/openapi.json
       - name: The published sizes agree with the build
         run: npm run check:sizes
-      - run: npm run build:docs
       # The committed dist is what a GitHub or jsDelivr install gets, with no
       # build step of its own, so it has to be both current and complete. The
       # script asks both questions: a diff catches what the build changed, and
@@ -93,18 +150,6 @@ jobs:
       - name: dist is committed and current
         run: npm run check:dist
       - run: npm pack --dry-run
-
-  bundle:
-    name: Bundles without html-to-image
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
       # The IIFE is already in dist/ after the build — esbuild made it there —
       # so it only has to be weighed, not bundled again.
       - name: The one-script-tag bundle stays under its budget
@@ -604,32 +649,40 @@ jobs:
             exit 1
           fi
 
+  # Four runners rather than one: the audits wait on a page far more than they
+  # compute, and one after the other they were most of the workflow's time.
   browser:
-    name: Browser audits
+    name: Browser audits (${{ matrix.part }})
+    needs: build
     runs-on: ubuntu-latest
     # The browser scripts drive Chrome through puppeteer, and a Chrome
     # that never answers is a job that never ends: GitHub's own ceiling is six
     # hours, which is a wedged runner holding a queue all afternoon rather than
-    # a red tick in ten minutes. A green run takes about three.
-    timeout-minutes: 15
+    # a red tick in ten minutes. A green run takes under two.
+    timeout-minutes: 10
+    strategy:
+      # One part's violations say nothing about the others', so all report.
+      fail-fast: false
+      matrix:
+        include:
+          - part: panel
+            audit: node scripts/a11y-audit.mjs
+          - part: site-1
+            audit: node scripts/a11y-site.mjs --shard 1/3
+          - part: site-2
+            audit: node scripts/a11y-site.mjs --shard 2/3
+          - part: site-3
+            audit: node scripts/a11y-site.mjs --shard 3/3
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
-          # `npm run build:docs` dates every generated page from the last commit
-          # that touched its source, and the sitemap's <lastmod> comes from those
-          # dates. A shallow clone carries one commit, so every page would be
-          # dated from the checkout; the whole history is cheap on this
-          # repository and keeps the generated site identical to a local build.
-          fetch-depth: 0
+          name: build
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
-      # The site audit serves the generated pages — /docs/, /compare/ and
-      # /da/sammenlign/ — so they have to exist before Chrome asks for them.
-      - run: npm run build:docs
       # puppeteer-core is not a dependency of the package: nothing that ships
       # needs it, and it downloads no browser of its own. The runner image
       # already has Chrome, which `scripts/chrome.mjs` finds through CHROME_BIN
@@ -638,25 +691,29 @@ jobs:
         run: npm install -g puppeteer-core@25.3.0
       - name: Say which Chrome the audits will drive
         run: node -e "import('./scripts/chrome.mjs').then((m) => console.log(m.findChrome()))"
-      # Both audits in one job and in sequence: they share this build, and
-      # Chrome starts once per script either way. Each exits non-zero on an axe
-      # violation, and the site audit also on a console error — a resource
-      # blocked by the Content-Security-Policy it serves is exactly that.
-      - name: axe over the panel and over the site
-        run: npm run a11y
+      # Exits non-zero on an axe violation, and the site audit also on a console
+      # error: a resource blocked by the Content-Security-Policy it serves is
+      # exactly that.
+      - name: axe over this part
+        run: ${{ matrix.audit }}
       # The pixels rather than the accessibility tree: a blur that did not
       # destroy what it covered fails here.
       - run: npm run smoke:annotate
+        if: matrix.part == 'panel'
       - name: Region PNG pixels after scrolling at DPR 1 and 2
+        if: matrix.part == 'panel'
         timeout-minutes: 2
         run: npm run smoke:region
       - name: Panel and overlay styled under a strict Content-Security-Policy
+        if: matrix.part == 'panel'
         timeout-minutes: 2
         run: npm run smoke:csp
       - name: Compiled Vue and Svelte packed-consumer forms
+        if: matrix.part == 'panel'
         timeout-minutes: 2
         run: npm run smoke:forms
       - name: IndexedDB persistence and concurrent queue delivery
+        if: matrix.part == 'panel'
         timeout-minutes: 2
         run: npm run smoke:queue-idb
       # Only on failure: a green run's reports say nothing that the log did not.
@@ -664,6 +721,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: a11y-reports
+          name: a11y-reports-${{ matrix.part }}
           path: a11y-reports/
           retention-days: 7
