@@ -28,12 +28,23 @@ bugbottle and want a copy or a deletion, ask that site.
 What a report can hold depends on what the owner has switched on. It is the
 message, the page address, browser and window details and recent console errors,
 and optionally contact details, an element, a screenshot, recent clicks, network
-requests, performance figures and a replay. The
+requests, performance figures and a replay. With the performance figures can come
+a list of what the site keeps in the browser: the names of cookies and of keys in
+local and session storage, and how long the stored values are. The value itself
+is included only for storage keys the owner has listed, and never for a cookie.
+The owner can also add fields of their own. The
 [privacy checklist](/docs/privacy-checklist/) goes through it field by field and
 has a paragraph site owners can use in their own policy.
 
 The WordPress plugin works the same way: reports are stored in the WordPress
-site's own database. A site that loads the library from a public CDN such as
+site's own database. Screenshots, if the owner has turned them on, are stored
+beside it as files in the site's uploads folder, under
+`wp-content/uploads/bugbottle/`. A request for a copy or a deletion therefore
+covers both places. The plugin closes that folder to visitors with an `.htaccess`
+file, which only works on Apache; on nginx the owner has to add
+[a rule](/docs/wordpress/) themselves.
+
+A site that loads the library from a public CDN such as
 jsDelivr makes its visitors' browsers contact that CDN. A site that wants to
 avoid that can host the file itself.
 

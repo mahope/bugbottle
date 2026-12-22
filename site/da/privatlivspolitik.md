@@ -27,12 +27,24 @@ bugbottle, og vil du have en kopi eller have den slettet, så spørg det websted
 Hvad en rapport kan indeholde, afhænger af, hvad ejeren har slået til. Det er
 beskeden, sidens adresse, oplysninger om browser og vindue og de seneste fejl fra
 konsollen, og eventuelt kontaktoplysninger, et element, et skærmbillede, de
-seneste klik, netværkskald, målinger af hastighed og en optagelse.
+seneste klik, netværkskald, målinger af hastighed og en optagelse. Sammen med
+målingerne kan der følge en liste over, hvad webstedet gemmer i browseren: navnene
+på cookies og på nøgler i local storage og session storage, og hvor lange de gemte
+værdier er. Selve værdien kommer kun med for nøgler i storage, som ejeren har
+skrevet på en liste, og aldrig for en cookie. Ejeren kan også tilføje sine egne
+felter.
 [Privatlivs-tjeklisten](/da/privatliv/) gennemgår det felt for felt og har et
 afsnit, ejere af websteder kan bruge i deres egen politik.
 
 WordPress-pluginnet virker på samme måde: rapporterne bliver gemt i
-WordPress-webstedets egen database. Henter et websted biblioteket fra et
+WordPress-webstedets egen database. Skærmbilleder, hvis ejeren har slået dem til,
+ligger ved siden af som filer i webstedets uploads-mappe under
+`wp-content/uploads/bugbottle/`. En anmodning om en kopi eller om sletning gælder
+derfor begge steder. Pluginnet lukker mappen for besøgende med en `.htaccess`-fil,
+som kun virker på Apache; på nginx skal ejeren selv tilføje
+[en regel](/docs/wordpress/).
+
+Henter et websted biblioteket fra et
 offentligt CDN som jsDelivr, kontakter de besøgendes browsere det CDN. Vil man
 undgå det, kan man selv lægge filen på sin server.
 
