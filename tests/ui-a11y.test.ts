@@ -302,3 +302,28 @@ test("the forced-colours block is last in the sheet and covers every state", asy
 
   widget.destroy();
 });
+
+test("the fields are 16px under a finger, where iOS zooms in on anything smaller", () => {
+  const touch = (points: number) =>
+    Object.defineProperty(win.navigator, "maxTouchPoints", { value: points, configurable: true });
+  const sizes = () => {
+    const widget = mountBugbottle({ endpoint: ENDPOINT, contact: true });
+    widget.open();
+    const root = widget.host.shadowRoot!;
+    const read = ["textarea", "#bb-contact"].map((field) =>
+      Number.parseFloat(getComputedStyle(root.querySelector(field)!).fontSize),
+    );
+    widget.destroy();
+    return read;
+  };
+  try {
+    // happy-dom answers `(pointer: coarse)` from the number of touch points.
+    touch(5);
+    assert.ok(win.matchMedia("(pointer: coarse)").matches);
+    for (const size of sizes()) assert.ok(size >= 16, `${size}px`);
+    touch(0);
+    for (const size of sizes()) assert.equal(size, 14, "a mouse keeps the compact panel");
+  } finally {
+    delete (win.navigator as unknown as Record<string, unknown>).maxTouchPoints;
+  }
+});

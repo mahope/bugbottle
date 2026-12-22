@@ -150,8 +150,9 @@ const widget = mountBugbottle({
       ? "Siden tegner et forenklet billede af sig selv — den er ikke fotograferet."
       : "The page draws a simplified picture of itself. Nothing is photographed.",
   },
-  // The seal red the page uses. It carries white text in both schemes.
-  theme: { position: "bottom-right", primary: "#a8102b", onPrimary: "#ffffff" },
+  // The seal red the page uses, as the page's own tokens, so the panel follows
+  // it into dark mode. The panel derives its focus ring and tabs from it.
+  theme: { position: "bottom-right", primary: "var(--accent)", onPrimary: "var(--accent-ink)" },
   onSent() {
     out.textContent = lastReport
       ? toMarkdown(lastReport, { facts: { Demo: "bugbottle.dev" } })
