@@ -88,7 +88,7 @@ release separately. Gate fixtures run with `node --experimental-strip-types
 - The client entry points stayed small. Pack, install the tarball in a scratch
   project without `html-to-image`, and bundle `bugbottle/react` with esbuild.
   It should build, and the budgets CI enforces are: bare core 1.5 kB gzipped,
-  `bugbottle/react` 6 kB, `bugbottle/ui` 12800 bytes, `bugbottle/annotate` 2048
+  `bugbottle/react` 6 kB, `bugbottle/ui` 13440 bytes, `bugbottle/annotate` 2048
   bytes, `bugbottle/region` 6144 bytes, `bugbottle/breadcrumbs`
   1.5 kB, `bugbottle/network` 1330 bytes, `bugbottle/perf` 1536 bytes,
   `bugbottle/queue` 2112 bytes, `bugbottle/queue-idb` 1024 bytes,
@@ -99,9 +99,10 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   what matters is that nothing imports it,
   `bugbottle/vue`, `bugbottle/svelte` and `bugbottle/solid` 1.5 kB each *over* a bundle of
   `buildReport`/`sendReport`/`captureScreenshot`/`pickElement` (the adapters
-  are small; the core they share is not), `dist/bugbottle.js` 27008 bytes and
-  `dist/bugbottle.slim.js` 23488 bytes (the current CI limit; #241's
-  constructed stylesheet measures 26949/23449 bytes for the full/slim bundles
+  are small; the core they share is not), `dist/bugbottle.js` 27904 bytes and
+  `dist/bugbottle.slim.js` 24448 bytes (the current CI limit; #242's
+  wait for the screenshot, touch sizes and three strings in eight languages
+  measure 27832/24381 bytes for the full/slim bundles
   with `gzip -c` on Linux). 1.1's area and element modes took the
   panel and both script tags up by about half a kilobyte and one kilobyte
   respectively, for three buttons and five strings in eight languages. The
@@ -176,11 +177,12 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   bundled language. The locale test fails on a missing key. A new control in
   `src/ui/` also has an accessible name, and that name is a locale string too.
 - A change to `src/ui/` keeps `node scripts/a11y-audit.mjs` at zero axe
-  violations, over all ten states — two of which force the Windows High
+  violations, over all eleven states — two of which force the Windows High
   Contrast palette and then measure the picture, since axe cannot see a
   colour the browser threw away, and one of which asks for
   `prefers-reduced-motion: reduce` and then reads the computed durations back
-  out of the shadow root, since axe has no rule for motion — and a change to
+  out of the shadow root, since axe has no rule for motion, and one of which is a
+  phone, where fields under 16px and controls under 44px fail — and a change to
   `site/` keeps
   `node scripts/a11y-site.mjs` at zero over its forty page-and-scheme runs, two
   of which are the same reduced-motion check on the pages —
@@ -222,7 +224,7 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   esbuild and weighs each against its budget, and greps the server bundle for
   DOM globals.
 - **Browser audits** — builds, generates the site, then runs `npm run a11y`
-  (axe over the panel's ten states and the site's forty page-and-scheme
+  (axe over the panel's eleven states and the site's forty page-and-scheme
   runs, with the real security headers served, plus the reduced-motion duration
   check on both) and `npm run smoke:annotate`
   (the blur destroyed the pixels it covered), plus `npm run smoke:region`

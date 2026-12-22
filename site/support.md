@@ -110,5 +110,5 @@ If that answer set is not what your process needs, the honest answer is that
 this project cannot fill it yet, and a paid team edition is a thing to build
 before it is a thing to promise. What exists today is a small MIT library with
 [the whole documentation](/docs/) public and a panel that costs
-[about 11.5 kB gzipped](/compare/) — code you can read in an afternoon and
+[about 13.0 kB gzipped](/compare/) — code you can read in an afternoon and
 run on your own infrastructure.

@@ -285,6 +285,9 @@ export type BugbottleWidget = {
 /** What the row of picture buttons can choose: no picture, or one of the modes. */
 type ShotChoice = "none" | ScreenshotMode;
 
+/** Longest Send waits for a picture that is still being taken. */
+const SHOT_WAIT_MS = 5_000;
+
 const POSITIONS: Record<NonNullable<Theme["position"]>, string> = {
   "bottom-right": "right:var(--bb-offset-x,16px);bottom:var(--bb-offset-y,16px);",
   "bottom-left": "left:var(--bb-offset-x,16px);bottom:var(--bb-offset-y,16px);",
@@ -297,7 +300,11 @@ const POSITIONS: Record<NonNullable<Theme["position"]>, string> = {
  * things in it are not obvious. `--bb-error` and `--bb-accent-text` exist
  * because the default red and the default accent are readable on white and
  * not on #111827, and both are drawn as text; the dark scheme lightens them
- * and leaves `--bb-primary` alone, so the trigger keeps its brand colour.
+ * and leaves `--bb-primary` alone, so the trigger keeps its brand colour. The
+ * accent is lightened by mixing the host's own colour with white, so a red
+ * brand gets a red focus ring; 45% is the most of it that still leaves pure
+ * black readable on that ground. The fixed blue is only for a browser without
+ * `color-mix`, where a variable holding one would take the focus ring with it.
  * `.close` and `.rm` carry a minimum size because 24x24 is the smallest
  * target WCAG 2.2 accepts and an icon button is otherwise smaller than that.
  * The `canvas` rule sets a width and leaves the height automatic so the box
@@ -334,7 +341,10 @@ const POSITIONS: Record<NonNullable<Theme["position"]>, string> = {
  * fixed box that overflows upwards puts its own title and close button where
  * nobody can reach them. `100vh` comes first for a browser without `dvh`.
  *
- * The block is last in the sheet on purpose: every rule in it has the same
+ * Under a finger (`pointer:coarse`) the fields are 16px, because iOS zooms the
+ * whole page in on a smaller one and never back out, and every control is 44px.
+ *
+ * The forced-colors block is last in the sheet on purpose: every rule in it has the same
  * weight as the one it replaces, so order is the only thing that makes it win.
  *
  * A reporter who asked for `prefers-reduced-motion: reduce` gets every state
@@ -359,10 +369,14 @@ const CSS = `
   :host([data-scheme="auto"]){--bb-bg:#111827;--bb-text:#f3f4f6;--bb-muted:#9ca3af;--bb-border:#374151;
     --bb-error:#f87171;--bb-accent-text:#93c5fd}
 }
+@supports (color:color-mix(in srgb,red,red)){
+  :host([data-scheme="dark"]){--bb-accent-text:color-mix(in srgb,var(--bb-primary) 45%,#fff)}
+  @media (prefers-color-scheme:dark){:host([data-scheme="auto"]){--bb-accent-text:color-mix(in srgb,var(--bb-primary) 45%,#fff)}}
+}
 @media (prefers-reduced-motion:reduce){:host,*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 *,*::before,*::after{box-sizing:border-box}
 .sr{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-button,textarea,input{font:inherit;color:inherit}
+button,textarea,input{font:inherit;color:inherit;accent-color:var(--bb-primary)}
 .trigger{
   display:inline-flex;align-items:center;gap:8px;border:0;cursor:pointer;
   background:var(--bb-primary);color:var(--bb-on-primary);padding:10px 16px;
@@ -428,8 +442,14 @@ li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
 .send:disabled{opacity:.6;cursor:default}
 .thanks{text-align:center;padding:12px 0 4px}
-.thanks p{margin:0 0 12px}
+.thanks p{margin:0 0 12px;white-space:pre-line}
 [hidden]{display:none!important}
+@media (pointer:coarse){
+textarea,input{font-size:16px}
+:host button,:host .check{min-height:44px}
+.close,.rm,.tool{min-width:44px}
+.close{margin:-10px -10px -10px 0}
+}
 @media (forced-colors:active){
 .trigger,.send{border:1px solid ButtonText}
 .type[aria-checked="true"],.mode[aria-pressed="true"],.tool[aria-checked="true"],.pick[aria-pressed="true"]{background:Highlight;color:HighlightText;border-color:Highlight;forced-color-adjust:none}
@@ -554,6 +574,13 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
   // that is still the latest: "None", a later area and a sent form all outrank
   // a render that is still in flight, and none of them has to wait for it.
   let shotRequest = 0;
+  // True while the latest of them is still being rendered.
+  let capturing = false;
+  // Set while Send is waiting for that picture; calling it ends the wait.
+  let shotSettled: (() => void) | null = null;
+  // The reporter asked for a picture and it could not be had, so the
+  // confirmation has to say that the report went without one.
+  let shotLost = false;
   let sending = false;
   let isOpen = false;
   // Whatever had focus when the panel opened, so closing it puts the reporter
@@ -769,7 +796,7 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
     undoBtn.textContent = ui.undo;
     doneBtn.textContent = ui.done;
     pickBtn.textContent = pickController ? ui.picking : ui.pickElement;
-    sendBtn.textContent = sending ? ui.sending : ui.send;
+    showSend();
     thanksText.textContent = ui.thanks;
     thanksClose.textContent = ui.close;
     renderElements();
@@ -777,9 +804,16 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
 
   /** One of the optional strings, in English when the locale predates it. */
   function text(
-    key: "shotModeLabel" | "shotNone" | "shotPage" | "shotArea" | "shotElement" | "areaInstructions",
+    key:
+      | "shotModeLabel" | "shotNone" | "shotPage" | "shotArea" | "shotElement" | "areaInstructions"
+      | "capturing" | "withoutScreenshot" | "offline",
   ): string {
     return ui[key] ?? en.ui[key] ?? "";
+  }
+
+  function showSend() {
+    sendBtn.disabled = sending;
+    sendBtn.textContent = shotSettled ? text("capturing") : sending ? ui.sending : ui.send;
   }
 
   /**
@@ -800,7 +834,7 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
     intro.hidden = !text;
   }
 
-  function setStatus(text: string, kind: "info" | "error" = "info") {
+  function setStatus(text: string, kind: "info" | "busy" | "error" = "info") {
     status.textContent = text;
     status.dataset.kind = kind;
   }
@@ -873,11 +907,57 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
     }
   }
 
+  /**
+   * Says that a picture is being taken, and stops saying it. The line is only
+   * cleared while it is still that one: an error shown meanwhile stays.
+   */
+  function setCapturing(on: boolean) {
+    capturing = on;
+    if (on) {
+      shotLost = false;
+      setStatus(text("capturing"), "busy");
+    } else {
+      if (status.dataset.kind === "busy") setStatus("");
+      shotSettled?.();
+    }
+  }
+
+  /** Lets a render still under way finish unseen, and nobody wait for it. */
+  function dropRender() {
+    shotRequest++;
+    setCapturing(false);
+  }
+
+  /**
+   * Holds Send until the picture the reporter asked for is there, has failed
+   * or is no longer wanted. One that is still missing after `SHOT_WAIT_MS` is
+   * given up on, exactly as if it had failed: the words matter more.
+   */
+  async function waitForShot() {
+    if (!capturing) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = await new Promise<boolean>((resolve) => {
+      shotSettled = () => resolve(false);
+      timer = setTimeout(() => resolve(true), SHOT_WAIT_MS);
+      setStatus(text("capturing"), "busy");
+      showSend();
+    });
+    clearTimeout(timer);
+    shotSettled = null;
+    if (late) {
+      dropRender();
+      shotFailed(new Error("Screenshot timed out"));
+    }
+  }
+
   /** Resolves true when the render it started is still the picture asked for. */
   async function capture(): Promise<boolean> {
     const render = options.screenshot;
-    if (!render || screenshot) return false;
+    // One already on its way is the picture asked for. Starting another would
+    // throw it away, and Send would have to wait for both.
+    if (!render || screenshot || capturing) return false;
     const request = ++shotRequest;
+    setCapturing(true);
     try {
       const shot = await captureScreenshot(render, { mask: options.mask });
       // "No picture" pressed while it was being taken wins over the picture.
@@ -886,12 +966,15 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
       // A picture nobody wants any more has not failed anybody.
       if (request === shotRequest) shotFailed(err);
     }
-    return request === shotRequest;
+    if (request !== shotRequest) return false;
+    setCapturing(false);
+    return true;
   }
 
   function showShot(dataUrl: string, region: ScreenshotRegion | null) {
     screenshot = dataUrl;
     shotRegion = region;
+    shotLost = false;
     preview.src = dataUrl;
     preview.hidden = false;
     editBtn.hidden = !makeAnnotator;
@@ -902,9 +985,18 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
     // Unticked only when there is no picture left; a failed re-shot leaves
     // the one on screen, and the box should say it is still going.
     shotBox.checked = !!screenshot;
+    shotLost = !screenshot;
     showMode();
     setStatus(err instanceof ScreenshotTooLargeError ? msg.screenshotTooLarge : msg.screenshotFailed, "error");
-    options.onError?.(err);
+    try {
+      options.onError?.(err);
+    } catch (hostErr) {
+      // Send may be waiting for this picture, and the host's own exception
+      // must not leave it waiting. The host still gets to see it.
+      queueMicrotask(() => {
+        throw hostErr;
+      });
+    }
   }
 
   /**
@@ -915,7 +1007,7 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
    */
   async function shootRegion(mode: ScreenshotMode) {
     const render = options.screenshot;
-    if (!render || !regionTool || pickController) return;
+    if (!render || !regionTool || pickController || sending) return;
     // Marks already drawn are kept, as closing the panel keeps them: a
     // cancelled selection leaves the picture exactly as it was.
     closeEditor(true);
@@ -944,7 +1036,7 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
       if (shot) {
         // The newest picture now, so a whole-page render still under way
         // cannot land over it.
-        shotRequest++;
+        dropRender();
         shotBox.checked = true;
         showShot(shot.dataUrl, shot.region ?? null);
         if (shot.element) {
@@ -973,7 +1065,8 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
   }
 
   function clearScreenshot() {
-    shotRequest++;
+    dropRender();
+    shotLost = false;
     closeEditor(false);
     screenshot = null;
     shotRegion = null;
@@ -1004,6 +1097,8 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
       pickController.abort();
       return;
     }
+    // Picking puts the panel away, and the confirmation would arrive behind it.
+    if (sending) return;
     pickController = new AbortController();
     pickBtn.setAttribute("aria-pressed", "true");
     pickBtn.textContent = ui.picking;
@@ -1030,18 +1125,31 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
     }
   }
 
-  async function submit() {
-    if (sending) return;
+  /** Whether the form can be sent; says what is missing when it cannot. */
+  function complete(): boolean {
     if (!textarea.value.trim()) {
       setStatus(msg.empty, "error");
       textarea.focus();
-      return;
+      return false;
     }
     if (options.contact === "required" && !contactInput.value.trim()) {
       setStatus(ui.contactRequired, "error");
       contactInput.focus();
-      return;
+      return false;
     }
+    return true;
+  }
+
+  /** The confirmation, and that the picture is missing from it when it is. */
+  function thank(line: string, lost: boolean) {
+    thanksText.textContent = lost ? `${line}\n${text("withoutScreenshot")}` : line;
+    form.hidden = true;
+    thanks.hidden = false;
+    thanksClose.focus();
+  }
+
+  async function submit() {
+    if (sending || !complete()) return;
     // Marks the reporter made but never confirmed with "Done" are still marks
     // they made. Send sits below the editor and nothing says the editor has to
     // be closed first, so committing them here is what keeps a blur from being
@@ -1049,14 +1157,24 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
     // exactly the pixels somebody had just covered up.
     closeEditor(true);
     sending = true;
-    sendBtn.disabled = true;
-    sendBtn.textContent = ui.sending;
+    await waitForShot();
+    // The fields stay open during the wait, so they are read, and checked
+    // again, after it.
+    if (!complete()) {
+      sending = false;
+      showSend();
+      return;
+    }
+    showSend();
     setStatus("");
     // Assembled outside the try so the failure path can queue this very body.
     let report: (BugReport & Record<string, unknown>) | null = null;
     // What the server received, which is `beforeSend`'s copy when it made one.
     let sent: (BugReport & Record<string, unknown>) | null = null;
     const { beforeSend } = options;
+    // Read now, with the rest of the report: the box can be ticked again while
+    // this one is leaving, and that says nothing about what it carried.
+    const lost = shotLost;
     try {
       report = buildReport({
         type,
@@ -1092,10 +1210,7 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
       // language, so the confirmation is something they can quote. An
       // endpoint that answers no id gets the plain sentence.
       const shown = shortId(id);
-      thanksText.textContent = shown ? sentLine(msg, shown) : ui.thanks;
-      form.hidden = true;
-      thanks.hidden = false;
-      thanksClose.focus();
+      thank(shown ? sentLine(msg, shown) : ui.thanks, lost);
       try {
         options.onSent?.(id, sent ?? report);
       } catch (err) {
@@ -1115,21 +1230,21 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
         resetForm();
         // The same panel as a successful send, with the one line that differs:
         // the report is safe, it is just not there yet.
-        thanksText.textContent = msg.queued;
-        form.hidden = true;
-        thanks.hidden = false;
-        thanksClose.focus();
+        thank(msg.queued, lost);
       } else {
         setStatus(
-          err instanceof SendFailedError && err.message ? err.message : msg.sendFailed,
+          err instanceof SendFailedError && err.message
+            ? err.message
+            : navigator.onLine === false
+              ? text("offline")
+              : msg.sendFailed,
           "error",
         );
         options.onError?.(err);
       }
     } finally {
       sending = false;
-      sendBtn.disabled = false;
-      sendBtn.textContent = ui.send;
+      showSend();
     }
   }
 

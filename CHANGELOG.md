@@ -58,6 +58,21 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ### Fixed
 
+- Pressing Send in the panel while the screenshot was still being taken sent the
+  report without it and said nothing. Send now waits up to five seconds, the
+  panel shows "Taking the picture…" meanwhile, and a report that has to go
+  without a picture that was asked for says so in the confirmation (#242).
+- Opening the panel while the picture taken at mount was still on its way threw
+  that one away and took another. The first is now kept (#242).
+- The panel's fields are 16px on a touch device, so iOS no longer zooms the page
+  in when one gets focus, and its controls are 44px high there (#242).
+- A send that fails because the device is offline, with no queue configured,
+  says so in the reporter's language instead of showing the generic error. The
+  draft stays in the panel (#242).
+- In the dark scheme the panel's focus ring and selected type are a lighter
+  shade of `primary` rather than a fixed blue, and the checkbox follows
+  `primary` in both schemes. The demo on bugbottle.dev hands the panel the
+  page's own accent (#242).
 - The panel and the area overlay are styled under a Content-Security-Policy
   without `'unsafe-inline'`. Their stylesheets are constructed and adopted by
   the shadow root instead of written as a `<style>` element, which

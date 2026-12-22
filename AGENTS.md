@@ -83,7 +83,7 @@ Solid adapters wrap it; server-side validators check what arrives. No UI, no bac
 | `scripts/chrome.mjs` | `findChrome()` and `loadPuppeteer()` — the one answer the five browser scripts share. `CHROME_BIN` then `CHROME_PATH`, then the runner's `/usr/bin/google-chrome`, a distribution Chromium, macOS and Windows, then the same names on PATH; `puppeteer-core` from this repository or from the global root. Nothing downloads a browser | nothing |
 | `scripts/smoke-packed.mjs` | Packs and installs into a temporary Node 18 consumer with no peers or dev dependencies, then runs `scripts/fixtures/packed-consumer.mjs` over emitted public entries, JSON contracts and a server validation/store round trip. The reusable `min-node-smoke.yml` workflow builds on Node 22 first and gates both CI and publishing | installed package only (fixture) |
 | `scripts/check-release-ref.mjs` | Requires tag and manual releases to select the package version tag, resolving to the exact release SHA and checkout. Publication also depends on the complete reusable CI workflow | package.json, git |
-| `scripts/a11y-audit.mjs` | Serves `dist/` on a scratch page, mounts the panel and runs the pinned `axe-core` over ten states through `puppeteer-core`, two of them with the forced-colours palette and one with `prefers-reduced-motion: reduce`, then photographs the forced-colours one and reads pixels out of the picture, and reads the computed durations out of the reduced-motion one. The first half of `npm run a11y`; not part of `npm run check`, because it needs a browser, but CI's `browser` job runs it on every push and pull request | dist (at run time), chrome |
+| `scripts/a11y-audit.mjs` | Serves `dist/` on a scratch page, mounts the panel and runs the pinned `axe-core` over eleven states through `puppeteer-core`, two of them with the forced-colours palette, one with `prefers-reduced-motion: reduce` and one on a phone, where it measures the fields and controls, then photographs the forced-colours one and reads pixels out of the picture, and reads the computed durations out of the reduced-motion one. The first half of `npm run a11y`; not part of `npm run check`, because it needs a browser, but CI's `browser` job runs it on every push and pull request | dist (at run time), chrome |
 | `scripts/a11y-site.mjs` | The same audit aimed at the pages rather than the widget: both landing pages, the documentation index, one deep documentation page, the search field on results, the theme playground with four controls moved, the two comparison pages, the Danish getting-started page, the changelog, the support page, the policy and the terms in both languages, and the landing and deep documentation pages again under `prefers-reduced-motion: reduce`, in both colour schemes — forty runs — failing on a console message as well as on a violation. The second half of `npm run a11y`; needs `npm run build:docs` first, and runs in CI's `browser` job beside the panel audit | site, dist (at run time), chrome |
 | `scripts/motionless.mjs` | `movingElements(tab)` + `reportMotion(label, moving)` — the reduced-motion check both audits make, in one place because both ask the same question. Walks the document and every open shadow root and returns a line per element whose `transition-duration`, or a running `animation-duration`, is above zero, plus one for a document that still scrolls smoothly. axe has no rule for motion, so this is the only thing that would notice | nothing (runs inside the page) |
 | `scripts/capture-panel.mjs` | The four hero pictures: the real panel, opened on the real page over the demo section, clipped wide and narrow at 2x from `/` and again from `/da/` (where the panel speaks Danish), each under a 150 kB budget. `npm run shot:panel` | site, dist (at run time), chrome |
@@ -205,7 +205,7 @@ not closed and a branch is not merged with the docs lagging.
   announces: it is a locale string or it is not said. The panel is a dialog
   with a focus trap, so a control added outside `panel` is unreachable while
   it is open; check `tests/ui-a11y.test.ts` and re-run
-  `node scripts/a11y-audit.mjs` (zero axe violations, ten states).
+  `node scripts/a11y-audit.mjs` (zero axe violations, eleven states).
 - **Nothing in the panel may move under `prefers-reduced-motion: reduce`.**
   The state changes stay — the panel opens, the picture attaches, the status is
   announced — they just happen at once. A transition or animation added to
@@ -234,6 +234,12 @@ not closed and a branch is not merged with the docs lagging.
 - **Source files must not contain literal null bytes.** Use `\u0000` in code
   and `String.fromCharCode(0)` in tests. A literal NUL breaks tooling.
 
+- **A requested picture is never dropped in silence.** Send in the panel waits up
+  to `SHOT_WAIT_MS` for a render still under way, and `shotLost` puts the
+  locale's `withoutScreenshot` under the confirmation when it had to go without.
+  Everything that outranks a render goes through `dropRender`, which also ends
+  that wait; a bare `shotRequest++` would leave Send hanging until the timeout.
+
 ## Commands
 
 ```bash
@@ -260,7 +266,7 @@ npm pack --dry-run  # confirm only dist/, README, LICENSE, package.json ship
 Bundle-size check when touching the client: pack, install the tarball in a
 scratch project **without** `html-to-image`, and bundle `bugbottle` and
 `bugbottle/react` with esbuild. Both must succeed; `bugbottle/react` must
-stay under 6144 bytes gzipped and `bugbottle/ui` under 12928 bytes (CI enforces
+stay under 6144 bytes gzipped and `bugbottle/ui` under 13440 bytes (CI enforces
 both; about 5.8 kB and 11.8 kB with masking, the queued state, the triggers,
 the accessibility pass, the 0.6 evidence, the contact field and the two recorder
 seams), and the bare core
@@ -512,15 +518,22 @@ region entry 50, `dist/bugbottle.js` 58 and `dist/bugbottle.slim.js` 56, for
 `src/sheet.ts` and its fallback; the budgets went to 12928, 27008 and 23488,
 and the region entry's stayed at 6144.
 
+#242 cost the panel 466 bytes (12 888 → 13 354), `dist/bugbottle.js` 883
+(26 949 → 27 832) and `dist/bugbottle.slim.js` 932 (23 449 → 24 381): Send
+waiting for the picture, the `pointer:coarse` block, the derived accent and
+three strings, which the script tags carry in eight languages. The strings are
+in `UiTexts` rather than `Messages`, so the framework adapters, which carry
+`enMessages`, pay nothing. The budgets went to 13440, 27904 and 24448.
+
 UI changes need a headless smoke test as well as unit tests: there is no DOM
 in `node:test`. Serve `dist/` from a scratch page, drive it with the global
 `puppeteer-core` and Chrome, and check the posted body.
 `scripts/a11y-audit.mjs` is that procedure written down: it serves `dist/`,
 mounts the panel with everything showing and runs the pinned `axe-core` over
-ten states (closed, open light, open dark, annotator light, annotator dark,
+eleven states (closed, open light, open dark, annotator light, annotator dark,
 contact light, contact dark, the panel and the annotator again under
-`forced-colors: active`, and the panel under
-`prefers-reduced-motion: reduce`),
+`forced-colors: active`, the panel under
+`prefers-reduced-motion: reduce`, and the panel on a phone),
 exiting non-zero on a violation. The forced-colours state also ends in a
 screenshot it reads pixels out of, because axe reads a stylesheet the browser
 has already overridden: it checks that the trigger has an edge, that the
