@@ -256,6 +256,20 @@ test("the directory is capped at MAX_REPORTS, oldest deleted first", async () =>
   }
 });
 
+test("the directory is capped at MAX_TOTAL_BYTES as well", async () => {
+  // Smaller than any one report, so only the newest is ever left.
+  const running = await start({ MAX_TOTAL_BYTES: "1" });
+  try {
+    await post(running.origin, "The first report");
+    const second = await post(running.origin, "The second report");
+    const files = (await readdir(running.reports)).filter((f) => f.endsWith(".json"));
+    assert.equal(files.length, 1);
+    assert.ok(files[0]!.includes(second), "the newest is the one that is kept");
+  } finally {
+    await stop(running);
+  }
+});
+
 test("the picture goes with the report the cap deletes", async () => {
   const running = await start({ MAX_REPORTS: "1" });
   try {

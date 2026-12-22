@@ -4,9 +4,10 @@
  *
  * One JSON file per report with the decoded picture beside it, an in-memory
  * index of the few strings a list shows, a ceiling on how many reports the
- * directory holds and, when it is asked for, a limit on how long they are
- * kept. It is the `store` function `handleReport` takes, plus the calls
- * whoever builds a page over it needs: `list`, `read`, `remove`, `prune`.
+ * directory holds and how much they weigh and, when it is asked for, a limit
+ * on how long they are kept. It is the `store` function `handleReport` takes,
+ * plus the calls whoever builds a page over it needs: `list`, `read`, `remove`,
+ * `prune`.
  *
  * This is the one module under `src/server/` that reaches for Node — `node:fs`,
  * `node:path`, `node:crypto`. It is re-exported from `bugbottle/server` like
@@ -20,15 +21,18 @@
  *
  * const reports = fileStore({ dir: "./reports", maxReports: 2000 });
  *
- * export const POST = (req: Request) => handleReport(req, { store: reports.store });
+ * export const POST = (req: Request) =>
+ *   handleReport(req, { store: reports.store, rateLimit: { limit: 20, windowMs: 60_000 } });
  * ```
  */
-import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { decodeScreenshotDataUrl, InvalidScreenshotError, MAX_SCREENSHOT_BYTES, } from "../report-core.js";
 /** How many reports the directory holds before the oldest are deleted. */
 export const DEFAULT_MAX_REPORTS = 2000;
+/** How many bytes of reports the directory holds before the oldest are deleted. */
+const DEFAULT_MAX_TOTAL_BYTES = 500_000_000;
 /** One day in milliseconds, because `maxAgeDays` is given in days. */
 const DAY_MS = 86_400_000;
 /**
@@ -58,6 +62,7 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 export function fileStore(options) {
     const dir = options.dir;
     const maxReports = options.maxReports ?? DEFAULT_MAX_REPORTS;
+    const maxTotalBytes = options.maxTotalBytes ?? DEFAULT_MAX_TOTAL_BYTES;
     const maxAgeDays = options.maxAgeDays ?? 0;
     const screenshots = options.screenshots ?? true;
     /**
@@ -66,6 +71,21 @@ export function fileStore(options) {
      * touches the directory touches this in the same breath.
      */
     let index = null;
+    /**
+     * What each indexed report weighs on the disk, by id, and the sum of it.
+     *
+     * Kept beside the index rather than on its entries, because those are what
+     * `list` hands out. The sum is carried along so that a write does not add up
+     * the whole directory to find out whether it is over the ceiling.
+     */
+    let sizes = new Map();
+    let totalBytes = 0;
+    function setSizes(next) {
+        sizes = next;
+        totalBytes = 0;
+        for (const bytes of next.values())
+            totalBytes += bytes;
+    }
     /**
      * The walk in flight, so two calls that both find no index share one.
      *
@@ -83,11 +103,15 @@ export function fileStore(options) {
         return walking;
     }
     async function walk() {
-        index = await readDirectory();
+        const found = await readDirectory();
+        index = found.entries;
+        setSizes(found.sizes);
         return index;
     }
-    /** One pass over the directory, answering with entries and touching nothing. */
+    /** One pass over the directory, answering with what it found and touching nothing. */
     async function readDirectory() {
+        const entries = [];
+        const found = new Map();
         let files = [];
         try {
             files = await readdir(dir);
@@ -95,29 +119,44 @@ export function fileStore(options) {
         catch (error) {
             // No directory yet is an empty inbox, not an error.
             if (error.code === "ENOENT")
-                return [];
+                return { entries, sizes: found };
             throw error;
         }
         const pictures = new Set(files.filter((name) => name.endsWith(".png")));
-        const entries = [];
         // The name begins with the arrival time, so sorting the names sorts by age.
         for (const file of files.filter((name) => name.endsWith(".json")).sort().reverse()) {
             const id = UUID_IN_NAME.exec(file)?.[1];
             if (!id)
                 continue;
             try {
-                const report = JSON.parse(await readFile(join(dir, file), "utf8"));
-                entries.push(summarise(id, file, report, pictures.has(`${id}.png`)));
+                const json = await readFile(join(dir, file));
+                const report = JSON.parse(json.toString("utf8"));
+                const picture = pictures.has(`${id}.png`);
+                entries.push(summarise(id, file, report, picture));
+                found.set(id, json.length + (picture ? await sizeOf(join(dir, `${id}.png`)) : 0));
             }
             catch {
                 // A file something else half-wrote is skipped rather than allowed to
                 // empty the list. Our own writes cannot land here: see `writeAtomic`.
             }
         }
-        return entries;
+        return { entries, sizes: found };
     }
     /**
-     * Deletes the oldest reports until the directory is back inside the ceiling.
+     * Whether the directory holds too many reports, or too many bytes of them.
+     *
+     * The byte ceiling never asks for the last report: one that is over it on
+     * its own has just been answered with an id, and deleting it would leave the
+     * reporter with a receipt for nothing.
+     */
+    function overCap(entries) {
+        const limits = (max) => Number.isFinite(max) && max > 0;
+        if (limits(maxReports) && entries.length > maxReports)
+            return true;
+        return limits(maxTotalBytes) && totalBytes > maxTotalBytes && entries.length > 1;
+    }
+    /**
+     * Deletes the oldest reports until the directory is back inside both ceilings.
      *
      * An inbox with no ceiling is a disk that fills: each report may carry four
      * megabytes of picture, so a fortnight of somebody's script is a full volume
@@ -125,10 +164,10 @@ export function fileStore(options) {
      * the newest report is the one somebody is about to read.
      */
     async function pruneToCap() {
-        if (!index || !Number.isFinite(maxReports) || maxReports <= 0)
+        if (!index)
             return 0;
         let deleted = 0;
-        while (index.length > maxReports) {
+        while (overCap(index)) {
             const oldest = index[index.length - 1];
             if (!oldest)
                 break;
@@ -186,6 +225,8 @@ export function fileStore(options) {
         const at = index?.findIndex((other) => other.id === id) ?? -1;
         if (index && at !== -1)
             index.splice(at, 1);
+        totalBytes -= sizes.get(id) ?? 0;
+        sizes.delete(id);
     }
     /**
      * Whether an entry names files this store could have written.
@@ -227,7 +268,8 @@ export function fileStore(options) {
         const receivedAt = String(report?.receivedAt ?? new Date().toISOString());
         const file = `${nameSafe(receivedAt)}-${id}.json`;
         const picture = screenshots ? pngBytes(screenshot) : undefined;
-        await writeAtomic(join(dir, file), JSON.stringify(report, null, 2));
+        const json = JSON.stringify(report, null, 2);
+        await writeAtomic(join(dir, file), json);
         let screenshotStored = false;
         if (picture) {
             try {
@@ -243,7 +285,11 @@ export function fileStore(options) {
         // same array unless the walk was replaced under us, and the index is the
         // one a listing reads.
         (index ?? entries).unshift(summarise(id, file, report, screenshotStored));
-        // The cap only: age is what `prune()` is for, and a write is not the
+        const bytes = Buffer.byteLength(json) + (picture && screenshotStored ? picture.length : 0);
+        // Less what is already there, in case a `refresh` met the file first.
+        totalBytes += bytes - (sizes.get(id) ?? 0);
+        sizes.set(id, bytes);
+        // The caps only: age is what `prune()` is for, and a write is not the
         // moment to walk every entry's timestamp.
         await pruneToCap();
         return { id };
@@ -293,13 +339,14 @@ export function fileStore(options) {
             return (await pruneToAge()) + (await pruneToCap());
         },
         async refresh() {
-            const fresh = await readDirectory();
+            const { entries: fresh, sizes: weighed } = await readDirectory();
             // In place: the array is the index, and a `store` holding it across an
             // `await` must still be holding the live one when this returns.
             if (index)
                 index.splice(0, index.length, ...fresh);
             else
                 index = fresh;
+            setSizes(weighed);
             return index.map((entry) => ({ ...entry }));
         },
         async remove(id) {
@@ -327,6 +374,15 @@ export function fileStore(options) {
 function nameSafe(receivedAt) {
     const cleaned = receivedAt.replace(/[^0-9A-Za-z]/g, "-").slice(0, 40);
     return cleaned.replace(/^-+/, "") || "undated";
+}
+/** What a file weighs, or nothing when it went away while we were looking. */
+async function sizeOf(path) {
+    try {
+        return (await stat(path)).size;
+    }
+    catch {
+        return 0;
+    }
 }
 /** The strings a list shows, taken from a report once and then kept. */
 function summarise(id, file, report, screenshot) {

@@ -24,6 +24,7 @@ services:
       # endpoint is same-origin only.
       ALLOWED_ORIGIN: ${ALLOWED_ORIGIN:-}
       MAX_REPORTS: ${MAX_REPORTS:-2000}
+      MAX_TOTAL_BYTES: ${MAX_TOTAL_BYTES:-500000000}
       # How many days a report is kept. Empty means for as long as the volume
       # lasts, which is a decision about somebody's screenshots: see
       # "What is deleted, and when" in the README.

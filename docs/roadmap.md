@@ -18,6 +18,10 @@ frames and the wider context added about 0.45 kB that every consumer pays for.
 
 ## Already shipped
 
+**Unreleased** — safe server defaults (#243). `fileStore` takes `maxTotalBytes`,
+500 MB unless told otherwise, and deletes the oldest reports over it; the
+receiving snippets set a rate limit.
+
 **Unreleased** — the panel and the area overlay are styled under a
 Content-Security-Policy without `'unsafe-inline'`, checked in a real Chrome (#241).
 

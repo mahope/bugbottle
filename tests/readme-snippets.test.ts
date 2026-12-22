@@ -16,19 +16,25 @@
  * The third is the opening of the reference, which is `/docs/install/`: it
  * names the whole round trip.
  *
+ * The fourth is the receiving route (#243). People paste it as it stands, so
+ * it is type-checked, run, and has to carry a rate limit.
+ *
  * It reads the repository rather than `dist/`, like `exports.test.ts`: the
  * documentation is changed in the same commit as the code it describes.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import ts from "typescript";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const readme = readFileSync(root + "README.md", "utf8");
 const reference = readFileSync(root + "docs/reference.md", "utf8");
+const selfHosted = readFileSync(root + "site/self-hosted.md", "utf8");
 
 /** The fenced code blocks, the way a reader meets them: one page of code at a time. */
 function fences(markdown: string): string[] {
@@ -105,6 +111,97 @@ test("every snippet that stores a report reaches fileStore's .store", () => {
 
 /** Everything above the first `##` of the reference, which is /docs/install/. */
 const intro = reference.slice(0, reference.indexOf("\n## "));
+
+/** The snippets that put a public endpoint in front of a directory on the disk. */
+const storingRoutes = [readme, reference, selfHosted]
+  .flatMap(fences)
+  .filter((fence) => fence.includes("fileStore(") && /\b(handleReport|\w+Handler)\(/.test(fence));
+
+test("every snippet that receives reports onto the disk has a rate limit", () => {
+  assert.ok(storingRoutes.length >= 9, `only ${storingRoutes.length} snippets were found`);
+  assert.deepEqual(
+    storingRoutes.filter((fence) => !/rateLimit: \{ limit: \d+, windowMs: [\d_]+ \}/.test(fence)),
+    [],
+  );
+});
+
+test("the receiving snippets that need nothing but bugbottle type-check", () => {
+  const standalone = storingRoutes.filter((fence) =>
+    [...fence.matchAll(/from "([^"]+)"/g)].every((match) => match[1] === "bugbottle/server"),
+  );
+  assert.ok(standalone.length >= 5, `only ${standalone.length} snippets were found`);
+
+  // Compiled where they would sit in this repository, without being written
+  // there, and against the source: `dist/` is built after the tests have run.
+  const sources = new Map(standalone.map((code, i) => [`${root}tests/snippet-${i}.ts`, code]));
+  const options: ts.CompilerOptions = {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
+    types: ["node"],
+    strict: true,
+    skipLibCheck: true,
+    noEmit: true,
+    allowImportingTsExtensions: true,
+    paths: { "bugbottle/server": [`${root}src/server/index.ts`] },
+  };
+  const host = ts.createCompilerHost(options);
+  const { fileExists, readFile, getSourceFile } = host;
+  host.fileExists = (name) => sources.has(name) || fileExists(name);
+  host.readFile = (name) => sources.get(name) ?? readFile(name);
+  host.getSourceFile = (name, target, ...rest) => {
+    const code = sources.get(name);
+    return code === undefined
+      ? getSourceFile(name, target, ...rest)
+      : ts.createSourceFile(name, code, target);
+  };
+  const program = ts.createProgram([...sources.keys()], options, host);
+  assert.deepEqual(
+    ts.getPreEmitDiagnostics(program).map((found) => {
+      const message = ts.flattenDiagnosticMessageText(found.messageText, "\n");
+      return `${message}\n${sources.get(found.file?.fileName ?? "") ?? found.file?.fileName}`;
+    }),
+    [],
+  );
+});
+
+for (const [where, markdown] of [
+  ["the README", readme],
+  ["the opening of the reference", intro],
+] as const) {
+  test(`the receiving route in ${where} stores twenty reports a minute and refuses the next`, async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bugbottle-quickstart-"));
+    try {
+      const { resetRateLimits } = await import("../src/server/index.ts");
+      resetRateLimits();
+      const route = fences(markdown).find((fence) => fence.includes("fileStore("))!;
+      const file = join(dir, "route.ts");
+      const reports = join(dir, "reports");
+      writeFileSync(
+        file,
+        route
+          .replace('"bugbottle/server"', JSON.stringify(`${pathToFileURL(root)}src/server/index.ts`))
+          .replace('"./reports"', JSON.stringify(reports)),
+      );
+      const { POST } = (await import(pathToFileURL(file).href)) as {
+        POST: (request: Request) => Promise<Response>;
+      };
+      const statuses: number[] = [];
+      for (let i = 0; i < 21; i++) {
+        const body = JSON.stringify({ type: "bug", message: `Report ${i}`, context: { url: "/" } });
+        const headers = { "Content-Type": "application/json" };
+        const request = new Request("http://localhost/api", { method: "POST", headers, body });
+        statuses.push((await POST(request)).status);
+      }
+      assert.deepEqual(statuses, [...Array<number>(20).fill(201), 429]);
+      assert.equal(readdirSync(reports).length, 20, "the refused one is not on the disk");
+      resetRateLimits();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
 
 test("the README is a quickstart: everything a new reader needs is before line 50", () => {
   const top = readme.split("\n").slice(0, 49).join("\n");

@@ -262,6 +262,131 @@ test("maxReports of zero keeps everything", async () => {
   assert.equal((await store.list()).length, 5);
 });
 
+/** What the reports and pictures in a directory weigh together. */
+async function bytesIn(dir: string): Promise<number> {
+  let total = 0;
+  for (const name of await readdir(dir)) total += (await stat(join(dir, name))).size;
+  return total;
+}
+
+/** A PNG signature followed by padding: a picture of exactly this many bytes. */
+const pictureOf = (bytes: number) => Buffer.concat([PNG, Buffer.alloc(bytes - PNG.length, 7)]);
+
+test("the directory is capped at maxTotalBytes, oldest deleted first", async () => {
+  const dir = await scratch();
+  const maxTotalBytes = 50_000;
+  const store = fileStore({ dir, maxTotalBytes });
+  const ids: string[] = [];
+  // Ten reports of a little over 10 kB each, so only the newest four fit. The
+  // JSON alone would never reach the cap: the picture has to be counted.
+  for (let i = 1; i <= 10; i++) {
+    ids.push((await store.store(report(`Report ${i}`, at(i)), pictureOf(10_000))).id);
+    assert.ok((await bytesIn(dir)) <= maxTotalBytes, `over the cap after report ${i}`);
+  }
+
+  assert.deepEqual(
+    (await store.list()).map((entry) => entry.title),
+    ["Report 10", "Report 9", "Report 8", "Report 7"],
+  );
+  assert.ok(await store.read(ids[9]!), "the newest report survives");
+  assert.equal((await readdir(dir)).length, 8, "each deleted report took its picture with it");
+});
+
+test("the byte cap counts the JSON, not only the pictures", async () => {
+  const dir = await scratch();
+  const store = fileStore({ dir, maxTotalBytes: 12_000 });
+  // Three bytes a character on the disk, so a count of characters is too low.
+  for (let i = 1; i <= 5; i++) await store.store(report(`${i}${"\u4e2d".repeat(1_500)}`, at(i)));
+  assert.ok((await bytesIn(dir)) <= 12_000);
+  assert.deepEqual((await store.list()).map((entry) => entry.title[0]), ["5", "4"]);
+});
+
+test("the byte cap counts what an earlier run left behind", async () => {
+  const dir = await scratch();
+  const earlier = fileStore({ dir });
+  for (let i = 1; i <= 4; i++) await earlier.store(report(`Report ${i}`, at(i)), pictureOf(10_000));
+
+  const pruned = fileStore({ dir, maxTotalBytes: 25_000 });
+  assert.equal(await pruned.prune(), 2, "prune applies the byte cap too");
+  assert.deepEqual((await pruned.list()).map((entry) => entry.title), ["Report 4", "Report 3"]);
+  assert.ok((await bytesIn(dir)) <= 25_000);
+});
+
+test("removing a report makes room for another under the byte cap", async () => {
+  const dir = await scratch();
+  const store = fileStore({ dir, maxTotalBytes: 35_000 });
+  const first = await store.store(report("Removed", at(1)), pictureOf(10_000));
+  await store.store(report("Second", at(2)), pictureOf(10_000));
+  await store.store(report("Third", at(3)), pictureOf(10_000));
+  await store.remove(first.id);
+  // Room for exactly one more: a count that forgot the removal would delete a
+  // report. No `refresh` here, because that counts afresh and would hide it.
+  await store.store(report("Fourth", at(4)), pictureOf(10_000));
+  assert.deepEqual(
+    (await store.list()).map((entry) => entry.title),
+    ["Fourth", "Third", "Second"],
+  );
+});
+
+test("refreshing does not count the same files twice", async () => {
+  const dir = await scratch();
+  const store = fileStore({ dir, maxTotalBytes: 35_000 });
+  for (let i = 1; i <= 3; i++) await store.store(report(`Report ${i}`, at(i)), pictureOf(10_000));
+  await store.refresh();
+  assert.equal(await store.prune(), 0, "the directory is still under the cap");
+  assert.equal((await store.list()).length, 3);
+});
+
+test("the newest report is kept even when it is over the byte cap on its own", async () => {
+  const dir = await scratch();
+  const store = fileStore({ dir, maxTotalBytes: 5_000 });
+  await store.store(report("Small", at(1)));
+  const { id } = await store.store(report("Larger than the cap", at(2)), pictureOf(10_000));
+  assert.deepEqual((await store.list()).map((entry) => entry.id), [id]);
+  assert.equal((await store.read(id, { screenshot: true }))?.screenshot?.length, 10_000);
+});
+
+test("reports stored at once stay inside the byte cap", async () => {
+  const dir = await scratch();
+  const store = fileStore({ dir, maxTotalBytes: 25_000 });
+  await Promise.all(
+    Array.from({ length: 8 }, (_, i) => store.store(report(`Report ${i}`, at(i)), pictureOf(10_000))),
+  );
+  assert.ok((await bytesIn(dir)) <= 25_000);
+  assert.equal((await store.list()).length, 2, "and no more was deleted than had to be");
+});
+
+test("maxTotalBytes of zero or Infinity keeps everything", async () => {
+  for (const maxTotalBytes of [0, Infinity]) {
+    const dir = await scratch();
+    const store = fileStore({ dir, maxTotalBytes });
+    for (let i = 1; i <= 5; i++) await store.store(report(`Report ${i}`, at(i)), pictureOf(10_000));
+    assert.equal((await store.list()).length, 5);
+  }
+});
+
+test("without the option the directory is capped at 500 MB", async (t) => {
+  const dir = await scratch();
+  const store = fileStore({ dir });
+  await store.store(report("Old", at(1)), PNG);
+  await store.store(report("New", at(2)), PNG);
+  // Half a gigabyte is not something a test should write, so the filesystem is
+  // asked to say that each picture weighs 260 MB when the directory is walked.
+  const real = fs.stat;
+  t.mock.method(fs, "stat", async (path: string) =>
+    path.endsWith(".png") ? { size: 260_000_000 } : real(path),
+  );
+  syncBuiltinESMExports();
+  try {
+    await store.refresh();
+    assert.equal(await store.prune(), 1);
+    assert.deepEqual((await store.list()).map((entry) => entry.title), ["New"]);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+});
+
 test("an id that is not a UUID never reaches a path", async () => {
   const dir = await scratch();
   const store = fileStore({ dir });
