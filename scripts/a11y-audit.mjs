@@ -16,6 +16,8 @@
  * compute to 16px, under which iOS zooms the page in, and every control has
  * to be 44px high. axe asks for 24 and has no rule for the zoom.
  *
+ * Last, the dark scheme's accent has to follow the host's `--bb-primary`.
+ *
  * Reduced motion also gets a check axe cannot make, for the same reason as
  * forced colours: a transition is not in the accessibility tree. The run ends
  * by opening the panel and the annotator with the feature emulated and reading
@@ -415,6 +417,37 @@ async function touchSizes() {
   return problems.length;
 }
 
+/**
+ * The dark scheme lightens the host's own accent; it does not swap in another.
+ * Contrast is all axe asks for, and a fixed blue would pass it. Returns 1 when
+ * the accent text does not follow `--bb-primary`.
+ */
+async function darkAccent() {
+  const tab = await browser.newPage();
+  await emulate(tab, "dark", false);
+  await tab.goto(`${origin}/?scheme=dark`, { waitUntil: "networkidle0" });
+  await tab.waitForSelector("[data-bugbottle=ui]");
+  const read = (primary) =>
+    tab.evaluate((value) => {
+      const host = document.querySelector("[data-bugbottle=ui]");
+      host.style.setProperty("--bb-primary", value);
+      const probe = document.createElement("i");
+      probe.style.color = "var(--bb-accent-text)";
+      host.shadowRoot.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    }, primary);
+  const [red, green] = [await read("#ff0000"), await read("#00ff00")];
+  await tab.close();
+  if (red === green) {
+    console.error(`dark accent: ${red} whatever the primary colour is`);
+    return 1;
+  }
+  console.log(`dark accent: ${red} for a red primary, ${green} for a green one`);
+  return 0;
+}
+
 let failures = 0;
 failures += await audit("closed-light", "light");
 failures += await audit("open-light", "light", openWithEverything);
@@ -439,6 +472,7 @@ failures += await reducedMotion();
 // A phone, where the panel swaps to larger fields and controls.
 failures += await audit("touch-open", "light", openWithEverything, "&contact=1", false, false, true);
 failures += await touchSizes();
+failures += await darkAccent();
 
 await browser.close();
 server.close();

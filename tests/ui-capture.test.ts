@@ -1,4 +1,4 @@
-import { mock, test } from "node:test";
+import { mock, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 import { da, en } from "../src/locales.ts";
@@ -49,8 +49,10 @@ type Overrides = Partial<Parameters<typeof mountBugbottle>[0]>;
 /**
  * A panel whose renders wait to be told how they went. A form that opens on
  * "idea" takes no picture by itself, so each test ticks the box when it wants one.
+ * The clean-up is the test's own, failed or not: a render left open would hold
+ * the capture queue, and every test after this one, for thirty seconds.
  */
-function setup(overrides: Overrides = {}) {
+function setup(t: TestContext, overrides: Overrides = {}) {
   const bodies: Record<string, unknown>[] = [];
   const renders: { finish: (url: string) => void; fail: (err: Error) => void }[] = [];
   const widget = mountBugbottle({
@@ -65,6 +67,11 @@ function setup(overrides: Overrides = {}) {
       return new Response(JSON.stringify({ id: "B-1" }), { status: 201 });
     },
     ...overrides,
+  });
+  t.after(async () => {
+    widget.destroy();
+    for (const render of renders) render.finish(PICTURE);
+    await settle();
   });
   widget.open();
   const root = widget.host.shadowRoot!;
@@ -86,8 +93,8 @@ function setup(overrides: Overrides = {}) {
 
 const SENT = en.messages.sentWithId!.replace("{id}", "B-1");
 
-test("Send waits for the picture that is still being taken, and says so", async () => {
-  const p = setup();
+test("Send waits for the picture that is still being taken, and says so", async (t) => {
+  const p = setup(t);
   p.tick(true);
   await settle();
   assert.equal(p.status.textContent, en.ui.capturing, "the capture is visible before Send");
@@ -104,14 +111,13 @@ test("Send waits for the picture that is still being taken, and says so", async 
   assert.equal(p.thanks.hidden, false);
   assert.equal(p.thanks.querySelector("p")!.textContent, SENT);
   assert.equal(p.send.textContent, en.ui.send);
-  p.widget.destroy();
 });
 
-test("a picture that never comes is given up on after five seconds, and the reporter is told", async () => {
+test("a picture that never comes is given up on after five seconds, and the reporter is told", async (t) => {
   mock.timers.enable({ apis: ["setTimeout"] });
   try {
     const errors: unknown[] = [];
-    const p = setup({ locale: da, onError: (err) => errors.push(err) });
+    const p = setup(t, { locale: da, onError: (err) => errors.push(err) });
     p.tick(true);
     await settle();
     p.send.click();
@@ -127,14 +133,13 @@ test("a picture that never comes is given up on after five seconds, and the repo
     assert.equal(errors.length, 1);
     p.renders[0]!.finish(PICTURE);
     await settle();
-    p.widget.destroy();
   } finally {
     mock.timers.reset();
   }
 });
 
-test("a picture that fails while Send waits sends the report and says it is missing", async () => {
-  const p = setup();
+test("a picture that fails while Send waits sends the report and says it is missing", async (t) => {
+  const p = setup(t);
   p.tick(true);
   await settle();
   p.send.click();
@@ -143,11 +148,19 @@ test("a picture that fails while Send waits sends the report and says it is miss
   await settle();
   assert.equal(p.bodies.length, 1);
   assert.equal(p.thanks.querySelector("p")!.textContent, `${SENT}\n${en.ui.withoutScreenshot}`);
-  p.widget.destroy();
 });
 
-test("an onError that throws over a failed picture does not leave Send waiting", async () => {
-  const p = setup({
+test("an onError that throws over a failed picture does not leave Send waiting, and is still heard", async (t) => {
+  const thrown: unknown[] = [];
+  // Where the browser would report it as uncaught, which would fail this test.
+  t.mock.method(globalThis, "queueMicrotask", (job: () => void) => {
+    try {
+      job();
+    } catch (err) {
+      thrown.push(err);
+    }
+  });
+  const p = setup(t, {
     onError: () => {
       throw new Error("host bug");
     },
@@ -161,12 +174,63 @@ test("an onError that throws over a failed picture does not leave Send waiting",
   assert.equal(p.bodies.length, 1);
   assert.equal(p.thanks.hidden, false);
   assert.equal(p.send.disabled, false);
-  p.widget.destroy();
+  assert.deepEqual(thrown.map(String), ["Error: host bug"]);
 });
 
-test("a queued report says that its picture is missing too", async () => {
+test("the confirmation is about the report that left, not a box ticked while it was leaving", async (t) => {
+  for (const queued of [false, true]) {
+    let answer!: () => void;
+    const p = setup(t, {
+      fetch: () =>
+        new Promise<Response>((resolve, reject) => {
+          answer = () =>
+            queued
+              ? reject(new TypeError("Failed to fetch"))
+              : resolve(new Response(JSON.stringify({ id: "B-1" }), { status: 201 }));
+        }),
+      queue: {
+        enqueue: () => {},
+        flush: async () => 0,
+        size: () => 0,
+        clear: () => {},
+        destroy: () => {},
+      },
+    });
+    p.tick(true);
+    await settle();
+    p.send.click();
+    await settle();
+    p.renders[0]!.fail(new Error("tainted canvas"));
+    await settle();
+    p.tick(true);
+    answer();
+    await settle();
+    assert.equal(
+      p.thanks.querySelector("p")!.textContent,
+      `${queued ? en.messages.queued : SENT}\n${en.ui.withoutScreenshot}`,
+    );
+    for (const render of p.renders) render.finish(PICTURE);
+    await settle();
+  }
+});
+
+test("opening the panel keeps the picture already on its way", async (t) => {
+  // A form that starts on "bug" takes its picture when it is mounted.
+  const p = setup(t, { initialType: "bug" });
+  await settle();
+  p.send.click();
+  await settle();
+  assert.equal(p.bodies.length, 0);
+  p.renders[0]!.finish(PICTURE);
+  await settle();
+  assert.equal(p.renders.length, 1, "one picture, not one for the mount and one for the opening");
+  assert.equal(p.bodies.length, 1);
+  assert.equal(p.bodies[0]!.screenshotDataUrl, PICTURE);
+});
+
+test("a queued report says that its picture is missing too", async (t) => {
   const queued: unknown[] = [];
-  const p = setup({
+  const p = setup(t, {
     fetch: async () => { throw new TypeError("Failed to fetch"); },
     queue: {
       enqueue: (report) => void queued.push(report),
@@ -188,11 +252,10 @@ test("a queued report says that its picture is missing too", async () => {
     p.thanks.querySelector("p")!.textContent,
     `${en.messages.queued}\n${en.ui.withoutScreenshot}`,
   );
-  p.widget.destroy();
 });
 
-test("unticking the box while Send waits sends at once, with nothing to apologise for", async () => {
-  const p = setup();
+test("unticking the box while Send waits sends at once, with nothing to apologise for", async (t) => {
+  const p = setup(t);
   p.tick(true);
   await settle();
   p.send.click();
@@ -204,11 +267,10 @@ test("unticking the box while Send waits sends at once, with nothing to apologis
   assert.equal(p.thanks.querySelector("p")!.textContent, SENT);
   p.renders[0]!.finish(PICTURE);
   await settle();
-  p.widget.destroy();
 });
 
-test("what is written during the wait is what is sent, and an emptied box is not sent", async () => {
-  const p = setup();
+test("what is written during the wait is what is sent, and an emptied box is not sent", async (t) => {
+  const p = setup(t);
   p.tick(true);
   await settle();
   p.send.click();
@@ -224,11 +286,10 @@ test("what is written during the wait is what is sent, and an emptied box is not
   await settle();
   assert.equal(p.bodies[0]!.message, "The save button does nothing on Safari");
   assert.equal(p.bodies[0]!.screenshotDataUrl, PICTURE);
-  p.widget.destroy();
 });
 
-test("the capturing line does not wipe an error shown meanwhile", async () => {
-  const p = setup();
+test("the capturing line does not wipe an error shown meanwhile", async (t) => {
+  const p = setup(t);
   p.message.value = "";
   p.tick(true);
   await settle();
@@ -238,15 +299,14 @@ test("the capturing line does not wipe an error shown meanwhile", async () => {
   p.renders[0]!.finish(PICTURE);
   await settle();
   assert.equal(p.status.textContent, en.messages.empty);
-  p.widget.destroy();
 });
 
-test("offline without a queue says so, in the reporter's language, and keeps the draft", async () => {
+test("offline without a queue says so, in the reporter's language, and keeps the draft", async (t) => {
   const original = Object.getOwnPropertyDescriptor(navigator, "onLine");
   Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
   try {
     for (const locale of [en, da]) {
-      const p = setup({ locale, fetch: async () => { throw new TypeError("Failed to fetch"); } });
+      const p = setup(t, { locale, fetch: async () => { throw new TypeError("Failed to fetch"); } });
       p.tick(true);
       await settle();
       p.renders[0]!.finish(PICTURE);
@@ -258,7 +318,6 @@ test("offline without a queue says so, in the reporter's language, and keeps the
       assert.equal(p.message.value, "The save button does nothing");
       assert.equal(p.box.checked, true, "the picture is still on the draft");
       assert.equal(p.send.disabled, false, "and it can be sent again");
-      p.widget.destroy();
     }
   } finally {
     if (original) Object.defineProperty(navigator, "onLine", original);
@@ -266,16 +325,15 @@ test("offline without a queue says so, in the reporter's language, and keeps the
   }
 });
 
-test("an answer from the server is shown as it is, even when the browser thinks it is offline", async () => {
+test("an answer from the server is shown as it is, even when the browser thinks it is offline", async (t) => {
   Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
   try {
-    const p = setup({
+    const p = setup(t, {
       fetch: async () => new Response(JSON.stringify({ error: "That project is closed" }), { status: 400 }),
     });
     p.send.click();
     await settle();
     assert.equal(p.status.textContent, "That project is closed");
-    p.widget.destroy();
   } finally {
     delete (navigator as unknown as Record<string, unknown>).onLine;
   }

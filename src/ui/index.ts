@@ -953,7 +953,9 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
   /** Resolves true when the render it started is still the picture asked for. */
   async function capture(): Promise<boolean> {
     const render = options.screenshot;
-    if (!render || screenshot) return false;
+    // One already on its way is the picture asked for. Starting another would
+    // throw it away, and Send would have to wait for both.
+    if (!render || screenshot || capturing) return false;
     const request = ++shotRequest;
     setCapturing(true);
     try {
@@ -988,9 +990,12 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
     setStatus(err instanceof ScreenshotTooLargeError ? msg.screenshotTooLarge : msg.screenshotFailed, "error");
     try {
       options.onError?.(err);
-    } catch {
+    } catch (hostErr) {
       // Send may be waiting for this picture, and the host's own exception
-      // must not leave it waiting.
+      // must not leave it waiting. The host still gets to see it.
+      queueMicrotask(() => {
+        throw hostErr;
+      });
     }
   }
 
@@ -1167,6 +1172,9 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
     // What the server received, which is `beforeSend`'s copy when it made one.
     let sent: (BugReport & Record<string, unknown>) | null = null;
     const { beforeSend } = options;
+    // Read now, with the rest of the report: the box can be ticked again while
+    // this one is leaving, and that says nothing about what it carried.
+    const lost = shotLost;
     try {
       report = buildReport({
         type,
@@ -1197,7 +1205,6 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
           : undefined,
         sign: options.sign,
       });
-      const lost = shotLost;
       resetForm();
       // The reference the server answered with, in the reporter's own
       // language, so the confirmation is something they can quote. An
@@ -1220,7 +1227,6 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
       const rejected = err instanceof SendFailedError && err.status >= 400 && err.status < 500;
       if (options.queue && report && !rejected) {
         options.queue.enqueue(report);
-        const lost = shotLost;
         resetForm();
         // The same panel as a successful send, with the one line that differs:
         // the report is safe, it is just not there yet.

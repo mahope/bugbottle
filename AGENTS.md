@@ -516,8 +516,8 @@ region entry 50, `dist/bugbottle.js` 58 and `dist/bugbottle.slim.js` 56, for
 `src/sheet.ts` and its fallback; the budgets went to 12928, 27008 and 23488,
 and the region entry's stayed at 6144.
 
-#242 cost the panel 451 bytes (12 888 → 13 339), `dist/bugbottle.js` 875
-(26 949 → 27 824) and `dist/bugbottle.slim.js` 918 (23 449 → 24 367): Send
+#242 cost the panel 466 bytes (12 888 → 13 354), `dist/bugbottle.js` 883
+(26 949 → 27 832) and `dist/bugbottle.slim.js` 932 (23 449 → 24 381): Send
 waiting for the picture, the `pointer:coarse` block, the derived accent and
 three strings, which the script tags carry in eight languages. The strings are
 in `UiTexts` rather than `Messages`, so the framework adapters, which carry

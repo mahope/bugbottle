@@ -102,7 +102,7 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   are small; the core they share is not), `dist/bugbottle.js` 27904 bytes and
   `dist/bugbottle.slim.js` 24448 bytes (the current CI limit; #242's
   wait for the screenshot, touch sizes and three strings in eight languages
-  measure 27824/24367 bytes for the full/slim bundles
+  measure 27832/24381 bytes for the full/slim bundles
   with `gzip -c` on Linux). 1.1's area and element modes took the
   panel and both script tags up by about half a kilobyte and one kilobyte
   respectively, for three buttons and five strings in eight languages. The

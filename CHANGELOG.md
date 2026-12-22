@@ -40,6 +40,8 @@ attribute needs a major version, and a new entry point needs a minor one.
   report without it and said nothing. Send now waits up to five seconds, the
   panel shows "Taking the picture…" meanwhile, and a report that has to go
   without a picture that was asked for says so in the confirmation (#242).
+- Opening the panel while the picture taken at mount was still on its way threw
+  that one away and took another. The first is now kept (#242).
 - The panel's fields are 16px on a touch device, so iOS no longer zooms the page
   in when one gets focus, and its controls are 44px high there (#242).
 - A send that fails because the device is offline, with no queue configured,

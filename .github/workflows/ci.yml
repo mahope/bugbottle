@@ -165,7 +165,7 @@ jobs:
           # #116 adds bounded Retry-After parsing and retains HTTP 429 reports.
           # #187 and #171 together measure 26897 bytes on Linux.
           # #241's constructed stylesheet and its fallback add 58 (26891 -> 26949).
-          # #242 adds 875 (26949 -> 27824): Send waiting for the picture, the
+          # #242 adds 883 (26949 -> 27832): Send waiting for the picture, the
           # touch sizes, the accent derived from the host's, and three strings
           # in eight languages, which are most of it. The budget goes to 27904.
           if [ "$iife" -gt 27904 ]; then
@@ -203,7 +203,7 @@ jobs:
           # the queue entry itself remains within its unchanged 2112 budget.
           # #187 and #171 together measure 23393 bytes on Linux.
           # #241's constructed stylesheet and its fallback add 56 (23393 -> 23449).
-          # #242's same panel and strings add 918 (23449 -> 24367); the budget
+          # #242's same panel and strings add 932 (23449 -> 24381); the budget
           # goes to 24448.
           if [ "$slim" -gt 24448 ]; then
             echo "dist/bugbottle.slim.js is $slim bytes gzipped; the budget is 24448" >&2
@@ -367,8 +367,8 @@ jobs:
           # and keeps `<style>` as the fallback: 63 bytes (12825 -> 12888).
           # #242 makes Send wait for a picture still being taken, says when a
           # report goes without one and when the device is offline, sizes the
-          # panel for a finger and derives the dark accent from the host's: 451
-          # bytes (12888 -> 13339 with esbuild 0.24.0 on Linux), three of its
+          # panel for a finger and derives the dark accent from the host's: 466
+          # bytes (12888 -> 13354 with esbuild 0.24.0 on Linux), three of its
           # strings included. The budget goes to 13440.
           if [ "$ui" -gt 13440 ]; then
             echo "bugbottle/ui is $ui bytes gzipped; the budget is 13440" >&2
