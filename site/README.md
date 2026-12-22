@@ -656,7 +656,8 @@ browser (no storage, no cookies). On a click the donation link
 gets those tags and a `client_reference_id` of `bugbottle_<page>_<utm_source>`,
 cut to the characters Stripe accepts, since it drops the rest in silence. There is no inline script because the policy allows none.
 
-Two directives are wider than `'self'`, and neither is for the pages. `img-src` allows `data:` because a screenshot arrives as a
+Two directives are wider than `'self'`, and neither is for the pages.
+`img-src` allows `data:` because a screenshot arrives as a
 `data:image/png;base64,` URL, is shown in an `<img>` before it is sent, and is
 exported the same way by the annotator. `style-src` allows `'unsafe-inline'`
 because the panel used to put its stylesheet in its shadow root as a `<style>`
