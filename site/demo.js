@@ -81,7 +81,10 @@ async function drawDemoPicture(_root, options) {
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(PICTURE_WIDTH * ratio);
   canvas.height = Math.round(PICTURE_HEIGHT * ratio);
-  const paint = canvas.getContext("2d");
+  // The panel asks for its picture as it mounts, so this runs during page load.
+  // The canvas is only ever read back, and keeping it off the GPU takes the
+  // export from about 300 ms of blocked main thread to 5.
+  const paint = canvas.getContext("2d", { willReadFrequently: true });
   if (!paint) throw new Error("This browser has no 2D canvas");
   paint.scale(ratio, ratio);
 
@@ -127,6 +130,16 @@ async function drawDemoPicture(_root, options) {
   }
 
   return canvas.toDataURL("image/png");
+}
+
+// On a phone the corner button would sit on top of the first screen, which has
+// an "Open the panel" button of its own. style.css hides the corner one while
+// this class is set, so it appears as the hero's button leaves the screen.
+const heroActions = document.querySelector(".hero .actions");
+if (heroActions && "IntersectionObserver" in window) {
+  const inView = (on) => document.documentElement.classList.toggle("hero-actions-in-view", on);
+  inView(true);
+  new IntersectionObserver(([entry]) => inView(entry.isIntersecting)).observe(heroActions);
 }
 
 const widget = mountBugbottle({
@@ -221,17 +234,18 @@ if (navigator.clipboard && window.isSecureContext) {
   for (const slab of document.querySelectorAll(".slab")) {
     const tab = slab.querySelector(".slab-tab");
     const pre = slab.querySelector("pre");
-    if (!tab || !pre) continue;
+    if (!pre) continue;
 
     const button = document.createElement("button");
     button.type = "button";
     button.className = "copy";
     button.textContent = copyLabel;
-    // The slab tab names the file, so the button says which one it copies.
-    button.setAttribute("aria-label", `${copyLabel}: ${tab.textContent.trim()}`);
+    // The slab tab names the file, so the button says which one it copies. The
+    // install line in the hero has no tab and is its own name.
+    button.setAttribute("aria-label", `${copyLabel}: ${(tab ?? pre).textContent.trim()}`);
     // The payload starts empty; its button appears when there is a report.
     if (pre.id === "payload" && !pre.textContent) button.hidden = true;
-    tab.append(button);
+    (tab ?? slab).append(button);
 
     let restore;
     button.addEventListener("click", async () => {

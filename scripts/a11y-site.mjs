@@ -59,6 +59,7 @@ const TYPES = {
   ".map": "application/json",
   ".png": "image/png",
   ".svg": "image/svg+xml",
+  ".webp": "image/webp",
   ".xml": "application/xml",
   ".txt": "text/plain; charset=utf-8",
   ".woff2": "font/woff2",

@@ -36,9 +36,8 @@ served from this host and the favicon is an inline SVG.
 | `compare/`, `da/sammenlign/`, `da/kom-i-gang/`, `da/privatliv/` | **Generated, never committed.** The four pages above, rendered by `scripts/build-docs.mjs`; see "The comparison", "Kom i gang" and "Privatliv" below |
 | `docs/changelog/` | **Generated, never committed.** `CHANGELOG.md` rendered by the same script; see "The changelog" below |
 | `sitemap.xml`, `robots.txt` | **Generated, never committed.** Written by the same script; see "The sitemap and robots.txt" below |
-| `panel.png` | A real capture of the panel open on this page, in the hero. See "The hero screenshot" below |
-| `panel-narrow.png` | The same capture clipped to the panel alone, used by the hero below 48rem |
-| `panel-da.png`, `panel-da-narrow.png` | The same pair from `/da/`, where the panel is in Danish |
+| `panel-narrow.webp`, `panel-narrow.png` | A real capture of the panel, whole, in the hero, and the PNG fallback the README points at. See "The hero screenshot" below |
+| `panel-da-narrow.webp`, `panel-da-narrow.png` | The same pair from `/da/`, where the panel is in Danish |
 | `og.svg` | Source of the OpenGraph picture. Not served |
 | `og.png` | 1200x630, rendered from `og.svg`; `og:image` on both pages |
 | `nginx.conf` | Replaces `conf.d/default.conf`: `/health`, caching, gzip, and the `301` from the alias host; see "The two hosts" below |
@@ -53,7 +52,7 @@ rather than on a page that is missing it:
 
 | Section | What it is for | Ground |
 |---|---|---|
-| `hero` | The sentence, the panel screenshot, the release stamp | `--surface` |
+| `hero` | The sentence, the install command, the star and the two other ways to get it, the panel screenshot, the release stamp | `--surface` |
 | `specs` | Eight terms and what each one means: what the library does, and what it leaves to you | `--paper` |
 | `start` | The three ways in, the inbox, and the size table | `--surface` |
 | `demo` | The real panel and the payload it would have posted | `--paper` |
@@ -151,38 +150,33 @@ it now", is true of a capture and would not be true here.
 
 ## The hero screenshot
 
-`panel.png` is a real capture, not an illustration: the panel open on the
-landing page, message filled in, an element pointed at, taken headless at 2x
+`panel-narrow.webp` is a real capture, not an illustration: the panel open on
+the landing page, message filled in, an element pointed at, taken headless at 2x
 with the global `puppeteer-core` and Chrome. `scripts/capture-panel.mjs` is
 that procedure written down — it serves `site/` with `/dist/` mapped to the
-repository's build, exactly as nginx does, drives the real panel, and clips
-two frames out of one capture:
+repository's build, exactly as nginx does, drives the real panel, and clips it:
 
 ```bash
 npm run build        # the demo runs the real dist/
 npm run shot:panel
 ```
 
-It stands the panel over the **demo section** rather than over the hero. The
-picture ends up in the hero, so capturing there photographs the previous copy
-of itself down the left edge; the demo section is also where the panel
-belongs, and its flat plate keeps the file small. Both pictures carry
-`width`/`height` on the element so the hero does not shift while they load,
-and the script fails if either passes 150 kB.
+The panel is shown whole and alone. The page behind it is hidden for the
+shutter, because a crop with the page in it cuts words in half, and half a word
+beside the panel reads as a broken picture. It is set in the page's own face
+rather than `system-ui`, so it looks the same whichever machine takes it.
 
-There are two of them because a phone cannot use the wide one. The `<img>`
-sits inside a `.shot-frame`, which is what reserves the space: on a desktop
-the frame owns the ratio and `panel.png` fills it with `object-fit: cover`
-anchored to its right edge, so the crop comes off the left, where there is
-only page behind the panel at a size nobody can read. At 342 points across,
-that crop leaves the panel too small to read, so below 48rem a `<source>`
-hands the frame `panel-narrow.png` — the same capture clipped to the panel
-alone — and the frame takes that picture's own proportions instead.
+One picture serves every width: the panel is a phone-sized thing, and the
+frame shows it at its own proportions. It is written as WebP and as an indexed
+PNG for a browser without WebP; the PNG is also the file the README and the
+documentation point at, which is why it keeps the name `panel-narrow.png`. The
+script fails if a file passes 50 kB, and `tests/landing-page.test.ts` holds the
+committed files to the same limit and the `width`/`height` in the pages to the
+file, so the hero does not shift while it loads.
 
-There are four files rather than two because the panel on `/da/` is in Danish.
-An English panel in the Danish hero would be a picture of a different product,
-so the script shoots both pages and writes `panel-da.png` and
-`panel-da-narrow.png` beside the English pair.
+The panel on `/da/` is in Danish. An English panel in the Danish hero would be a
+picture of a different product, so the script shoots both pages and writes
+`panel-da-narrow` beside the English pair.
 
 Re-run the script whenever the panel's own look changes. Nothing keeps the
 pictures in sync automatically, and a hero showing a panel the library no
@@ -684,7 +678,7 @@ listens for `securitypolicyviolation` so the report names the directive.
 
 ## The copy buttons
 
-Every `.slab` on the page gets a copy button, built in `demo.js` rather than
+Every `.slab` on the page, the install command in the hero included, gets a copy button, built in `demo.js` rather than
 written into the two HTML files: the label then follows
 `document.documentElement.lang` in one place, and a browser without
 `navigator.clipboard` — or a page served over plain HTTP — never gets a button
@@ -706,14 +700,31 @@ anything still moves. A headless full-page screenshot that never scrolls
 the real viewport will not trigger this — scroll through the page first, or
 the shot will show sections stuck invisible below the fold.
 
+## The first screen
+
+At 390x844 and 1440x900 the first screen holds the install command with a copy
+button, the link to star the repository, and one line with the WordPress plugin
+and the Marketplace action. On a phone the demo's corner button stays away while
+the hero's own "Open the panel" is in view, because it would sit on top of the
+text; `demo.js` sets the class and `style.css` does the hiding. Below 48rem
+every link and button is at least 44x44 pixels. A link inside a sentence gets
+there by padding, which leaves the leading alone.
+
+`scripts/landing-check.mjs` measures all of that in Chrome, in both languages,
+and names whatever is missing, covered, too small or overlapping. It is the
+third part of `npm run a11y`; `--origin` aims it at a running container.
+
 ## Version, sizes and the release date
 
-The version number, the release date and the gzipped size of each entry
-point are written into both pages by hand — in the hero stamp and the size
-table — rather than templated at build time, since the page has no build
-step of its own. Update all three (`site/index.html` and `site/da/index.html`)
-whenever `package.json`'s version changes or the sizes in `AGENTS.md`'s
-bundle-size check move.
+The version, the release date and the script tag's pin are written into both
+pages rather than templated, since the page has no build step of its own.
+`scripts/release.mjs` moves all three, and `tests/landing-page.test.ts` fails
+when they disagree with `package.json` or `CHANGELOG.md`.
+
+The sizes are measured by hand, and the caption names the version they were
+measured at; the release script leaves both alone. To refresh them, install the
+published version in a scratch project and bundle each entry with the recipe in
+`ci.yml`, then change the figures and the caption together, in both pages.
 
 ## Building and running
 

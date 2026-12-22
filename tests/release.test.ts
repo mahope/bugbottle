@@ -34,8 +34,8 @@ for (const unstable of [false, true]) {
         ["CHANGELOG.md", "## Unreleased\n"],
         ["README.md", "v1.1.0"],
         ["docs/reference.md", "v1.1.0"],
-        ["site/index.html", "Version 1.1.0"],
-        ["site/da/index.html", "Version 1.1.0"],
+        ["site/index.html", "Version 1.1.0, released 1 January 2026. bugbottle&#64;1.1.0 measured at 1.1.0"],
+        ["site/da/index.html", "Version 1.1.0, udgivet 1. januar 2026. bugbottle&#64;1.1.0 målt ved 1.1.0"],
         ["site/da/kom-i-gang.md", "v1.1.0"],
         ["src/sinks/sentry.ts", 'export const SENTRY_CLIENT_VERSION = "1.1.0";'],
       ]);
@@ -69,9 +69,19 @@ for (const unstable of [false, true]) {
         for (const file of ["README.md", "docs/reference.md", "site/da/kom-i-gang.md"]) {
           assert.equal(files.get(file), "v1.1.1", `${file} still names the old version`);
         }
-        for (const file of ["site/index.html", "site/da/index.html"]) {
-          assert.equal(files.get(file), "Version 1.1.1", `${file} still names the old version`);
-        }
+        const dated = /^## 1\.1\.1 — (\S+)$/m.exec(files.get("CHANGELOG.md") ?? "")?.[1];
+        assert.ok(dated, "the changelog dates the release");
+        const on = (locale: string) =>
+          new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(new Date(dated));
+        // The sizes keep the version they were measured at.
+        assert.equal(
+          files.get("site/index.html"),
+          `Version 1.1.1, released ${on("en-GB")}. bugbottle&#64;1.1.1 measured at 1.1.0`,
+        );
+        assert.equal(
+          files.get("site/da/index.html"),
+          `Version 1.1.1, udgivet ${on("da-DK")}. bugbottle&#64;1.1.1 målt ved 1.1.0`,
+        );
         assert.ok(commands.includes('git commit -q -m "Release 1.1.1"'));
         assert.ok(commands.includes("git push origin main v1.1.1"));
       }

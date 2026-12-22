@@ -63,6 +63,16 @@
           else. This is the piece that attaches everything I would otherwise have had
           to ask for.
         </p>
+        <div class="slab install"><pre><code>npm i bugbottle</code></pre></div>
+        <div class="actions">
+          <a class="button primary" href="#demo">Open the panel</a>
+          <a class="button star" href="https://github.com/mahope/bugbottle"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 1.6l1.95 4.1 4.45.6-3.25 3.1.8 4.45L8 11.7l-3.95 2.15.8-4.45L1.6 6.3l4.45-.6z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>Star on GitHub</a>
+          <a class="button" href="/docs/">Read the docs</a>
+        </div>
+        <p class="elsewhere">
+          Also a <a href="https://github.com/mahope/bugbottle-wordpress">WordPress plugin</a> and a
+          <a href="https://github.com/marketplace/actions/bugbottle-report-validator">GitHub Action</a>.
+        </p>
         <p>
           bugbottle collects what the browser already knows at the moment someone
           notices: the path, the viewport, the console errors from the last few
@@ -70,13 +80,8 @@
           POSTs the lot as JSON to a route you wrote. No dashboard, no account, nothing
           in the middle. Your reports never touch my servers, because there are none.
         </p>
-        <div class="actions">
-          <a class="button primary" href="#demo">Open the panel</a>
-          <a class="button" href="#start">Install it</a>
-          <a class="button" href="/docs/">Read the docs</a>
-        </div>
         <p class="stamp">
-          Version 1.1.0, released 8 September 2026. Zero dependencies.
+          Version 1.1.0, released 25 October 2026. Zero dependencies.
           <a href="/docs/changelog/#1-1-0">What changed</a>.
         </p>
       </div>
@@ -84,13 +89,13 @@
       <figure class="shot">
         <div class="shot-frame">
           <picture>
-            <source media="(max-width: 48rem)" srcset="/panel-narrow.png" width="788" height="950">
-            <img src="/panel.png" width="1352" height="1050" alt="The bugbottle panel open over this page: a message about a save button that does nothing, the element the reporter pointed at, and a send button." loading="eager" decoding="async">
+            <source type="image/webp" srcset="/panel-narrow.webp">
+            <img src="/panel-narrow.png" width="788" height="1124" alt="The bugbottle panel with a report filled in: a message about a save button that does nothing, the element the reporter pointed at, and a send button." fetchpriority="high" decoding="async">
           </picture>
         </div>
         <figcaption>
-          The panel from <code>bugbottle/ui</code>, captured on this page. The button in
-          the corner opens the same one.
+          The panel from <code>bugbottle/ui</code>, captured on this page. “Open the
+          panel” opens the same one.
         </figcaption>
       </figure>
     </div>
@@ -119,7 +124,7 @@
           <dt>It stays small</dt>
           <dd>
             No runtime dependencies, and one entry point per piece, so a page pays only for
-            what it imports. The core is 1.4 kB gzipped. The
+            what it imports. The core is 1.5 kB gzipped. The
             <a href="#start">table below</a> has the rest.
           </dd>
         </div>
@@ -224,7 +229,7 @@ mountBugbottle({ endpoint: "/api/feedback" });</code></pre>
             <div class="slab">
               <div class="slab-tab">index.html</div>
               <pre><code>&lt;script
-  src="https://cdn.jsdelivr.net/npm/bugbottle&#64;1.0.1/dist/bugbottle.js"
+  src="https://cdn.jsdelivr.net/npm/bugbottle&#64;1.1.0/dist/bugbottle.js"
   data-endpoint="/api/feedback"
   data-brand="Acme"
 &gt;&lt;/script&gt;</code></pre>
@@ -263,27 +268,27 @@ mountBugbottle({ endpoint: "/api/feedback" });</code></pre>
           <tbody>
           <tr>
             <th scope="row">bugbottle</th>
-            <td>1.4 kB</td>
+            <td>1.5 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/react</th>
-            <td>5.7 kB</td>
+            <td>6.1 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/vue</th>
-            <td>5.8 kB</td>
+            <td>6.2 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/svelte</th>
-            <td>5.6 kB</td>
+            <td>6.0 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/solid</th>
-            <td>5.7 kB</td>
+            <td>6.1 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/ui</th>
-            <td>11.6 kB</td>
+            <td>12.8 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/annotate</th>
@@ -291,11 +296,11 @@ mountBugbottle({ endpoint: "/api/feedback" });</code></pre>
           </tr>
           <tr>
             <th scope="row">bugbottle/breadcrumbs</th>
-            <td>1.3 kB</td>
+            <td>1.4 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/network</th>
-            <td>1.2 kB</td>
+            <td>1.3 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/perf</th>
@@ -303,7 +308,7 @@ mountBugbottle({ endpoint: "/api/feedback" });</code></pre>
           </tr>
           <tr>
             <th scope="row">bugbottle/queue</th>
-            <td>1.5 kB</td>
+            <td>1.7 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/queue-idb</th>
@@ -323,19 +328,19 @@ mountBugbottle({ endpoint: "/api/feedback" });</code></pre>
           </tr>
           <tr>
             <th scope="row">bugbottle/rrweb</th>
-            <td>0.7 kB</td>
+            <td>0.8 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/locales-extra</th>
-            <td>4.7 kB</td>
+            <td>5.2 kB</td>
           </tr>
           <tr>
             <th scope="row">the script tag above</th>
-            <td>24.6 kB</td>
+            <td>26.4 kB</td>
           </tr>
           <tr>
             <th scope="row">the same tag, bugbottle.slim.js</th>
-            <td>21.0 kB</td>
+            <td>22.9 kB</td>
           </tr>
           </tbody>
         </table>

@@ -48,14 +48,21 @@ edit("CHANGELOG.md", (t) => {
 // README, reference and landing pages: tagged install refs, the version stamp, and the
 // link from that stamp to the release on /docs/changelog/, whose anchor is the
 // version with hyphens for dots (scripts/build-docs.mjs writes them that way).
+// The landing pages write the @ of the script tag as &#64;, so the CDN in front
+// of the site does not take it for an e-mail address. "measured at" is left
+// alone: a size is measured, and moving its label is not a measurement.
+// tests/landing-page.test.ts fails when any of these disagree.
 const anchor = (v) => v.replace(/\./g, "-");
+const longDate = (locale) =>
+  new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(new Date(today));
 const refs = (t) =>
   t
     .split(`v${before}`).join(`v${version}`)
     .split(`bugbottle@${before}`).join(`bugbottle@${version}`)
+    .split(`bugbottle&#64;${before}`).join(`bugbottle&#64;${version}`)
     .split(`Version ${before}`).join(`Version ${version}`)
-    .split(`measured at ${before}`).join(`measured at ${version}`)
-    .split(`målt ved ${before}`).join(`målt ved ${version}`)
+    .replace(/released \d+ \w+ \d{4}/, `released ${longDate("en-GB")}`)
+    .replace(/udgivet \d+\. \w+ \d{4}/, `udgivet ${longDate("da-DK")}`)
     .split(`/docs/changelog/#${anchor(before)}`).join(`/docs/changelog/#${anchor(version)}`);
 // site/da/kom-i-gang.md pins the same jsDelivr URL the README does, so it has
 // to move with the version or the one Danish way in hands out a stale script
@@ -83,4 +90,4 @@ sh(`git commit -q -m "Release ${version}"`);
 sh(`git tag v${version}`);
 sh(`git push origin main v${version}`);
 console.log(`\nReleased ${version}. Watch: gh run list --workflow=release.yml`);
-console.log("Remember: the landing-page size table and the release date on the page are hand-maintained; check site/README.md.");
+console.log("Remember: the landing-page size table is measured by hand; check site/README.md.");

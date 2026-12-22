@@ -18,6 +18,10 @@ frames and the wider context added about 0.45 kB that every consumer pays for.
 
 ## Already shipped
 
+**Unreleased** — the landing pages put install, star, the WordPress plugin and
+the Marketplace action on the first screen, and their version, date and script
+tag are held to `package.json` and the changelog by a test (#247).
+
 **Unreleased** — the README is a quickstart of about 8 kB and the reference
 lives in `docs/reference.md`, the source of bugbottle.dev/docs, which takes
 about 400 kB off the unpacked npm package. Every link on the site and from the

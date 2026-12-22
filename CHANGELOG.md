@@ -10,6 +10,11 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ### Changed
 
+- The landing pages show `npm i bugbottle` with a copy button, a link to star
+  the repository, and the WordPress plugin and Marketplace action on the first
+  screen, in both languages. The hero picture is the whole panel at 28 kB
+  instead of a crop at 131 kB, and every link and button is at least 44x44
+  pixels on a phone. The site only; nothing in the package changed (#247).
 - The README is a quickstart of about 8 kB: install, the panel, the script tag
   and the receiving route, with links into the documentation for the rest. The
   reference it used to carry lives in `docs/reference.md`, still the one source
@@ -36,6 +41,12 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ### Fixed
 
+- The landing pages gave 1.1.0 the release date of 1.0 and pinned the script
+  tag to 1.0.1, and their size table carried 1.0's figures under 1.1.0's name.
+  The release script now moves the date and the pin, a test compares them with
+  `package.json` and this file, and the sizes are measured again (#247).
+- The demo on the landing page no longer blocks the main thread for about
+  300 ms while the page loads (#247).
 - Isolate throwing element-picker hover observers so clicks, Escape and abort
   still clean up and settle the selection promise within the existing UI
   bundle budget (#196).

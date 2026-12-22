@@ -110,7 +110,7 @@ FROM nginx:alpine
 COPY site/nginx.conf /etc/nginx/conf.d/default.conf
 # The one copy of the security headers, included by every block in nginx.conf.
 COPY site/security-headers.conf /etc/nginx/snippets/security-headers.conf
-COPY site/index.html site/style.css site/docs.css site/demo.js site/docs.js site/og.png site/panel.png site/panel-narrow.png site/panel-da.png site/panel-da-narrow.png /usr/share/nginx/html/
+COPY site/index.html site/style.css site/docs.css site/demo.js site/docs.js site/og.png site/panel-narrow.webp site/panel-narrow.png site/panel-da-narrow.webp site/panel-da-narrow.png /usr/share/nginx/html/
 # The theme playground, loaded by /docs/languages-and-branding/ alone. Its own
 # line rather than the list above, because it belongs to one page and the
 # generated documentation is what asks for it.
