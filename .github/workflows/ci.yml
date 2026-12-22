@@ -307,7 +307,7 @@ jobs:
           # The first report in the documentation: the core above plus the
           # `sendReport` every application needs to get it anywhere. The core
           # budget never saw that half, so the README could say 1.5 kB for
-          # something that weighed 2.3 (#244). 2356 bytes when this landed.
+          # something that weighed 2.3 (#244). 2359 bytes when this landed.
           hello=$(gzip -c out-hello.js | wc -c)
           if [ "$hello" -gt 2560 ]; then
             echo "buildReport and sendReport are $hello bytes gzipped; the budget is 2560" >&2

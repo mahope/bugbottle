@@ -528,8 +528,8 @@ in `UiTexts` rather than `Messages`, so the framework adapters, which carry
 `enMessages`, pay nothing. The budgets went to 13440, 27904 and 24448.
 
 #244 made the screenshot library a dynamic import and gave three numbers a
-budget they never had: `buildReport` with `sendReport` 2560 bytes (2356), the
-renderer under 300 before its first capture (143), and room in the two script
+budget they never had: `buildReport` with `sendReport` 2560 bytes (2359), the
+renderer under 300 before its first capture (147), and room in the two script
 tags, 27904 → 28160 and 24448 → 24704. The files themselves grew 5 and 4 bytes,
 for `load`; the rise is headroom, because 67 and 63 bytes of it made every panel
 change a budget change.
