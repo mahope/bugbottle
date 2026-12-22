@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { parse, compileScript } from '@vue/compiler-sfc';
 import { compile } from 'svelte/compiler';
+import { packedFilename } from '../../scripts/npm-pack.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -18,10 +19,10 @@ export async function createFormExample(framework, port = 0) {
   try {
     // Extract the actual npm artifact into an isolated consumer. No install,
     // source aliases or network access: framework tooling is root-lockfile pinned.
-    const packed = JSON.parse(execFileSync('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', dir], { cwd: root, encoding: 'utf8' }));
+    const tarball = packedFilename(execFileSync('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', dir], { cwd: root, encoding: 'utf8' }));
     const packageDir = join(dir, 'node_modules/bugbottle');
     await mkdir(packageDir, { recursive: true });
-    execFileSync('tar', ['-xzf', join(dir, packed[0].filename), '--strip-components=1', '-C', packageDir]);
+    execFileSync('tar', ['-xzf', join(dir, tarball), '--strip-components=1', '-C', packageDir]);
     const extension = framework === 'vue' ? 'vue' : 'svelte';
     const filename = join(root, 'examples', framework, `Form.${extension}`);
     const source = await readFile(filename, 'utf8');

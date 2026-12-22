@@ -80,8 +80,8 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ### Fixed
 
-- The packed-consumer smoke tests read what `npm pack --json` prints on npm 12,
-  an object rather than an array (#245).
+- The packed-consumer smoke tests, the Vue and Svelte form one included, read
+  what `npm pack --json` prints on npm 12, an object rather than an array (#245).
 - Pressing Send in the panel while the screenshot was still being taken sent the
   report without it and said nothing. Send now waits up to five seconds, the
   panel shows "Taking the picture…" meanwhile, and a report that has to go
