@@ -1,8 +1,9 @@
 node_modules/
 dist/
 *.tsbuildinfo
-# Local tool settings, whatever the tool: every dot directory but .github.
-/.*/
+# Local tool settings, whatever the tool: every dot directory at any
+# depth but .github. One that belongs in the repository needs its own exception.
+.*/
 !/.github/
 site/docs/
 site/compare/

@@ -34,7 +34,19 @@ before(() => {
   symlinkSync(join(root, "node_modules"), join(repo, "node_modules"), "dir");
   /* A page left over from an earlier local build would answer a link the build
      no longer does. The Markdown files beside these directories stay. */
-  for (const dir of ["docs", "compare", "self-hosted", "support", "privacy", "terms"]) {
+  for (const dir of [
+    "docs",
+    "compare",
+    "self-hosted",
+    "support",
+    "privacy",
+    "terms",
+    "da/sammenlign",
+    "da/kom-i-gang",
+    "da/privatliv",
+    "da/privatlivspolitik",
+    "da/vilkaar",
+  ]) {
     rmSync(join(repo, "site", dir), { recursive: true, force: true });
   }
   execFileSync(process.execPath, [join(repo, "scripts", "build-docs.mjs")], { cwd: repo, stdio: "pipe" });

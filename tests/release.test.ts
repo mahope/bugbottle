@@ -66,6 +66,12 @@ for (const unstable of [false, true]) {
         assert.ok(!commands.some((command) => /^git (commit|tag|push) /.test(command)));
       } else {
         run();
+        for (const file of ["README.md", "docs/reference.md", "site/da/kom-i-gang.md"]) {
+          assert.equal(files.get(file), "v1.1.1", `${file} still names the old version`);
+        }
+        for (const file of ["site/index.html", "site/da/index.html"]) {
+          assert.equal(files.get(file), "Version 1.1.1", `${file} still names the old version`);
+        }
         assert.ok(commands.includes('git commit -q -m "Release 1.1.1"'));
         assert.ok(commands.includes("git push origin main v1.1.1"));
       }
