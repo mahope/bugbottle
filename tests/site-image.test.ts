@@ -185,7 +185,7 @@ test("every picture the docs build measures is copied into the image", () => {
      than either. `build-docs.mjs` reads a picture's own PNG header to give the
      `<img>` its intrinsic `width` and `height`, so that the text under it
      cannot jump once the file loads — the layout shift the performance floor in
-     CLAUDE.md is about. A picture the docs stage cannot read is not an error:
+     AGENTS.md is about. A picture the docs stage cannot read is not an error:
      `pngSize` catches it and omits the attributes, the page still serves the
      picture, and every page still builds. Nothing in a green build says the
      size is gone, which is how `/docs/install/` served the panel without it

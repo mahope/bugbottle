@@ -533,7 +533,7 @@ bites. No SDK dependency.
 - ~~**The API audit and the freeze** (#62, #97).~~ Done, unreleased. The whole
   public surface is read and written up in `docs/api-audit-1.0.md` — the export
   table half of it now generated from the build by `node scripts/api-table.mjs`
-  — and the naming rules it settled are in CLAUDE.md's Conventions, where they
+  — and the naming rules it settled are in AGENTS.md's Conventions, where they
   are the API contract rather than a style preference from 1.0 on. 0.9 added
   the settled names beside the old ones; 1.0 removed the old ones:
   - #63 `SendOptions.onFailure`, #64 `QueueOptions.maxItems`, #65 the thirteen

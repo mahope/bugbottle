@@ -1,7 +1,7 @@
 /**
  * The entry points are the public API, and three files have to agree about
  * them: `package.json#exports` is the truth, the README's "API" section is what
- * a reader is told, and CLAUDE.md's count is what the next contributor works
+ * a reader is told, and AGENTS.md's count is what the next contributor works
  * from. They drifted apart once — a subpath shipped that the README never
  * named — so this test is the pin, written after the pre-1.0 audit
  * (`docs/api-audit-1.0.md`).
@@ -222,16 +222,16 @@ test("the core entry carries no server validator and no Markdown renderer", asyn
   }
 });
 
-test("CLAUDE.md counts the entry points it lists", () => {
-  const claude = read("CLAUDE.md");
+test("AGENTS.md counts the entry points it lists", () => {
+  const agents = read("AGENTS.md");
   const word = WORDS[code.length - 10];
   assert.ok(word, `no English word for ${code.length} entry points`);
   assert.ok(
-    claude.includes(`${word} entry points in \`package.json#exports\``),
-    `CLAUDE.md should say "${word} entry points"; there are ${code.length}`,
+    agents.includes(`${word} entry points in \`package.json#exports\``),
+    `AGENTS.md should say "${word} entry points"; there are ${code.length}`,
   );
   for (const [name] of code) {
     const listed = name === "." ? "`.`" : "`" + name + "`";
-    assert.ok(claude.includes(listed), `CLAUDE.md's list is missing ${listed}`);
+    assert.ok(agents.includes(listed), `AGENTS.md's list is missing ${listed}`);
   }
 });

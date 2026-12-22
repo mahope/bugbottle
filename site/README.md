@@ -710,7 +710,7 @@ The version number, the release date and the gzipped size of each entry
 point are written into both pages by hand — in the hero stamp and the size
 table — rather than templated at build time, since the page has no build
 step of its own. Update all three (`site/index.html` and `site/da/index.html`)
-whenever `package.json`'s version changes or the sizes in `CLAUDE.md`'s
+whenever `package.json`'s version changes or the sizes in `AGENTS.md`'s
 bundle-size check move.
 
 ## Building and running

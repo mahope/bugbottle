@@ -1,17 +1,8 @@
-# bugbottle
-
-[![npm](https://img.shields.io/npm/v/bugbottle)](https://www.npmjs.com/package/bugbottle)
-[![CI](https://github.com/mahope/bugbottle/actions/workflows/ci.yml/badge.svg)](https://github.com/mahope/bugbottle/actions/workflows/ci.yml)
-[![MIT](https://img.shields.io/badge/licence-MIT-blue)](https://github.com/mahope/bugbottle/blob/main/LICENSE)
+# bugbottle reference
 
 > **Actively maintained.** bugbottle is free open source under the MIT licence,
 > with no paid tier. Fixes and features are still being added, and issues and
 > pull requests are welcome.
-
-[bugbottle.dev](https://bugbottle.dev) — the page, with a live demo of the panel
-([in Danish](https://bugbottle.dev/da/)). The full reference is
-[bugbottle.dev/docs/install/](https://bugbottle.dev/docs/install/): installing,
-every framework, the server side, and every export.
 
 Headless in-app bug reports that arrive with the evidence attached.
 Your UI, your endpoint, a few kilobytes.
@@ -396,7 +387,7 @@ merged into the body — an app version, a tenant id), `headers` and
 The same state machine, as refs. `type` and `message` are writable, so
 `v-model` works on them directly.
 
-Run the [compiled Vue example](examples/vue/README.md) for a local form,
+Run the [compiled Vue example](https://github.com/mahope/bugbottle/blob/main/examples/vue/README.md) for a local form,
 receiver and browser submission smoke test.
 
 ```vue
@@ -457,7 +448,7 @@ peer dependency, so nothing about it reaches a project that does not use it.
 The same state machine, as a readable store: `$form` for the values, the
 methods on `form` for everything the reporter does.
 
-Run the [compiled Svelte example](examples/svelte/README.md) for a local form,
+Run the [compiled Svelte example](https://github.com/mahope/bugbottle/blob/main/examples/svelte/README.md) for a local form,
 receiver and browser submission smoke test.
 
 ```svelte
@@ -8230,11 +8221,11 @@ From 1.0 this list is a contract rather than a description. Semantic versioning
 applies to every name in it: **removing or renaming an export, an option or a
 `data-*` attribute needs a major version**, **adding an entry point needs a
 minor one**, and a patch changes behaviour only where the behaviour was a bug.
-The seven naming rules in `CLAUDE.md` are what the next name will be chosen by,
+The seven naming rules in `AGENTS.md` are what the next name will be chosen by,
 and `docs/api-audit-1.0.md` holds the whole surface — every export of every
 entry point, generated from the build — so a rename is visible as a diff rather
 than as a surprise. `tests/exports.test.ts` fails if the exports map, this
-section or `CLAUDE.md` stop agreeing.
+section or `AGENTS.md` stop agreeing.
 
 What is *not* frozen: the wire format grows fields rather than changing them (a
 report is validated field by field, so an older server ignores a newer one's

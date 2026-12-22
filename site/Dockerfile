@@ -49,7 +49,7 @@ COPY site/da/sammenlign.md site/da/kom-i-gang.md site/da/privatliv.md site/da/pr
 # reads the picture's own IHDR to give the `<img>` its intrinsic `width` and
 # `height`, so an `<img>` whose size it cannot measure renders without them and
 # the paragraph under it jumps once the file lands. That is the layout shift the
-# performance floor in CLAUDE.md is about, and it is invisible from here: the
+# performance floor in AGENTS.md is about, and it is invisible from here: the
 # docs stage still succeeds and the page still serves the picture, so nothing in
 # a green build says the attributes are missing. Live did exactly that between
 # 28/9 13:5x and 17:30 — `/docs/install/` answered 200 with the image and without

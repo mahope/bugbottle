@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Usage: npm run release -- patch|minor|major|<x.y.z>
 //
-// Everything a release needs, in the order CLAUDE.md lists it, so nothing is
+// Everything a release needs, in the order AGENTS.md lists it, so nothing is
 // forgotten by hand: bump package.json, move the Unreleased changelog section
 // under a dated heading, point the README install refs and the landing-page
 // stamps at the new version, rebuild dist (the CI guard refuses a stale one),

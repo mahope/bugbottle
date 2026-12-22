@@ -1032,8 +1032,8 @@ The whole public surface — every export of all twenty entry points — is
 generated from the build into `docs/api-audit-1.0.md` by
 `node scripts/api-table.mjs`, so a rename is a diff rather than a surprise;
 `tests/exports.test.ts` writes the exports map out in full and fails when it,
-the README's API section and `CLAUDE.md` stop agreeing; and the seven naming
-rules in `CLAUDE.md` are the contract the next name is chosen by rather than a
+the README's API section and `AGENTS.md` stop agreeing; and the seven naming
+rules in `AGENTS.md` are the contract the next name is chosen by rather than a
 style preference.
 
 Every migration in one table. All of them are mechanical, and nobody has to
@@ -2027,7 +2027,7 @@ Sizes (esbuild, minified + gzipped, without `html-to-image`): core 1.4 kB,
 
 The consistency release. The whole public API was read once before 1.0 —
 412 exported names across eighteen entry points — and the seven naming rules
-that came out of it are now in CLAUDE.md. Every rename ships as an alias:
+that came out of it are now in AGENTS.md. Every rename ships as an alias:
 `onError` beside `onFailure`, `maxEntries` beside `maxItems`, `store` beside
 the three store names, `endpoint` beside the webhook `url`, `MAX_SLACK_*` and
 `MAX_DISCORD_*` beside the vendor-first spellings, and every `init*` returns
@@ -2051,11 +2051,11 @@ Sizes (esbuild, minified + gzipped, without `html-to-image`): core 1.4 kB,
 
 - `docs/api-audit-1.0.md`: the whole public API read once before 1.0 freezes it
   — 412 exported bindings under 315 names across the eighteen entry points,
-  with a verdict each, the naming rules it settled (now in CLAUDE.md's
+  with a verdict each, the naming rules it settled (now in AGENTS.md's
   Conventions) and the eight issues it opened. Nothing was removed; every
   rename below kept the old name working.
 - `tests/exports.test.ts` pins `package.json#exports` to the documentation: an
-  entry point added or dropped without the README's API section and CLAUDE.md's
+  entry point added or dropped without the README's API section and AGENTS.md's
   count following it fails the suite.
 - The thirty-five exports the README never named are named — the payload and
   option types on `bugbottle`, each sink's options and result on
@@ -3355,7 +3355,7 @@ Everything else is additive.
   es with every reporter-facing string; `resolveLocale(navigator.language)`;
   `texts` and `messages` overrides on the widget, `messages` on the hook.
 - Package metadata for npm (`author`, `main`/`types` fallbacks, keywords,
-  `./package.json` export), CLAUDE.md, CONTRIBUTING, SECURITY, this
+  `./package.json` export), AGENTS.md, CONTRIBUTING, SECURITY, this
   changelog, `docs/roadmap.md` and the research behind it.
 - CI: Node 22 and 24 matrix, `npm pack --dry-run`, and a job that bundles
   every entry without `html-to-image` and fails if `bugbottle/react` exceeds

@@ -169,7 +169,7 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   the same `scripts/build-iife.mjs` from the same settings, so anything that
   makes one smaller makes the other smaller too.
 - The docs moved with the code: README section and API list, CHANGELOG under
-  Unreleased, `docs/roadmap.md`, and the layout table in CLAUDE.md when a
+  Unreleased, `docs/roadmap.md`, and the layout table in AGENTS.md when a
   file is added.
 - Any string a reporter can see goes through `src/locales.ts`, in every
   bundled language. The locale test fails on a missing key. A new control in

@@ -33,7 +33,7 @@ The schema cannot drift from the types: `scripts/build-schema.ts` generates
 
 ## The rules the audit settled
 
-These are now in CLAUDE.md's Conventions, so the next export is named by rule
+These are now in AGENTS.md's Conventions, so the next export is named by rule
 rather than by whichever module it lands in.
 
 1. **A function is a verb, a value is a noun.** `captureScreenshot`,
@@ -98,7 +98,7 @@ thing to guess about.
 
 Also landed: the three `init*` return values from rule 2, the thirty-five
 export names the README never mentioned, and `tests/exports.test.ts`, which
-fails if `package.json#exports` gains or loses an entry without CLAUDE.md's
+fails if `package.json#exports` gains or loses an entry without AGENTS.md's
 count and the README's API list following it.
 
 ## What 1.0 removed
