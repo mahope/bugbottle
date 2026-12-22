@@ -8583,4 +8583,7 @@ with nothing attached. [mahoje.dk](https://mahoje.dk) · mads@mahope.dk
 There is no paid tier and none is implied by the licence: the library, this
 documentation, the panel and the server half are the same for everybody. What
 a donation would go to, and what it would not buy, is written down on
-[bugbottle.dev/support](https://bugbottle.dev/support/).
+[bugbottle.dev/support](https://bugbottle.dev/support/). The site has a
+[privacy policy](https://bugbottle.dev/privacy/) and
+[terms](https://bugbottle.dev/terms/); bugbottle is published by Mahope,
+CVR 39413892.

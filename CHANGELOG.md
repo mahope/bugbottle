@@ -10,6 +10,11 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ### Added
 
+- A privacy policy and terms for bugbottle.dev, in English and Danish, linked
+  from every footer. Clicks on the donation, GitHub and npm links are counted
+  with the campaign they came from. The site only; nothing in the package
+  changed.
+
 - Isolated packed React 18.3.1 and 19.3.0 consumers covering mounted StrictMode
   forms, pending-delivery unmount/remount and matching TypeScript types (#156).
 
