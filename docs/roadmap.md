@@ -22,6 +22,10 @@ frames and the wider context added about 0.45 kB that every consumer pays for.
 taken and says when a report goes without one, says when the device is offline,
 suits a finger and iOS on a phone, and takes its dark accent from the host (#242).
 
+**Unreleased** — safe server defaults (#243). `fileStore` takes `maxTotalBytes`,
+500 MB unless told otherwise, and deletes the oldest reports over it; the
+receiving snippets set a rate limit.
+
 **Unreleased** — the panel and the area overlay are styled under a
 Content-Security-Policy without `'unsafe-inline'`, checked in a real Chrome (#241).
 
@@ -43,6 +47,9 @@ forms, pending-delivery cleanup, remount and matching TypeScript types (#156).
 
 **Unreleased** — form reset and destroy detach pending submissions while
 preserving original delivery and queue ownership; Svelte adapter coverage (#133).
+
+**Unreleased** — report mails as a designed HTML layout with a text version,
+one template shared by the Resend and SMTP sinks (#246).
 
 **Unreleased** — overlapping headless form submissions share one delivery
 attempt and result, preventing duplicate sends and queue entries (#132).

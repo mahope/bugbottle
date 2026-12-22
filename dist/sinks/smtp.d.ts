@@ -25,7 +25,7 @@
  * (STARTTLS) and RFC 4954 (AUTH) on 2026-09-08.
  */
 import { type ConnectionOptions } from "node:tls";
-import { type MarkdownOptions } from "../markdown.ts";
+import type { MarkdownOptions } from "../markdown.ts";
 import { type Locale } from "../locales.ts";
 import { type ChatSinkContext, type UrlFrom } from "./chat.ts";
 /** How long any single phase may take before the connection is given up on. */
@@ -96,7 +96,7 @@ export type SmtpSinkOptions = {
     tls?: ConnectionOptions;
     /** Wording of subject and intro. Default English. */
     locale?: Locale;
-    /** Where you stored the screenshot. Linked from the facts table. */
+    /** Where you stored the screenshot. Linked from the mail. */
     screenshotUrl?: string;
     /** Picks the screenshot address out of the report, when it travels there. */
     screenshotUrlFrom?: UrlFrom;
@@ -131,11 +131,12 @@ export declare function foldHeader(name: string, value: string): string;
 export declare function dotStuff(text: string): string;
 /**
  * The RFC 5322 message: headers, then a `multipart/alternative` of the report
- * as text and the same report labelled as Markdown.
+ * as text, the same report labelled as Markdown, and the HTML when there is one.
  *
- * The two parts carry nearly the same bytes, which is the point — a mail
- * client shows the plain one and a tool that fetches the mail back out gets
- * the Markdown with its table syntax intact and no intro line in front of it.
+ * The first two carry nearly the same bytes, which is the point — a client
+ * without HTML shows the plain one and a tool that fetches the mail back out
+ * gets the Markdown with its table syntax intact and no intro line in front of
+ * it. The HTML is last because RFC 2046 §5.1.4 puts the preferred part there.
  */
 export declare function buildMessage(input: {
     from: string;
@@ -143,6 +144,8 @@ export declare function buildMessage(input: {
     subject: string;
     intro: string;
     markdown: string;
+    /** The same report as an HTML document, sent as the preferred part. */
+    html?: string | undefined;
     replyTo?: string | undefined;
     date?: Date;
     id?: string;

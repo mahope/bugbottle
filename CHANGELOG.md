@@ -10,6 +10,24 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ### Changed
 
+- Report mails from `sendReportEmail` and `smtpSink` are a designed HTML mail
+  with a text version, from one shared template: the message, the screenshot,
+  the environment and the console, readable at 360 px and in dark mode, with
+  the message as the inbox preview. Resend shows an attached screenshot inside
+  the mail, a stored one is a "View screenshot" button, and `buildMessage`
+  takes an optional `html`. Long lists are shortened until the HTML is under
+  the size Gmail cuts a mail off at, counted in bytes. A server bundle that
+  imports either sink grows by about 3 kB gzipped, to 9.4 and 12.3 kB (#246).
+
+- **`fileStore` now keeps at most 500 MB by default**, on top of the 2000
+  reports. A directory already over that loses its oldest reports, pictures
+  included, on the first write or `prune()` after the upgrade. Set
+  `maxTotalBytes` higher first to keep them, or to `0` for no byte limit
+  (`MAX_TOTAL_BYTES` in `examples/inbox`). `maxReports: 0` no longer keeps
+  everything on its own: it switches off the count, not the bytes (#243).
+- The `fileStore` snippets in the README and the documentation set
+  `rateLimit: { limit: 20, windowMs: 60_000 }`, so a pasted endpoint is a limited
+  one. `handleReport` itself still has no limit unless you ask for one (#243).
 - The README is a quickstart of about 8 kB: install, the panel, the script tag
   and the receiving route, with links into the documentation for the rest. The
   reference it used to carry lives in `docs/reference.md`, still the one source
@@ -18,6 +36,10 @@ attribute needs a major version, and a new entry point needs a minor one.
 - The contributor guide is now `AGENTS.md` (#240).
 
 ### Added
+
+- `maxTotalBytes` on `fileStore`: how much the reports may weigh together, JSON
+  and pictures both. Over it the oldest are deleted, and the newest is always
+  kept (#243).
 
 - A test that follows every link on the site and from the README into it, and a
   documentation build that fails on an `#anchor` no page holds (#240).

@@ -375,6 +375,8 @@ const reports = fileStore({
   dir: reportsDir,
   /** How many reports the directory holds before the oldest are deleted. */
   maxReports: Number(process.env.MAX_REPORTS ?? 2000),
+  /** How many bytes they may take up together, pictures included. */
+  maxTotalBytes: Number(process.env.MAX_TOTAL_BYTES ?? 500_000_000),
   /**
    * How long a report is kept, in days. Off by default: how long you may hold
    * somebody's screenshot is your obligation to work out, not this example's
@@ -388,9 +390,9 @@ const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
  * Retention: everything past `RETENTION_DAYS`, then everything past
- * `MAX_REPORTS`, JSON and picture together.
+ * `MAX_REPORTS` or `MAX_TOTAL_BYTES`, JSON and picture together.
  *
- * The cap already runs on every write, so what the schedule adds is the age:
+ * The caps already run on every write, so what the schedule adds is the age:
  * an inbox nobody has posted to for a month must still be empty at the end of
  * it, and that only happens if something runs with no request to trigger it.
  * Once at start, because a process that keeps restarting would otherwise never

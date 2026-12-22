@@ -10,7 +10,7 @@
  * Server-only, like everything under `bugbottle/server` — a key that reaches
  * the browser is a key that has been given away.
  */
-import { type MarkdownOptions } from "../markdown.ts";
+import type { MarkdownOptions } from "../markdown.ts";
 import { type Locale } from "../locales.ts";
 import { type FetchLike } from "./error.ts";
 import { type UrlFrom } from "./chat.ts";
@@ -33,7 +33,7 @@ export type SendReportEmailOptions = {
     fetch?: FetchLike;
     /** Cancels the request and response-body read. */
     signal?: AbortSignal;
-    /** Decoded PNG bytes from `decodeScreenshotDataUrl`, attached as a file. */
+    /** Decoded PNG bytes from `decodeScreenshotDataUrl`, attached and shown in the mail. */
     screenshot?: Uint8Array;
     /**
      * Where you stored the screenshot, linked from the mail. A separate thing
@@ -57,9 +57,9 @@ export type SendReportEmailResult = {
  * on anything but a 2xx, and lets network failures from `fetch` propagate as
  * they are.
  *
- * The body is the Markdown itself, plus a minimal HTML version — no template
- * engine, no inlined CSS. Mail clients render a preformatted block fine, and
- * the plain text stays the thing people actually read.
+ * The text body is the Markdown itself; the HTML beside it is the layout in
+ * `email.ts`, which the SMTP sink sends too. A `screenshot` is attached and
+ * shown inside the mail.
  */
 export declare function sendReportEmail(report: unknown, options: SendReportEmailOptions): Promise<SendReportEmailResult>;
 //# sourceMappingURL=resend.d.ts.map
