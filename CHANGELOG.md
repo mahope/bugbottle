@@ -8,6 +8,17 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ## Unreleased
 
+### Upgrade notes
+
+- `fileStore` has a limit of 500 MB by default. To keep everything, set
+  `maxTotalBytes: 0` and `maxReports: 0`. A directory that is already over the
+  limit when you upgrade loses nothing: the store warns and waits for you to set
+  `maxTotalBytes`.
+- `maxReports: 0` alone no longer keeps everything.
+- `examples/inbox` does not start when `MAX_REPORTS`, `MAX_TOTAL_BYTES` or
+  `RETENTION_DAYS` is empty or not a plain number. Remove the line to use the
+  default.
+
 ### Changed
 
 - bugbottle.dev loads its stylesheets, scripts and fonts from names that carry a
