@@ -94,8 +94,7 @@ together:
   `MAX_TOTAL_BYTES=0` switches it off; with both caps off, the disk is yours to
   watch. Leave it unset and a directory that already holds more than 500 MB when
   the inbox starts loses nothing for its size: the log gets one warning per
-  start, which names the `fileStore` option `maxTotalBytes`, and
-  `MAX_TOTAL_BYTES` is how you set it here. A number you set always applies.
+  start, which says to set `MAX_TOTAL_BYTES`. A number you set always applies.
 - **`RETENTION_DAYS`** — unset, so off — is how long a report is kept. With it
   set, everything that arrived longer ago than that is deleted **when the inbox
   starts and once an hour after that**. It is a schedule rather than a write

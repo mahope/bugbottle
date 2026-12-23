@@ -329,7 +329,7 @@ test("without MAX_TOTAL_BYTES a directory already over 500 MB is kept, with a wa
   try {
     await post(running.origin, "Something new");
     assert.ok((await readdir(dir)).includes(`${old}.png`), "the old report is still there");
-    await until(async () => stderr.includes("maxTotalBytes"), "no warning was printed");
+    await until(async () => stderr.includes("MAX_TOTAL_BYTES"), "no warning was printed");
   } finally {
     await stop(running, true);
   }

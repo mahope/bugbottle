@@ -54,7 +54,8 @@ a minute the answer is `429` and nothing is stored; the count is shared by every
 visitor until you
 [say how to tell them apart](https://bugbottle.dev/docs/receiving-a-report/).
 Past 2000 reports or 500 MB, `fileStore` deletes the oldest reports, pictures
-included, to make room for the new one.
+included, to make room for the new one. A directory already over 500 MB at the
+start is not trimmed for its size until you set `maxTotalBytes`.
 
 The same function works wherever you speak the web `Request`:
 Next.js, Hono, Cloudflare Workers, Bun. For

@@ -247,10 +247,14 @@ export function fileStore(options: FileStoreOptions): FileStore {
    *
    * Those reports were stored before anybody had heard of the limit, and an
    * upgrade is not permission to delete them. It is decided once, from the
-   * first walk, and nothing is written down for the next run: a directory the
-   * limit applies to is kept inside it, so one that is over it at the start is
-   * one the limit has not been applied to, and a restart comes to the same
-   * answer by looking.
+   * first walk, and nothing is written down for the next run, because a restart
+   * comes to the same answer by looking.
+   *
+   * Looking cannot tell every case apart. A write lands before the cap deletes
+   * for it, so a process that dies in between, or a delete that fails, can leave
+   * a directory the limit did apply to just over it. The next start then lifts
+   * the limit there as well. That errs towards keeping reports, and the warning
+   * says so.
    */
   function spareExisting(): void {
     if (options.maxTotalBytes != null || totalBytes <= DEFAULT_MAX_TOTAL_BYTES) return;
@@ -260,7 +264,8 @@ export function fileStore(options: FileStoreOptions): FileStore {
       `bugbottle fileStore: ${dir} holds ${megabytes(totalBytes)} of reports (${totalBytes} bytes), ` +
         `over the built-in limit of ${megabytes(DEFAULT_MAX_TOTAL_BYTES)}. ` +
         "No report is deleted for its size, and the directory can keep growing. " +
-        "Set maxTotalBytes to the number of bytes to keep, which deletes the oldest reports " +
+        "Set maxTotalBytes (MAX_TOTAL_BYTES in examples/inbox) to the number of bytes to keep, " +
+        "which deletes the oldest reports " +
         "over it, or to 0 for no byte limit.",
     );
   }

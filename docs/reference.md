@@ -117,7 +117,8 @@ answer is `429` and nothing is stored; the count is shared by every visitor
 until you say how to tell them apart, with `remoteAddress` or `trustProxy` in
 [Receiving a report](#receiving-a-report). Past 2000 reports or 500 MB,
 `fileStore` deletes the oldest reports, pictures included, to make room for the
-new one.
+new one. A directory already over 500 MB at the start is not trimmed for its size
+until you set `maxTotalBytes`.
 
 `export async function POST` is a Next.js route handler, a Hono handler minus
 the `app.post`, a Cloudflare Worker and a Bun route. The same file compiles
@@ -6686,7 +6687,9 @@ holds more than that when the store first reads it and you have not set
 `console.warn` per start with the size, the limit and what to set, and the
 directory can keep growing until you do; `maxReports` still applies. The store
 keeps no record of this: each start looks at the directory again, so once it is
-back under 500 MB the next start applies the limit. A `maxTotalBytes` you set
+back under 500 MB the next start applies the limit. It also means that a process
+stopped between a write and the deletion that follows can leave a directory just
+over the limit, and the next start then lifts it. A `maxTotalBytes` you set
 always applies, on the first write or `prune()`.
 
 `screenshots: false` keeps the JSON and never writes a picture at all.
