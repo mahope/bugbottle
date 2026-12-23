@@ -397,12 +397,13 @@ would notice.
 
 ```bash
 npm run build && npm run build:docs
-npm run a11y     # the panel audit, then this one
+npm run a11y     # the panel audit, this one, then landing-check.mjs
 ```
 
-CI runs exactly that. The `browser` job in `.github/workflows/ci.yml` builds,
-generates the pages and runs `npm run a11y` and `npm run smoke:annotate` in the
-Chrome the `ubuntu-latest` image ships, so a stylesheet or a header that breaks
+CI runs exactly that, split over five runners. The `browser` job in
+`.github/workflows/ci.yml` takes the pages from the `build` job and runs the
+panel audit with `npm run smoke:annotate`, this one in three parts with
+`--shard 1/3` to `3/3`, and `scripts/landing-check.mjs`, in the Chrome the `ubuntu-latest` image ships, so a stylesheet or a header that breaks
 a page is caught on the pull request rather than by whoever remembers. The axe
 reports are uploaded as an artifact when the job fails. Chrome is found by
 `scripts/chrome.mjs` — `CHROME_BIN`, `CHROME_PATH`, then the usual Linux, macOS
@@ -777,7 +778,9 @@ checkout, install the tarball in a scratch project and bundle each entry with th
 recipe in `ci.yml`, then change the figures and the caption together, in both
 pages. The scratch `package.json` must not say `"type": "commonjs"`, which npm 11
 writes: esbuild then wraps the entries that start a recorder and adds about 120
-bytes to each. A kB is 1024 bytes. The README, `docs/reference.md`,
+bytes to each. A kB is 1024 bytes. An entry `npm run check:sizes` measures gets
+the number that script prints, and the `bugbottle` row is its `hello` bundle: the
+console recorded and a report sent. The README, `docs/reference.md`,
 `compare.md`, `da/sammenlign.md`, `self-hosted.md` and `support.md` repeat some
 of the figures and move with them.
 

@@ -48,7 +48,7 @@ import { initConsoleBuffer, buildReport, sendReport } from "https://cdn.jsdelivr
   optional ready-made panel, 13.0 kB; the picture annotator 1.4 kB on top of it,
   and only for the applications that ask for it;
   breadcrumbs 1.3 kB; the network log
-  1.2 kB; the timings and storage snapshot 1.2 kB; the offline queue 2.1 kB;
+  1.2 kB; the timings and storage snapshot 1.2 kB; the offline queue 2.0 kB;
   shake-to-report 0.7 kB;
   the everything script tag, 27.2 kB, and the slim one 23.8 kB. `html-to-image`
   is only pulled in by the module that imports it, and downloaded with the first
@@ -4206,7 +4206,7 @@ without reopening throws on every transaction afterwards and is memory-only for
 good.
 
 It is a separate entry point because the default must not pay for it:
-`bugbottle/queue` is about 2.1 kB and this is another 0.6 kB, only for those
+`bugbottle/queue` is about 2.0 kB and this is another 0.6 kB, only for those
 who ask for it. A browser with no IndexedDB at all makes the queue memory-only,
 and the reports are still sent.
 
@@ -7303,7 +7303,7 @@ The eleven at a glance, before the prose walks through them one by one:
 |---|---|---|---|---|---|---|
 | Resend | `sendReportEmail` | An API key and a verified sender | Shown in the mail and attached as `screenshot.png`, from the bytes you pass | No | An email | 9.4 kB |
 | SMTP | `smtpSink`, `sendReportSmtp` | A host, a port and an account | A link, from `screenshotUrl` | Yes — any mail server you can reach | An email | 12.3 kB |
-| Webhook | `sendReportWebhook` | A URL, and headers if it wants them | Whatever the report carried: `json` passes it through untouched | Yes — the endpoint is yours | A POST of the report plus its Markdown | 5.0 kB |
+| Webhook | `sendReportWebhook` | A URL, and headers if it wants them | Whatever the report carried: `json` passes it through untouched | Yes — the endpoint is yours | A POST of the report plus its Markdown | 4.9 kB |
 | Slack | `slackSink` | An incoming-webhook URL | A link, in an `image` block | No | A Block Kit message | 2.5 kB |
 | Discord | `discordSink` | A webhook URL | A link, as the embed's image | No | One embed, coloured by report type | 2.5 kB |
 | Teams | `teamsSink` | A Workflows webhook URL | A link, in an `Image` element | No | An Adaptive Card | 3.0 kB |

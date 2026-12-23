@@ -20,8 +20,8 @@ Node 22 or newer is needed to run the tests (they run the TypeScript source
 directly with `--experimental-strip-types`). Consumers of the package only
 need Node 18.
 
-The reusable `min-node-smoke.yml` workflow builds on Node 22, then packs and
-installs the tarball in a temporary consumer outside the checkout on Node 18.
+The reusable `min-node-smoke.yml` workflow takes the dist CI built on Node 22,
+then packs and installs the tarball in a temporary consumer outside the checkout on Node 18.
 It installs no peers or development dependencies and runs emitted JavaScript
 through every dependency-free public entry (including the type-only Svelte
 adapter), resolves both JSON contracts, and checks `handleReport` rejection,
@@ -209,7 +209,11 @@ release separately. Gate fixtures run with `node --experimental-strip-types
 
 ## What CI runs
 
-`.github/workflows/ci.yml` requires these checks for a pull request:
+`.github/workflows/ci.yml` requires these checks for a pull request. A new push
+to the pull request cancels the run it replaces.
+
+- **Build** — `npm run build` and `npm run build:docs`, once. The other jobs that
+  need `dist/` or the generated site download them from here.
 
 - **Minimum Node consumer** — the isolated Node 18 tarball smoke described above,
   also required by the release workflow before publishing.
@@ -217,17 +221,22 @@ release separately. Gate fixtures run with `node --experimental-strip-types
 - **Packed React 18 and 19 StrictMode consumers** — mounted forms and strict
   TypeScript consumers against isolated tarball installs, as described above.
 
-- **Node 22 / Node 24** — `npm run typecheck`, `npm test`, `npm run build`,
-  `npm run build:docs`, `npm run check:dist` (the committed `dist/` is both
-  current and complete), and `npm pack --dry-run`.
-- **Bundles without html-to-image** — packs the tarball, installs it in a
+- **Node 22 / Node 24** — `npm run typecheck` and `npm test`, with
+  `FUZZ_ITERATIONS=2000`. The fuzz test runs 200 without it.
+- **Bundles without html-to-image** — lints the OpenAPI document, runs
+  `npm run check:sizes`, `npm run check:dist` (the committed `dist/` is both
+  current and complete) and `npm pack --dry-run`, then packs the tarball,
+  installs it in a
   scratch project that has no `html-to-image`, bundles every entry point with
   esbuild and weighs each against its budget, and greps the server bundle for
   DOM globals.
-- **Browser audits** — builds, generates the site, then runs `npm run a11y`
+- **Browser audits** — five jobs, the panel, three parts of the site
+  (`node scripts/a11y-site.mjs --shard 1/3`) and the landing pages' first screen
+  (`node scripts/landing-check.mjs`), that together run `npm run a11y`
   (axe over the panel's eleven states and the site's forty-two page-and-scheme
   runs, with the real security headers served, plus the reduced-motion duration
-  check on both) and `npm run smoke:annotate`
+  check on both, then the install command, the hero's button and the 44x44
+  targets on both landing pages) and `npm run smoke:annotate`
   (the blur destroyed the pixels it covered), plus `npm run smoke:region`
   (scrolled area and element PNG pixels at DPR 1 and 2) and `npm run smoke:csp`
   (the panel and the overlay styled under a policy without `'unsafe-inline'`),
