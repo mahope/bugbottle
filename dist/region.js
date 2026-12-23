@@ -342,6 +342,7 @@ async function shoot(render, selection, mode, options, selector) {
                 pixelRatio: chooseRegionPixelRatio(box.width, box.height, window.devicePixelRatio || 1),
             });
     };
+    measured.load = render.load;
     const region = { mode, rect: selection.rect, viewport: selection.viewport };
     if (selector)
         region.selector = selector;

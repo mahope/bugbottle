@@ -12,8 +12,8 @@
  *
  * It is deliberately not part of `npm run check`: it installs from the network
  * and takes about a minute, and the sizes only need refreshing when a sink
- * changes or a release is being prepared. Paste the printed rows into the
- * documentation table and move the date on the line under it.
+ * changes or a release is being prepared. The table itself is held to the build
+ * by `scripts/sizes.mjs`; this is the same column measured on the packed tarball.
  *
  * The recipe is the one in `.github/workflows/ci.yml` — the same esbuild
  * version, `--bundle --minify --format=esm --platform=node`, gzip over the

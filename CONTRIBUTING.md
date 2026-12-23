@@ -88,6 +88,8 @@ release separately. Gate fixtures run with `node --experimental-strip-types
 - The client entry points stayed small. Pack, install the tarball in a scratch
   project without `html-to-image`, and bundle `bugbottle/react` with esbuild.
   It should build, and the budgets CI enforces are: bare core 1.5 kB gzipped,
+  2560 bytes with `sendReport`, `bugbottle/html-to-image` under 300 bytes with its
+  library split off,
   `bugbottle/react` 6272 bytes, `bugbottle/ui` 13440 bytes, `bugbottle/annotate` 2048
   bytes, `bugbottle/region` 6144 bytes, `bugbottle/breadcrumbs`
   1.5 kB, `bugbottle/network` 1330 bytes, `bugbottle/perf` 1536 bytes,
@@ -99,11 +101,10 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   what matters is that nothing imports it,
   `bugbottle/vue`, `bugbottle/svelte` and `bugbottle/solid` 1.5 kB each *over* a bundle of
   `buildReport`/`sendReport`/`captureScreenshot`/`pickElement` (the adapters
-  are small; the core they share is not), `dist/bugbottle.js` 27904 bytes and
-  `dist/bugbottle.slim.js` 24448 bytes (the current CI limit; #242's
-  wait for the screenshot, touch sizes and three strings in eight languages
-  measure 27832/24381 bytes for the full/slim bundles
-  with `gzip -c` on Linux). 1.1's area and element modes took the
+  are small; the core they share is not), `dist/bugbottle.js` 28160 bytes and
+  `dist/bugbottle.slim.js` 24704 bytes (the current CI limit; they measure
+  27839/24387 bytes with `gzip -c` on Linux, and #244 left about 300 free in
+  each on purpose). 1.1's area and element modes took the
   panel and both script tags up by about half a kilobyte and one kilobyte
   respectively, for three buttons and five strings in eight languages. The
   panel and the script tag grew with the accessibility pass, and everything
@@ -198,12 +199,12 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   linked, whether a self-hosted instance works, what one report becomes, and
   what a server bundle importing only that sink weighs. `tests/exports.test.ts`
   fails when a sink has no row or a row names an export that does not exist,
-  but it cannot check that the sizes are still true: run
-  `node scripts/measure-sinks.mjs` after `npm run build` and paste the numbers,
-  moving the date on the line under the table. That script packs the package,
-  installs the tarball and bundles one entry per sink with the pinned esbuild,
-  so it wants the network and about a minute; it is not part of
-  `npm run check` for that reason.
+  and `npm run check:sizes` when the size is off.
+- A size in the README or the documentation is a claim in `scripts/sizes.mjs`,
+  so it is checked against the build. After `npm run build`,
+  `npm run check:sizes -- --write` puts the measured numbers in. It needs the
+  `gzip` program on the PATH, and so does `npm run check`; on Windows, run them
+  from Git Bash. The two landing pages are not covered.
 - `CHANGELOG.md` has a line under *Unreleased*.
 
 ## What CI runs

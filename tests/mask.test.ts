@@ -479,3 +479,62 @@ test("a render that never answers times out, puts the page back and lets the nex
   assert.equal(secondSaw, "•••••••");
   assert.equal(field().value, "hunter2");
 });
+
+test("a renderer's library is loaded before the page is masked", async () => {
+  const root = page(`<input value="hunter2">`);
+  const seen: string[] = [];
+  let loaded!: () => void;
+  const render = Object.assign(
+    async () => {
+      seen.push(field().value);
+      return "data:image/png;base64,AAAA";
+    },
+    { load: () => new Promise<void>((resolve) => (loaded = resolve)) },
+  );
+  const shot = captureScreenshot(render, { root, maxDataUrlLength: 1_000_000 });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(field().value, "hunter2", "readable while the library is on its way");
+  assert.deepEqual(seen, []);
+  loaded();
+  await shot;
+  assert.deepEqual(seen, ["•••••••"], "masked for the render");
+  assert.equal(field().value, "hunter2");
+});
+
+// Only the capture's half: it calls `load` every time. Whether a second call
+// can succeed is up to `load`, and a browser may remember a failed `import()`;
+// `scripts/csp-smoke.mjs` runs the real renderer with its download refused.
+test("a load that fails rejects the capture without masking, and the next capture calls it again", async () => {
+  const root = page(`<input value="hunter2">`);
+  let loads = 0;
+  const render = Object.assign(async () => "data:image/png;base64,AAAA", {
+    load: async () => {
+      loads += 1;
+      if (loads === 1) throw new Error("offline");
+    },
+  });
+  const opts = { root, maxDataUrlLength: 1_000_000 };
+  await assert.rejects(captureScreenshot(render, opts), /offline/);
+  assert.equal(field().value, "hunter2");
+  assert.equal(await captureScreenshot(render, opts), "data:image/png;base64,AAAA");
+});
+
+test("the time reported for a capture leaves out the wait for the library", async (t) => {
+  let clock = 0;
+  t.mock.method(performance, "now", () => clock);
+  const root = page(`<input value="hunter2">`);
+  const render = Object.assign(
+    async () => {
+      clock += 40;
+      return "data:image/png;base64,AAAA";
+    },
+    { load: async () => void (clock += 5_000) },
+  );
+  let ms = -1;
+  await captureScreenshot(render, {
+    root,
+    maxDataUrlLength: 1_000_000,
+    onCapture: (info) => (ms = info.ms),
+  });
+  assert.equal(ms, 40);
+});

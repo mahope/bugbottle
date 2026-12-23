@@ -5,22 +5,25 @@ Short version. The reasoning is in `research-features.md` and
 
 Guiding rule, borrowed from Sentry: every addition is a tree-shakeable module
 you import, never a boolean flag in the core. CI enforces the budgets: the
-bare core under 1.5 kB gzipped, `bugbottle/react` under 6272 bytes,
-`bugbottle/ui` under 13440 bytes, `bugbottle/annotate` under 2 kB, `bugbottle/region` under 6 kB, `bugbottle/breadcrumbs` under
+bare core under 1.5 kB gzipped and 2.5 kB with `sendReport`, `bugbottle/html-to-image`
+under 300 bytes before its first capture, `bugbottle/react` under 6272 bytes, `bugbottle/ui`
+under 13440 bytes, `bugbottle/annotate` under 2 kB, `bugbottle/region` under 6 kB, `bugbottle/breadcrumbs` under
 1.5 kB, `bugbottle/network` under 1.3 kB, `bugbottle/queue` under 2112 bytes,
 `bugbottle/queue-idb` under 1024 bytes,
 `bugbottle/perf` under 1.5 kB, `bugbottle/triggers` under 1.3 kB,
 `bugbottle/vue`, `bugbottle/svelte` and `bugbottle/solid` under 1.5 kB each
 over the shared core, `bugbottle/sign` under 512 bytes, `bugbottle/shake` under
 768 bytes, `bugbottle/rrweb` under 1024 bytes, the script-tag build under
-27904 bytes and its slim twin under 24448. The core budget was 1 kB until 0.6, when stack
+28160 bytes and its slim twin under 24704. The core budget was 1 kB until 0.6, when stack
 frames and the wider context added about 0.45 kB that every consumer pays for.
 
 ## Already shipped
 
 **Unreleased** — the landing pages put install, star, the WordPress plugin and
 the Marketplace action on the first screen, and their version, date and script
-tag are held to `package.json` and the changelog by a test (#247).
+tag are held to `package.json` and the changelog by a test (#247);
+the screenshot library is downloaded on the first capture, and
+the sizes in the README and the documentation are checked against the build (#244).
 
 **Unreleased** — the panel's Send waits for a screenshot that is still being
 taken and says when a report goes without one, says when the device is offline,
