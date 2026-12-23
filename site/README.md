@@ -9,7 +9,7 @@ getting-started page at `/da/kom-i-gang/`, and the site's own privacy policy
 and terms at `/privacy/` and `/terms/`, in Danish at `/da/privatlivspolitik/`
 and `/da/vilkaar/`. The
 landing pages are static HTML written by hand; the documentation, the
-changelog, the comparison, `sitemap.xml` and `robots.txt` are generated when
+changelog, the comparison, `sitemap.xml`, `robots.txt` and `llms.txt` are generated when
 the image is built. No framework and no cookies, and one external host: the
 self-hosted Umami visit counter on `stats.mahoje.dk`. The two typefaces are
 served from this host and the favicon is an inline SVG.
@@ -17,6 +17,7 @@ served from this host and the favicon is an inline SVG.
 | File | Role |
 |---|---|
 | `index.html` | English page |
+| `404.html` | What nginx answers a missing address with, status 404. English, with a link to the Danish front page |
 | `da/index.html` | Danish page — same structure, same sections, written for a Danish reader rather than translated |
 | `style.css` | Shared by every page. Colour tokens on `:root`, redefined once for dark mode |
 | `docs.css` | The documentation pages only, loaded after `style.css` and leaning on its tokens |
@@ -35,15 +36,14 @@ served from this host and the favicon is an inline SVG.
 | `privacy/`, `terms/`, `da/privatlivspolitik/`, `da/vilkaar/` | **Generated, never committed.** The four pages above |
 | `compare/`, `da/sammenlign/`, `da/kom-i-gang/`, `da/privatliv/` | **Generated, never committed.** The four pages above, rendered by `scripts/build-docs.mjs`; see "The comparison", "Kom i gang" and "Privatliv" below |
 | `docs/changelog/` | **Generated, never committed.** `CHANGELOG.md` rendered by the same script; see "The changelog" below |
-| `sitemap.xml`, `robots.txt` | **Generated, never committed.** Written by the same script; see "The sitemap and robots.txt" below |
-| `panel.png` | A real capture of the panel open on this page, in the hero. See "The hero screenshot" below |
-| `panel-narrow.png` | The same capture clipped to the panel alone, used by the hero below 48rem |
-| `panel-da.png`, `panel-da-narrow.png` | The same pair from `/da/`, where the panel is in Danish |
+| `sitemap.xml`, `robots.txt`, `llms.txt` | **Generated, never committed.** Written by the same script; see "The sitemap, robots.txt and llms.txt" below |
+| `panel-narrow.webp`, `panel-narrow.png` | A real capture of the panel, whole, in the hero, and the PNG fallback the README points at. See "The hero screenshot" below |
+| `panel-da-narrow.webp`, `panel-da-narrow.png` | The same pair from `/da/`, where the panel is in Danish |
 | `og.svg` | Source of the OpenGraph picture. Not served |
 | `og.png` | 1200x630, rendered from `og.svg`; `og:image` on both pages |
-| `nginx.conf` | Replaces `conf.d/default.conf`: `/health`, caching, gzip, and the `301` from the alias host; see "The two hosts" below |
+| `nginx.conf` | Replaces `conf.d/default.conf`: `/health`, caching, gzip, the 404 page, and the `301` from the alias host; see "Caching" and "The two hosts" below |
 | `security-headers.conf` | The security headers, in one file because nginx does not merge them. Copied to `/etc/nginx/snippets/` and included by every block in `nginx.conf`; see "The security headers" below |
-| `Dockerfile` | A `node:22-alpine` stage that generates `docs/`, then `nginx:alpine` plus these files and `dist/` |
+| `Dockerfile` | A `node:22-alpine` stage that generates `docs/`, a second one that puts the docroot together with `dist/` and hashes the asset names, then `nginx:alpine` serving it |
 
 ## The sections of the landing pages
 
@@ -53,7 +53,7 @@ rather than on a page that is missing it:
 
 | Section | What it is for | Ground |
 |---|---|---|
-| `hero` | The sentence, the panel screenshot, the release stamp | `--surface` |
+| `hero` | The sentence, the install command, the star and the two other ways to get it, the panel screenshot, the release stamp | `--surface` |
 | `specs` | Eight terms and what each one means: what the library does, and what it leaves to you | `--paper` |
 | `start` | The three ways in, the inbox, and the size table | `--surface` |
 | `demo` | The real panel and the payload it would have posted | `--paper` |
@@ -125,6 +125,18 @@ Nothing is sent anywhere, and no endpoint exists on the host.
 `mountBugbottle` takes that `fetch` option for exactly this reason; it is
 passed straight through to `sendReport`.
 
+`demo.js` imports the panel when it is needed rather than with the page. On a
+desktop that is at once, because the corner button is on the first screen; on a
+phone it is when the hero's buttons leave the screen or one of the two "Open
+the panel" buttons is pressed. The one in the hero is a link to `#demo`, so it
+goes somewhere without JavaScript too; with it, the panel opens over the demo.
+When the network drops one of the panel's files the reader still lands on the
+demo, and the next press gets the panel. Chrome 159 fetches a failed module
+again when it is asked to. A browser that remembers the failure for as long as
+the document lives does not, and for that one `demo.js` reloads the page at
+`#demo-open`, the hash that opens the panel as the page loads, once every file
+can be reached. `scripts/landing-check.mjs` tests both.
+
 ### The picture the demo draws
 
 `html-to-image` is not loaded here and never will be: a public page has nowhere
@@ -151,38 +163,33 @@ it now", is true of a capture and would not be true here.
 
 ## The hero screenshot
 
-`panel.png` is a real capture, not an illustration: the panel open on the
-landing page, message filled in, an element pointed at, taken headless at 2x
+`panel-narrow.webp` is a real capture, not an illustration: the panel open on
+the landing page, message filled in, an element pointed at, taken headless at 2x
 with the global `puppeteer-core` and Chrome. `scripts/capture-panel.mjs` is
 that procedure written down — it serves `site/` with `/dist/` mapped to the
-repository's build, exactly as nginx does, drives the real panel, and clips
-two frames out of one capture:
+repository's build, exactly as nginx does, drives the real panel, and clips it:
 
 ```bash
 npm run build        # the demo runs the real dist/
 npm run shot:panel
 ```
 
-It stands the panel over the **demo section** rather than over the hero. The
-picture ends up in the hero, so capturing there photographs the previous copy
-of itself down the left edge; the demo section is also where the panel
-belongs, and its flat plate keeps the file small. Both pictures carry
-`width`/`height` on the element so the hero does not shift while they load,
-and the script fails if either passes 150 kB.
+The panel is shown whole and alone. The page behind it is hidden for the
+shutter, because a crop with the page in it cuts words in half, and half a word
+beside the panel reads as a broken picture. It is set in the page's own face
+rather than `system-ui`, so it looks the same whichever machine takes it.
 
-There are two of them because a phone cannot use the wide one. The `<img>`
-sits inside a `.shot-frame`, which is what reserves the space: on a desktop
-the frame owns the ratio and `panel.png` fills it with `object-fit: cover`
-anchored to its right edge, so the crop comes off the left, where there is
-only page behind the panel at a size nobody can read. At 342 points across,
-that crop leaves the panel too small to read, so below 48rem a `<source>`
-hands the frame `panel-narrow.png` — the same capture clipped to the panel
-alone — and the frame takes that picture's own proportions instead.
+One picture serves every width: the panel is a phone-sized thing, and the
+frame shows it at its own proportions. It is written as WebP and as an indexed
+PNG for a browser without WebP; the PNG is also the file the README and the
+documentation point at, which is why it keeps the name `panel-narrow.png`. The
+script fails if a file passes 50 kB, and `tests/landing-page.test.ts` holds the
+committed files to the same limit and the `width`/`height` in the pages to the
+file, so the hero does not shift while it loads.
 
-There are four files rather than two because the panel on `/da/` is in Danish.
-An English panel in the Danish hero would be a picture of a different product,
-so the script shoots both pages and writes `panel-da.png` and
-`panel-da-narrow.png` beside the English pair.
+The panel on `/da/` is in Danish. An English panel in the Danish hero would be a
+picture of a different product, so the script shoots both pages and writes
+`panel-da-narrow` beside the English pair.
 
 Re-run the script whenever the panel's own look changes. Nothing keeps the
 pictures in sync automatically, and a hero showing a panel the library no
@@ -370,8 +377,8 @@ included, parsed straight out of `site/security-headers.conf` — and runs the p
 `axe-core` over both landing pages, the English landing page again with the
 demo's panel open and the picture editor over it, the documentation index, one
 deep documentation page, the documentation index again with the search field
-holding results, the theme playground with a control moved, the two comparison pages, the Danish getting-started page, both halves of the privacy checklist, the changelog, the support page, the policy and the terms in both languages, and the landing page and the deep documentation page once more under `prefers-reduced-motion: reduce`,
-in **both colour schemes** — forty runs. Five of those runs are states rather than pages. The
+holding results, the theme playground with a control moved, the two comparison pages, the Danish getting-started page, both halves of the privacy checklist, the changelog, the support page, the policy and the terms in both languages, the 404 page, and the landing page and the deep documentation page once more under `prefers-reduced-motion: reduce`,
+in **both colour schemes** — forty-two runs. Five of those runs are states rather than pages. The
 search state is a click, a word typed and a wait for the
 list: the results are drawn from JavaScript and nothing else on the site would
 notice a link with no accessible name in them. The annotator state opens the
@@ -390,12 +397,13 @@ would notice.
 
 ```bash
 npm run build && npm run build:docs
-npm run a11y     # the panel audit, then this one
+npm run a11y     # the panel audit, this one, then landing-check.mjs
 ```
 
-CI runs exactly that. The `browser` job in `.github/workflows/ci.yml` builds,
-generates the pages and runs `npm run a11y` and `npm run smoke:annotate` in the
-Chrome the `ubuntu-latest` image ships, so a stylesheet or a header that breaks
+CI runs exactly that, split over five runners. The `browser` job in
+`.github/workflows/ci.yml` takes the pages from the `build` job and runs the
+panel audit with `npm run smoke:annotate`, this one in three parts with
+`--shard 1/3` to `3/3`, and `scripts/landing-check.mjs`, in the Chrome the `ubuntu-latest` image ships, so a stylesheet or a header that breaks
 a page is caught on the pull request rather than by whoever remembers. The axe
 reports are uploaded as an artifact when the job fails. Chrome is found by
 `scripts/chrome.mjs` — `CHROME_BIN`, `CHROME_PATH`, then the usual Linux, macOS
@@ -552,7 +560,7 @@ documentation says at greater length, and the ranking counts occurrences, so
 indexing all of it would put thirteen release entries above the page that
 actually documents whatever was searched for.
 
-## The sitemap and robots.txt
+## The sitemap, robots.txt and llms.txt
 
 `site/sitemap.xml` and `site/robots.txt` are written by the same script run and
 gitignored like `site/docs/`, so a new documentation page cannot be added
@@ -601,10 +609,48 @@ each: the sitemap is served as `application/xml` (its `types { }` block empties
 the MIME map so `default_type` wins over nginx's own `text/xml`), the robots
 file as `text/plain` and unlogged.
 
+`llms.txt` is the documentation index as plain text: one line per page with its
+address and its description, in the order of the sidebar. It is written from
+the same list as the index page, so a new page is in both.
+
+## Caching
+
+The HTML is served with `Cache-Control: no-cache`, and every stylesheet, script
+and font it loads has a hash of its content in the file name, such as
+`/style.d2775cdef9.css`, and is served with
+`public, max-age=31536000, immutable`. A changed file therefore has a new
+address, which the next page view asks for, and an unchanged one is never asked
+about again. The CDN in front of the site raises a short cache time to four
+hours, so a stylesheet under a plain name could be four hours older than the
+page that loaded it; a year is longer than that, and the CDN leaves it alone.
+
+`scripts/hash-assets.mjs` does it in the `docroot` stage of the Dockerfile, over
+the finished docroot. The files here keep their plain names and so do the pages
+that load them: write `href="/style.css"` as before. Fonts are hashed before the
+stylesheet that names them, so a new font moves the stylesheet too, and a page
+that loads a local file nobody hashed **fails the image build**, and so does one
+that asks for it by a relative address or with a query. The hash is in
+the name rather than in a `?v=` query because the old container would answer the
+new query with the old file while a deploy is running, and a cache would then
+keep that for a year. The old container answers a new name with a 404 instead,
+sent as `Cache-Control: no-store`: the CDN raises `no-cache` to four hours on a
+404 for a `.css` or `.js` address too. Whether it leaves `no-store` alone can
+only be seen on the live site, so check it after a deploy:
+
+```bash
+curl -sI https://bugbottle.dev/nope.css | grep -i cache-control   # no-store
+```
+
+The plain names are still in the image, for a page somebody has had open since
+an older deploy. The pictures and `/dist/` are not hashed. `demo.js` and
+`playground.js` import the library from `/dist/` under its plain names, so
+after a release the demo can run the previous build until that cache expires.
+
 ## The security headers
 
-Three headers — `X-Content-Type-Options: nosniff`, `Referrer-Policy:
-no-referrer` and a `Content-Security-Policy` — and they live in
+Five headers — `X-Content-Type-Options: nosniff`, `Referrer-Policy:
+no-referrer`, `Strict-Transport-Security`, `Permissions-Policy` and a
+`Content-Security-Policy` — and they live in
 `site/security-headers.conf` rather than in
 `nginx.conf`, because nginx does not merge `add_header` down the block chain.
 A block inherits the enclosing set only for as long as it adds no header of its
@@ -622,6 +668,12 @@ way to lose a header is to add a location that forgets the include, which is
 why the include is the first line of every block rather than buried in one:
 a missing first line is visible where a missing header is not. The check is in
 "Building and running" below: `curl -sI` every kind of URL and compare.
+
+`Strict-Transport-Security` is `max-age=31536000; includeSubDomains`, so every
+subdomain of `bugbottle.dev` has to answer over https. `Permissions-Policy`
+switches off the camera, the microphone, geolocation and the other browser
+features this site never asks for. The clipboard is not on the list, because
+the copy buttons write to it.
 
 ### The Content-Security-Policy
 
@@ -677,7 +729,7 @@ listens for `securitypolicyviolation` so the report names the directive.
 
 ## The copy buttons
 
-Every `.slab` on the page gets a copy button, built in `demo.js` rather than
+Every `.slab` on the page, the install command in the hero included, gets a copy button, built in `demo.js` rather than
 written into the two HTML files: the label then follows
 `document.documentElement.lang` in one place, and a browser without
 `navigator.clipboard` — or a page served over plain HTTP — never gets a button
@@ -699,14 +751,38 @@ anything still moves. A headless full-page screenshot that never scrolls
 the real viewport will not trigger this — scroll through the page first, or
 the shot will show sections stuck invisible below the fold.
 
+## The first screen
+
+At 390x844 and 1440x900 the first screen holds the install command with a copy
+button, the link to star the repository, and one line with the WordPress plugin
+and the Marketplace action. On a phone the demo's corner button stays away while
+the hero's own "Open the panel" is in view, because it would sit on top of the
+text; `demo.js` sets the class and `style.css` does the hiding. Below 48rem
+every link and button is at least 44x44 pixels. A link inside a sentence gets
+there by padding, which leaves the leading alone.
+
+`scripts/landing-check.mjs` measures all of that in Chrome, in both languages,
+and names whatever is missing, covered, too small or overlapping. It is the
+third part of `npm run a11y`; `--origin` aims it at a running container.
+
 ## Version, sizes and the release date
 
-The version number, the release date and the gzipped size of each entry
-point are written into both pages by hand — in the hero stamp and the size
-table — rather than templated at build time, since the page has no build
-step of its own. Update all three (`site/index.html` and `site/da/index.html`)
-whenever `package.json`'s version changes or the sizes in `AGENTS.md`'s
-bundle-size check move.
+The version, the release date and the script tag's pin are written into both
+pages rather than templated, since the page has no build step of its own.
+`scripts/release.mjs` moves all three, and `tests/landing-page.test.ts` fails
+when they disagree with `package.json` or `CHANGELOG.md`.
+
+The sizes are measured by hand, and the caption says which code they were
+measured on; the release script leaves both alone. To refresh them, pack this
+checkout, install the tarball in a scratch project and bundle each entry with the
+recipe in `ci.yml`, then change the figures and the caption together, in both
+pages. The scratch `package.json` must not say `"type": "commonjs"`, which npm 11
+writes: esbuild then wraps the entries that start a recorder and adds about 120
+bytes to each. A kB is 1024 bytes. An entry `npm run check:sizes` measures gets
+the number that script prints, and the `bugbottle` row is its `hello` bundle: the
+console recorded and a report sent. The README, `docs/reference.md`,
+`compare.md`, `da/sammenlign.md`, `self-hosted.md` and `support.md` repeat some
+of the figures and move with them.
 
 ## Building and running
 
@@ -735,6 +811,7 @@ curl -si localhost:8089/da/kom-i-gang/ | head -1
 curl -si localhost:8089/docs/changelog/ | head -1
 curl -si localhost:8089/sitemap.xml | head -3
 curl -si localhost:8089/robots.txt | head -3
+curl -si localhost:8089/llms.txt | head -3
 curl -si localhost:8089/fonts/sourcesans3-400.woff2 | head -1
 curl -si localhost:8089/panel-narrow.png | head -1
 ```
@@ -753,17 +830,26 @@ curl -sI -H "Host: bugbottle.dev" localhost:8089/docs/ | head -1
 
 `301` with `Location: https://bugbottle.dev/docs/`, then `200`, then `200`.
 
-And that every one of them carries the same three security headers, which is
+And that the files a page loads are kept for a year while the page is not:
+
+```bash
+curl -sI localhost:8089/ | grep -i cache-control
+for p in $(curl -s localhost:8089/ | grep -oE '"/[^"]+\.(css|js|woff2)"' | tr -d '"'); do
+  echo "$p $(curl -sI "localhost:8089$p" | grep -i cache-control)"
+done
+```
+
+And that every one of them carries the same five security headers, which is
 the thing an `add_header` in a `location` quietly takes away:
 
 ```bash
 for p in / /robots.txt /sitemap.xml /dist/bugbottle.js /style.css /docs/          /fonts/sourcesans3-400.woff2 /schema/report.json /health /nope; do
   echo "== $p"
-  curl -sI "localhost:8089$p" | grep -i -E 'x-content-type-options|referrer-policy|content-security-policy'
+  curl -sI "localhost:8089$p" | grep -i -E 'x-content-type-options|referrer-policy|strict-transport|permissions-policy|content-security-policy'
 done
 ```
 
-Three lines under every path — the 404 included, which is why `/nope` is in the
+Five lines under every path — the 404 included, which is why `/nope` is in the
 list — or something in `nginx.conf` has stopped including the snippet.
 
 ## The two hosts

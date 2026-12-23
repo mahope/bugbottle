@@ -10,6 +10,21 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ### Changed
 
+- bugbottle.dev loads its stylesheets, scripts and fonts from names that carry a
+  content hash and are cached for a year, so a deploy no longer shows new pages
+  with an old stylesheet. Every response has `Strict-Transport-Security` and a
+  `Permissions-Policy`, a missing address gets the site's own 404 page, and
+  `/llms.txt` lists the documentation as plain text. The site only; nothing in
+  the package changed (#248).
+- The landing pages show `npm i bugbottle` with a copy button, a link to star
+  the repository, and the WordPress plugin and Marketplace action on the first
+  screen, in both languages. The hero picture is the whole panel at 28 kB
+  instead of a crop at 131 kB, and every link and button is at least 44x44
+  pixels on a phone. The site only; nothing in the package changed (#247).
+- CI builds once and shares the result, splits the browser audits over five
+  runners, and cancels a pull request's run when a new push replaces it. A run
+  takes about two minutes where it took nearly four. The fuzz test runs 200
+  reports by default and 2000 in CI, set with `FUZZ_ITERATIONS` (#245).
 - `bugbottle/html-to-image` loads the library with a dynamic `import()` on the
   first capture. Importing it costs 147 bytes gzipped instead of about 5.3 kB
   in a bundler that splits code, and the library is a file of its own. A bundle
@@ -76,6 +91,18 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ### Fixed
 
+- The landing pages gave 1.1.0 the release date of 1.0 and pinned the script
+  tag to 1.0.1, and their size table carried 1.0's figures under 1.1.0's name.
+  The release script now moves the date and the pin, a test compares them with
+  `package.json` and this file, and the sizes are measured again (#247).
+- The demo on the landing page no longer blocks the main thread while the page
+  loads: its picture is drawn without the GPU, and a phone fetches the panel
+  when it is about to show it. "Open the panel" in the hero opens it (#247).
+- bugbottle's own sizes on the landing, comparison, self-hosting and support
+  pages, in the README and in the reference are one measurement of the code as it
+  is now, and agree with each other (#247).
+- The packed-consumer smoke tests, the Vue and Svelte form one included, read
+  what `npm pack --json` prints on npm 12, an object rather than an array (#245).
 - Pressing Send in the panel while the screenshot was still being taken sent the
   report without it and said nothing. Send now waits up to five seconds, the
   panel shows "Taking the picture…" meanwhile, and a report that has to go

@@ -1,6 +1,6 @@
 /*
- * Generates site/docs/, the two "Compared with" pages, sitemap.xml and
- * robots.txt.
+ * Generates site/docs/, the two "Compared with" pages, sitemap.xml, robots.txt
+ * and llms.txt.
  *
  * docs/reference.md is the only copy of the documentation. The README is a
  * quickstart that links here, so npm and GitHub show something a new reader can
@@ -1155,10 +1155,7 @@ function pageScripts(page) {
 
 function sidebar(pages, currentSlug) {
   const groups = GROUPS.map((group) => {
-    const items = group.slugs
-      .map((slug) => pages.find((p) => p.slug === slug))
-      .filter((page) => page !== undefined)
-      .concat(group.extras ?? [])
+    const items = pagesIn(group, pages)
       .map((page) => {
         const current = page.slug !== undefined && page.slug === currentSlug;
         const mark = current ? ' aria-current="page"' : "";
@@ -1456,12 +1453,36 @@ Allow: /
 Sitemap: ${ORIGIN}/sitemap.xml
 `;
 
+/* What a group lists, in order. The sidebar, the index page and llms.txt all
+   ask here, so a new page is in every one of them. */
+function pagesIn(group, pages) {
+  return group.slugs
+    .map((slug) => pages.find((p) => p.slug === slug))
+    .filter((page) => page !== undefined)
+    .concat(group.extras ?? []);
+}
+
+/* The documentation as a plain list, for a reader that wants text rather than
+   pages. The groups, the order and the sentences are the index page's own. */
+function llmsTxt(pages) {
+  const groups = GROUPS.map((group) => {
+    const items = pagesIn(group, pages)
+      .map((page) => `- [${page.navTitle.replace(/`/g, "")}](${ORIGIN}${page.url}): ${page.description}`)
+      .join("\n");
+    return `## ${group.title}\n\n${items}\n`;
+  }).join("\n");
+  return `# bugbottle
+
+> Headless in-app bug reports for the browser: console errors, page context, the element pointed at and an optional screenshot, posted to an endpoint you own. MIT, no runtime dependencies, no hosted service.
+
+Install with \`npm i bugbottle\`. The source is at ${REPO}, and every documentation page is cut from one Markdown file: https://raw.githubusercontent.com/mahope/bugbottle/main/${REFERENCE}
+
+${groups}`;
+}
+
 function indexHtml(pages) {
   const groups = GROUPS.map((group) => {
-    const items = group.slugs
-      .map((slug) => pages.find((p) => p.slug === slug))
-      .filter((page) => page !== undefined)
-      .concat(group.extras ?? [])
+    const items = pagesIn(group, pages)
       .map(
         (page) =>
           `        <li><a href="${page.url}">${escapeHtml(page.navTitle)}</a>` +
@@ -1940,11 +1961,12 @@ async function main() {
 
   await writeFile(join(root, "site", "sitemap.xml"), sitemapXml(pages), "utf8");
   await writeFile(join(root, "site", "robots.txt"), ROBOTS, "utf8");
+  await writeFile(join(root, "site", "llms.txt"), llmsTxt(pages), "utf8");
 
   process.stdout.write(
     `site/docs: ${pages.length + 1} pages from ${REFERENCE}; ` +
       `${STANDALONE.length} pages from their own Markdown; the changelog; ` +
-      `${searchIndex.length} search entries; sitemap.xml and robots.txt\n`,
+      `${searchIndex.length} search entries; sitemap.xml, robots.txt and llms.txt\n`,
   );
 }
 

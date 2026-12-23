@@ -63,6 +63,16 @@
           ikke ret meget andet. Det her er den del, der vedhæfter alt det, jeg ellers
           selv skulle spørge om.
         </p>
+        <div class="slab install"><pre><code>npm i bugbottle</code></pre></div>
+        <div class="actions">
+          <a class="button primary" href="#demo">Åbn panelet</a>
+          <a class="button star" href="https://github.com/mahope/bugbottle" hreflang="en"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 1.6l1.95 4.1 4.45.6-3.25 3.1.8 4.45L8 11.7l-3.95 2.15.8-4.45L1.6 6.3l4.45-.6z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>Giv en stjerne på GitHub</a>
+          <a class="button" href="/da/kom-i-gang/">Kom i gang</a>
+        </div>
+        <p class="elsewhere">
+          Findes også som <a href="https://github.com/mahope/bugbottle-wordpress" hreflang="en">WordPress-plugin</a> og
+          <a href="https://github.com/marketplace/actions/bugbottle-report-validator" hreflang="en">GitHub Action</a>.
+        </p>
         <p>
           bugbottle samler det, browseren allerede ved, i det øjeblik nogen opdager
           fejlen: stien, vinduets størrelse, konsolfejlene fra de sidste par minutter,
@@ -71,13 +81,8 @@
           kontrolpanel, ingen konto, ingen mellemmand. Dine rapporter rammer aldrig
           mine servere, for dem er der ikke nogen af.
         </p>
-        <div class="actions">
-          <a class="button primary" href="#demo">Åbn panelet</a>
-          <a class="button" href="/da/kom-i-gang/">Kom i gang</a>
-          <a class="button" href="/docs/" hreflang="en">Læs dokumentationen</a>
-        </div>
         <p class="stamp">
-          Version 1.1.0, udgivet 8. september 2026. Ingen afhængigheder.
+          Version 1.1.0, udgivet 25. oktober 2026. Ingen afhængigheder.
           <a href="/docs/changelog/#1-1-0" hreflang="en">Hvad der er ændret</a>.
         </p>
       </div>
@@ -85,12 +90,12 @@
       <figure class="shot">
         <div class="shot-frame">
           <picture>
-            <source media="(max-width: 48rem)" srcset="/panel-da-narrow.png" width="788" height="950">
-            <img src="/panel-da.png" width="1352" height="1050" alt="bugbottle-panelet åbent oven på denne side: en besked om en gem-knap, der ikke gør noget, elementet brugeren har peget på, og en send-knap." loading="eager" decoding="async">
+            <source type="image/webp" srcset="/panel-da-narrow.webp">
+            <img src="/panel-da-narrow.png" width="788" height="1124" alt="bugbottle-panelet med en rapport udfyldt: en besked om en gem-knap, der ikke gør noget, elementet brugeren har peget på, og en send-knap." fetchpriority="high" decoding="async">
           </picture>
         </div>
         <figcaption>
-          Panelet fra <code>bugbottle/ui</code>, taget her på siden. Knappen i hjørnet
+          Panelet fra <code>bugbottle/ui</code>, taget her på siden. »Åbn panelet«
           åbner det samme.
         </figcaption>
       </figure>
@@ -120,7 +125,8 @@
           <dt>Det fylder ingenting</dt>
           <dd>
             Nul afhængigheder og én indgang per del, så en side kun betaler for det, den
-            faktisk importerer. Kernen fylder 1,4 kB gzippet.
+            faktisk importerer. At optage konsollen og sende en
+            rapport fylder cirka 2,3 kB gzippet.
             <a href="#start">Tabellen længere nede</a> har resten.
           </dd>
         </div>
@@ -227,7 +233,7 @@ mountBugbottle({ endpoint: "/api/feedback", locale: da });</code></pre>
             <div class="slab">
               <div class="slab-tab">index.html</div>
               <pre><code>&lt;script
-  src="https://cdn.jsdelivr.net/npm/bugbottle&#64;1.0.1/dist/bugbottle.js"
+  src="https://cdn.jsdelivr.net/npm/bugbottle&#64;1.1.0/dist/bugbottle.js"
   data-endpoint="/api/feedback"
   data-locale="da"
   data-brand="Acme"
@@ -257,7 +263,7 @@ mountBugbottle({ endpoint: "/api/feedback", locale: da });</code></pre>
 
       <div class="offset-body">
         <table class="sizes">
-          <caption>Hvad hver indgang koster, målt ved 1.1.0</caption>
+          <caption>Hvad hver indgang koster, målt på main efter 1.1.0</caption>
           <thead>
             <tr>
               <th scope="col">Import</th>
@@ -267,23 +273,23 @@ mountBugbottle({ endpoint: "/api/feedback", locale: da });</code></pre>
           <tbody>
           <tr>
             <th scope="row">bugbottle</th>
-            <td>1.4 kB</td>
+            <td>2.3 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/react</th>
-            <td>5.7 kB</td>
+            <td>6.1 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/vue</th>
-            <td>5.8 kB</td>
+            <td>6.2 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/svelte</th>
-            <td>5.6 kB</td>
+            <td>6.0 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/solid</th>
-            <td>5.7 kB</td>
+            <td>6.1 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/ui</th>
@@ -303,19 +309,19 @@ mountBugbottle({ endpoint: "/api/feedback", locale: da });</code></pre>
           </tr>
           <tr>
             <th scope="row">bugbottle/perf</th>
-            <td>1.3 kB</td>
+            <td>1.2 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/queue</th>
-            <td>1.5 kB</td>
+            <td>2.0 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/queue-idb</th>
-            <td>0.7 kB</td>
+            <td>0.6 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/triggers</th>
-            <td>1.3 kB</td>
+            <td>1.2 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/shake</th>
@@ -327,11 +333,11 @@ mountBugbottle({ endpoint: "/api/feedback", locale: da });</code></pre>
           </tr>
           <tr>
             <th scope="row">bugbottle/rrweb</th>
-            <td>0.7 kB</td>
+            <td>0.8 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/locales-extra</th>
-            <td>4.7 kB</td>
+            <td>5.4 kB</td>
           </tr>
           <tr>
             <th scope="row">script-tagget ovenfor</th>

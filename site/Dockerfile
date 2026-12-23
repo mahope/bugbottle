@@ -105,12 +105,11 @@ COPY .dockerignore .git* ./gitdir/
 RUN node scripts/build-docs.mjs
 
 
-FROM nginx:alpine
+# The docroot, put together here rather than in the served stage because the
+# hashing at the end of it needs Node and nginx:alpine has none.
+FROM node:22-alpine AS docroot
 
-COPY site/nginx.conf /etc/nginx/conf.d/default.conf
-# The one copy of the security headers, included by every block in nginx.conf.
-COPY site/security-headers.conf /etc/nginx/snippets/security-headers.conf
-COPY site/index.html site/style.css site/docs.css site/demo.js site/docs.js site/og.png site/panel.png site/panel-narrow.png site/panel-da.png site/panel-da-narrow.png /usr/share/nginx/html/
+COPY site/index.html site/404.html site/style.css site/docs.css site/demo.js site/docs.js site/og.png site/panel-narrow.webp site/panel-narrow.png site/panel-da-narrow.webp site/panel-da-narrow.png /usr/share/nginx/html/
 # The theme playground, loaded by /docs/languages-and-branding/ alone. Its own
 # line rather than the list above, because it belongs to one page and the
 # generated documentation is what asks for it.
@@ -143,8 +142,22 @@ COPY --from=docs /build/site/privacy/ /usr/share/nginx/html/privacy/
 COPY --from=docs /build/site/terms/ /usr/share/nginx/html/terms/
 COPY --from=docs /build/site/da/privatlivspolitik/ /usr/share/nginx/html/da/privatlivspolitik/
 COPY --from=docs /build/site/da/vilkaar/ /usr/share/nginx/html/da/vilkaar/
-COPY --from=docs /build/site/sitemap.xml /build/site/robots.txt /usr/share/nginx/html/
+COPY --from=docs /build/site/sitemap.xml /build/site/robots.txt /build/site/llms.txt /usr/share/nginx/html/
 COPY dist/ /usr/share/nginx/html/dist/
+
+# Last, when every page and every file it loads is in place: the stylesheets,
+# scripts and fonts get a content hash in their names and the pages are pointed
+# at them. "Caching" in site/README.md has the scheme.
+COPY scripts/hash-assets.mjs /build/
+RUN node /build/hash-assets.mjs /usr/share/nginx/html
+
+
+FROM nginx:alpine
+
+COPY site/nginx.conf /etc/nginx/conf.d/default.conf
+# The one copy of the security headers, included by every block in nginx.conf.
+COPY site/security-headers.conf /etc/nginx/snippets/security-headers.conf
+COPY --from=docroot /usr/share/nginx/html/ /usr/share/nginx/html/
 
 EXPOSE 80
 

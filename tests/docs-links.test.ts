@@ -53,7 +53,7 @@ before(() => {
 
   const site = join(repo, "site");
   for (const file of readdirSync(site, { recursive: true, encoding: "utf8" })) {
-    if (!/(^|[\\/])index\.html$/.test(file)) continue;
+    if (!/(^|[\\/])(index|404)\.html$/.test(file)) continue;
     const path = `/${file.replace(/\\/g, "/").replace(/index\.html$/, "")}`;
     pages.set(path, readFileSync(join(site, file), "utf8"));
   }
@@ -106,6 +106,16 @@ test("every link on the site that stays on the site goes somewhere", () => {
   }
   assert.ok(followed > 1000, `only ${followed} links were read, so the pattern no longer matches`);
   assert.deepEqual([...new Set(dead)], []);
+});
+
+test("llms.txt lists the pages of the documentation index, in its order", () => {
+  const llms = readFileSync(join(repo, "site", "llms.txt"), "utf8");
+  const listed = [...llms.matchAll(/^- \[[^\]]+\]\((\S+)\): \S.*$/gm)].map((m) => m[1]!);
+  const index = [...pages.get("/docs/")!.matchAll(/<li><a href="([^"]+)">[^\n]*<\/a><span>/g)].map(
+    (m) => ORIGIN + m[1]!,
+  );
+  assert.ok(index.length > 40, `only ${index.length} pages were read off the index`);
+  assert.deepEqual(listed, index);
 });
 
 test("every link in the README goes somewhere", () => {
