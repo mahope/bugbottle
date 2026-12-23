@@ -60,7 +60,8 @@ constants you can read in the source:
   place, so a crash leaves a `.tmp` nothing lists rather than half a report.
 - **2 000 reports or 500 MB by default** (`maxReports` and `maxTotalBytes`),
   whichever is hit first; the oldest go first, JSON and picture together. The
-  caps run on a write.
+  caps run on a write. A directory that already holds more than 500 MB when the
+  store first reads it gets a warning instead, until you set `maxTotalBytes`.
 - **Retention is off unless you ask for it.** `maxAgeDays` is 0, which means
   "keep it", and `prune()` is what applies a limit — so an age limit is a
   schedule you write, not a setting a library can enforce. The example runs

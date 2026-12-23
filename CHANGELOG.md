@@ -49,11 +49,17 @@ attribute needs a major version, and a new entry point needs a minor one.
   imports either sink grows by about 3 kB gzipped, to 9.4 and 12.3 kB (#246).
 
 - **`fileStore` now keeps at most 500 MB by default**, on top of the 2000
-  reports. A directory already over that loses its oldest reports, pictures
-  included, on the first write or `prune()` after the upgrade. Set
-  `maxTotalBytes` higher first to keep them, or to `0` for no byte limit
-  (`MAX_TOTAL_BYTES` in `examples/inbox`). `maxReports: 0` no longer keeps
-  everything on its own: it switches off the count, not the bytes (#243).
+  reports, and deletes the oldest over it, pictures included. A directory that
+  already holds more when the store first reads it loses nothing for its size:
+  the store prints one warning per start and applies no byte limit until you set
+  `maxTotalBytes` (`MAX_TOTAL_BYTES` in `examples/inbox`), which always applies;
+  `0` means no byte limit. `maxReports: 0` no longer keeps
+  everything on its own: it switches off the count, not the bytes (#243, #253).
+- `examples/inbox` refuses to start when `MAX_REPORTS`, `MAX_TOTAL_BYTES` or
+  `RETENTION_DAYS` is not a plain number, where `500MB` used to switch the limit
+  off without a word. A variable set to nothing is refused too, so remove the
+  line instead; `0` is still off. `compose.yml` passes the three on only when
+  they are set (#253).
 - The `fileStore` snippets in the README and the documentation set
   `rateLimit: { limit: 20, windowMs: 60_000 }`, so a pasted endpoint is a limited
   one. `handleReport` itself still has no limit unless you ask for one (#243).
@@ -90,6 +96,11 @@ attribute needs a major version, and a new entry point needs a minor one.
   job runs the isolated localhost smoke test with a bounded timeout (#121).
 
 ### Fixed
+
+- `refresh()` on `fileStore` no longer undoes a `store` or a `remove` that runs
+  while it reads the directory. A picture written during the walk was left out
+  of the size `maxTotalBytes` counts, and a report could be listed twice, left
+  out, or listed after it was deleted (#253).
 
 - The landing pages gave 1.1.0 the release date of 1.0 and pinned the script
   tag to 1.0.1, and their size table carried 1.0's figures under 1.1.0's name.

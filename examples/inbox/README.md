@@ -92,13 +92,22 @@ together:
   reports may take up together, pictures included. It works the same way, also
   on the write itself, and the newest report is always kept.
   `MAX_TOTAL_BYTES=0` switches it off; with both caps off, the disk is yours to
-  watch.
+  watch. Leave it unset and a directory that already holds more than 500 MB when
+  the inbox starts loses nothing for its size: the log gets one warning per
+  start, which names the `fileStore` option `maxTotalBytes`, and
+  `MAX_TOTAL_BYTES` is how you set it here. A number you set always applies.
 - **`RETENTION_DAYS`** — unset, so off — is how long a report is kept. With it
   set, everything that arrived longer ago than that is deleted **when the inbox
   starts and once an hour after that**. It is a schedule rather than a write
   because it is the rule that empties an inbox nobody is posting to: thirty
   days of retention on a quiet month has to delete something with no request
   to trigger it.
+
+All three take a plain number: digits only, with a decimal point allowed in
+`RETENTION_DAYS`, and `0` for off. The inbox refuses to start on anything else,
+such as `500MB`, `-1` or a variable set to nothing, and says which one it was.
+It does not fall back to the default, because the default could delete reports
+you meant to keep. To leave one unset, remove the line.
 
 Nothing here picks a number for you, and that is deliberate. How long you may
 keep somebody's screenshot is a question about the promise you made them and
@@ -371,7 +380,7 @@ is true: any caller can then pick their own bucket and never meet the limit.
 | `HOST` | `127.0.0.1` by default; the image sets `0.0.0.0`, because in a container the proxy is on the other side of the boundary |
 | `PUBLIC_URL` | The address the feeds and the notifications link to, when the request's own host is not it |
 | `TRUST_PROXY` | Unset by default: the socket, which behind a proxy is the proxy. `true` for the last `X-Forwarded-For` entry, a number for that many hops in from the right, or a header name. As above |
-| `ALLOWED_ORIGIN`, `MAX_REPORTS`, `MAX_TOTAL_BYTES`, `RETENTION_DAYS` | As above. *What is deleted, and when* for the last three |
+| `ALLOWED_ORIGIN`, `MAX_REPORTS`, `MAX_TOTAL_BYTES`, `RETENTION_DAYS` | As above. *What is deleted, and when* for the last three, which must be plain numbers or left out |
 | `AUDIT_LOG` | `1` prints one JSON line per decision to stdout — what was decided, why, for whom and when, and nothing out of the report itself. *An audit line per report* below |
 | `NOTIFY_WEBHOOK`, `NOTIFY_KIND`, `NOTIFY_SMTP_*` | Who is told about a new report, and how. *Be told about new reports* above |
 

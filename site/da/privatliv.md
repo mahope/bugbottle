@@ -56,7 +56,8 @@ findes ingen maksimal alder nogen steder i pakken og ingen oprydning, der kører
 af sig selv.
 
 `fileStore` har to lofter og en alder: `maxReports` (2000 som standard) og
-`maxTotalBytes` (500 MB som standard) sletter de ældste filer, når mappen når et
+`maxTotalBytes` (500 MB som standard, undtagen i en mappe, der allerede fyldte
+mere, da den først blev læst) sletter de ældste filer, når mappen når et
 af dem, `maxAgeDays` (slået fra som standard) sletter det, der er ældre end det,
 og `reports.prune()` anvender alle tre — indbakke-eksemplet kører den ved start
 og en gang i timen ud fra `RETENTION_DAYS`. Er dit svar "slet efter 90 dage", er det `maxAgeDays: 90` og

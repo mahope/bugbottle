@@ -31,7 +31,9 @@ suits a finger and iOS on a phone, and takes its dark accent from the host (#242
 
 **Unreleased** — safe server defaults (#243). `fileStore` takes `maxTotalBytes`,
 500 MB unless told otherwise, and deletes the oldest reports over it; the
-receiving snippets set a rate limit.
+receiving snippets set a rate limit. A directory already over 500 MB is kept and
+warned about until `maxTotalBytes` is set, and the inbox example refuses to
+start on a limit that is not a number (#253).
 
 **Unreleased** — the panel and the area overlay are styled under a
 Content-Security-Policy without `'unsafe-inline'`, checked in a real Chrome (#241).

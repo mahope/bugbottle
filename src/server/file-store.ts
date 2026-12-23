@@ -111,6 +111,11 @@ export type FileStoreOptions = {
    * 500 MB by default. The oldest are deleted once the directory is over it;
    * the newest is always kept, even when it is over the limit on its own. Zero
    * or `Infinity` switches it off.
+   *
+   * The 500 MB is for a directory that is inside it when this store first
+   * reads it. One that already holds more loses nothing for its size: the
+   * store says so with one `console.warn` and applies no byte limit until it is
+   * given one here. A number set here always applies.
    */
   maxTotalBytes?: number;
   /**
@@ -185,7 +190,7 @@ export type FileStore = {
 export function fileStore(options: FileStoreOptions): FileStore {
   const dir = options.dir;
   const maxReports = options.maxReports ?? DEFAULT_MAX_REPORTS;
-  const maxTotalBytes = options.maxTotalBytes ?? DEFAULT_MAX_TOTAL_BYTES;
+  let maxTotalBytes = options.maxTotalBytes ?? DEFAULT_MAX_TOTAL_BYTES;
   const maxAgeDays = options.maxAgeDays ?? 0;
   const screenshots = options.screenshots ?? true;
 
@@ -233,7 +238,42 @@ export function fileStore(options: FileStoreOptions): FileStore {
     const found = await readDirectory();
     index = found.entries;
     setSizes(found.sizes);
+    spareExisting();
     return index;
+  }
+
+  /**
+   * Lifts the built-in byte limit when the directory is already over it.
+   *
+   * Those reports were stored before anybody had heard of the limit, and an
+   * upgrade is not permission to delete them. It is decided once, from the
+   * first walk, and nothing is written down for the next run: a directory the
+   * limit applies to is kept inside it, so one that is over it at the start is
+   * one the limit has not been applied to, and a restart comes to the same
+   * answer by looking.
+   */
+  function spareExisting(): void {
+    if (options.maxTotalBytes != null || totalBytes <= DEFAULT_MAX_TOTAL_BYTES) return;
+    maxTotalBytes = Infinity;
+    const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
+    console.warn(
+      `bugbottle fileStore: ${dir} holds ${megabytes(totalBytes)} of reports (${totalBytes} bytes), ` +
+        `over the built-in limit of ${megabytes(DEFAULT_MAX_TOTAL_BYTES)}. ` +
+        "No report is deleted for its size, and the directory can keep growing. " +
+        "Set maxTotalBytes to the number of bytes to keep, which deletes the oldest reports " +
+        "over it, or to 0 for no byte limit.",
+    );
+  }
+
+  /** Reports this process is writing right now, by id. */
+  const writing = new Set<string>();
+
+  /** One set per `refresh` under way: the ids that changed since it started. */
+  const scans = new Set<Set<string>>();
+
+  /** Tells every `refresh` under way that what it read about this id is stale. */
+  function touch(id: string): void {
+    for (const changed of scans) changed.add(id);
   }
 
   /** One pass over the directory, answering with what it found and touching nothing. */
@@ -347,6 +387,7 @@ export function fileStore(options: FileStoreOptions): FileStore {
    * remembered nowhere.
    */
   function drop(id: string): void {
+    touch(id);
     const at = index?.findIndex((other) => other.id === id) ?? -1;
     if (index && at !== -1) index.splice(at, 1);
     totalBytes -= sizes.get(id) ?? 0;
@@ -396,16 +437,24 @@ export function fileStore(options: FileStoreOptions): FileStore {
     const picture = screenshots ? pngBytes(screenshot) : undefined;
 
     const json = JSON.stringify(report, null, 2);
-    await writeAtomic(join(dir, file), json);
     let screenshotStored = false;
-    if (picture) {
-      try {
-        await writeAtomic(join(dir, `${id}.png`), picture);
-        screenshotStored = true;
-      } catch {
-        // The JSON is already stored. Rejecting would invite a retry of the
-        // message, so a picture failure leaves a report without a screenshot.
+    // A `refresh` that overlaps this may find the JSON without its picture, or
+    // neither. It leaves the id alone, and what is recorded here stands.
+    writing.add(id);
+    touch(id);
+    try {
+      await writeAtomic(join(dir, file), json);
+      if (picture) {
+        try {
+          await writeAtomic(join(dir, `${id}.png`), picture);
+          screenshotStored = true;
+        } catch {
+          // The JSON is already stored. Rejecting would invite a retry of the
+          // message, so a picture failure leaves a report without a screenshot.
+        }
       }
+    } finally {
+      writing.delete(id);
     }
 
     // `index` rather than the `entries` this call was handed: the two are the
@@ -413,8 +462,7 @@ export function fileStore(options: FileStoreOptions): FileStore {
     // one a listing reads.
     (index ?? entries).unshift(summarise(id, file, report, screenshotStored));
     const bytes = Buffer.byteLength(json) + (picture && screenshotStored ? picture.length : 0);
-    // Less what is already there, in case a `refresh` met the file first.
-    totalBytes += bytes - (sizes.get(id) ?? 0);
+    totalBytes += bytes;
     sizes.set(id, bytes);
     // The caps only: age is what `prune()` is for, and a write is not the
     // moment to walk every entry's timestamp.
@@ -467,13 +515,37 @@ export function fileStore(options: FileStoreOptions): FileStore {
     },
 
     async refresh() {
-      const { entries: fresh, sizes: weighed } = await readDirectory();
+      // The first walk of the run is a refresh already, and the one that
+      // decides whether the built-in byte limit applies.
+      const first = !index && !walking;
+      const live = await ensureIndex();
+      if (first) return live.map((entry) => ({ ...entry }));
+
+      const changed = new Set(writing);
+      scans.add(changed);
+      let found: Awaited<ReturnType<typeof readDirectory>>;
+      try {
+        found = await readDirectory();
+      } finally {
+        scans.delete(changed);
+      }
+      // Whatever this process stored or deleted while the directory was being
+      // read, it knows better than the scan does: keep its entry and its size,
+      // or the absence of them.
+      const fresh = found.entries.filter((entry) => !changed.has(entry.id));
+      for (const id of changed) {
+        found.sizes.delete(id);
+        const entry = live.find((other) => other.id === id);
+        if (!entry) continue;
+        fresh.push(entry);
+        found.sizes.set(id, sizes.get(id) ?? 0);
+      }
+      fresh.sort((a, b) => (a.file < b.file ? 1 : -1));
       // In place: the array is the index, and a `store` holding it across an
       // `await` must still be holding the live one when this returns.
-      if (index) index.splice(0, index.length, ...fresh);
-      else index = fresh;
-      setSizes(weighed);
-      return index.map((entry) => ({ ...entry }));
+      live.splice(0, live.length, ...fresh);
+      setSizes(found.sizes);
+      return live.map((entry) => ({ ...entry }));
     },
 
     async remove(id) {
