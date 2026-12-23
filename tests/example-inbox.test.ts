@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import { createServer as createHttpServer } from "node:http";
 import type { Readable } from "node:stream";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readdir, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -267,6 +267,81 @@ test("the directory is capped at MAX_TOTAL_BYTES as well", async () => {
     assert.ok(files[0]!.includes(second), "the newest is the one that is kept");
   } finally {
     await stop(running);
+  }
+});
+
+/** Starts the inbox with a setting it should refuse, and answers with what it said. */
+async function refusal(extra: Record<string, string>): Promise<{ code: number | null; stderr: string }> {
+  const reports = await mkdtemp(join(tmpdir(), "bugbottle-inbox-"));
+  const child = spawn(process.execPath, [server], {
+    cwd: root,
+    env: { ...process.env, INBOX_PASSWORD: PASSWORD, PORT: "0", REPORTS_DIR: reports, ...extra },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  let stderr = "";
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", (chunk: string) => (stderr += chunk));
+  // One that starts anyway never exits, so it is stopped and fails on its code.
+  const timer = setTimeout(() => child.kill(), 10_000);
+  const code = await new Promise<number | null>((resolve) => child.once("close", resolve));
+  clearTimeout(timer);
+  await rm(reports, { recursive: true, force: true });
+  return { code, stderr };
+}
+
+test("a limit that is not a plain number stops the start and names the variable", async () => {
+  const names = ["MAX_REPORTS", "MAX_TOTAL_BYTES", "RETENTION_DAYS"];
+  const values = ["500MB", "abc", "-1", "", " ", "1e9", "0x10", "Infinity", "9".repeat(400)];
+  await Promise.all(
+    names.map(async (name) => {
+      for (const value of values) {
+        const { code, stderr } = await refusal({ [name]: value });
+        assert.equal(code, 1, `${name}=${JSON.stringify(value)} was accepted`);
+        assert.ok(stderr.includes(`${name} is ${JSON.stringify(value)}`), stderr);
+      }
+    }),
+  );
+});
+
+test("zero switches the limits off, as documented", async () => {
+  const running = await start({ MAX_REPORTS: "0", MAX_TOTAL_BYTES: "0", RETENTION_DAYS: "0" });
+  try {
+    await post(running.origin, "The first report");
+    await post(running.origin, "The second report");
+    const files = (await readdir(running.reports)).filter((f) => f.endsWith(".json"));
+    assert.equal(files.length, 2);
+  } finally {
+    await stop(running);
+  }
+});
+
+test("without MAX_TOTAL_BYTES a directory already over 500 MB is kept, with a warning", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "bugbottle-inbox-"));
+  // A sparse picture: it says 600 MB and takes up nothing.
+  const old = await fixture(dir, 3);
+  const picture = await open(join(dir, `${old}.png`), "w");
+  await picture.truncate(600_000_000);
+  await picture.close();
+
+  const running = await start({}, dir);
+  let stderr = "";
+  running.child.stderr.on("data", (chunk) => (stderr += String(chunk)));
+  try {
+    await post(running.origin, "Something new");
+    assert.ok((await readdir(dir)).includes(`${old}.png`), "the old report is still there");
+    await until(async () => stderr.includes("MAX_TOTAL_BYTES"), "no warning was printed");
+  } finally {
+    await stop(running, true);
+  }
+
+  const limited = await start({ MAX_TOTAL_BYTES: "500000000" }, dir);
+  try {
+    await until(
+      async () => !(await readdir(dir)).some((name) => name.includes(old)),
+      "a limit the operator set was not applied",
+    );
+  } finally {
+    await stop(limited);
   }
 });
 

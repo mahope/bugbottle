@@ -73,6 +73,11 @@ export type FileStoreOptions = {
      * 500 MB by default. The oldest are deleted once the directory is over it;
      * the newest is always kept, even when it is over the limit on its own. Zero
      * or `Infinity` switches it off.
+     *
+     * The 500 MB is for a directory that is inside it when this store first
+     * reads it. One that already holds more loses nothing for its size: the
+     * store says so with one `console.warn` and applies no byte limit until it is
+     * given one here. A number set here always applies.
      */
     maxTotalBytes?: number;
     /**

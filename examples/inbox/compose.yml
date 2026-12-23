@@ -23,12 +23,15 @@ services:
       # The one origin allowed to post from a browser. Leave it unset and the
       # endpoint is same-origin only.
       ALLOWED_ORIGIN: ${ALLOWED_ORIGIN:-}
-      MAX_REPORTS: ${MAX_REPORTS:-2000}
-      MAX_TOTAL_BYTES: ${MAX_TOTAL_BYTES:-500000000}
-      # How many days a report is kept. Empty means for as long as the volume
+      # No value here means "from `.env`, and not at all when it is not there".
+      # An unset MAX_TOTAL_BYTES is not the same as one set to the default: see
+      # "What is deleted, and when" in the README.
+      MAX_REPORTS:
+      MAX_TOTAL_BYTES:
+      # How many days a report is kept. Unset means for as long as the volume
       # lasts, which is a decision about somebody's screenshots: see
       # "What is deleted, and when" in the README.
-      RETENTION_DAYS: ${RETENTION_DAYS:-}
+      RETENTION_DAYS:
       # `1` prints one JSON line per decision to stdout — the status, the
       # reason, the address and the fingerprint, never the report itself.
       AUDIT_LOG: ${AUDIT_LOG:-}

@@ -117,7 +117,8 @@ answer is `429` and nothing is stored; the count is shared by every visitor
 until you say how to tell them apart, with `remoteAddress` or `trustProxy` in
 [Receiving a report](#receiving-a-report). Past 2000 reports or 500 MB,
 `fileStore` deletes the oldest reports, pictures included, to make room for the
-new one.
+new one. A directory already over 500 MB at the start is not trimmed for its size
+until you set `maxTotalBytes`.
 
 `export async function POST` is a Next.js route handler, a Hono handler minus
 the `app.post`, a Cloudflare Worker and a Bun route. The same file compiles
@@ -6679,6 +6680,18 @@ can be several gigabytes. Both are applied after every write, and whichever is
 hit first deletes the oldest reports until the directory is inside it again. The
 newest report is always kept, even when it is over `maxTotalBytes` on its own;
 `0` switches this one off too.
+
+The built-in 500 MB never costs you reports you already have. If the directory
+holds more than that when the store first reads it and you have not set
+`maxTotalBytes`, nothing is deleted for its size. The store prints one
+`console.warn` per start with the size, the limit and what to set, and the
+directory can keep growing until you do; `maxReports` still applies. The store
+keeps no record of this: each start looks at the directory again, so once it is
+back under 500 MB the next start applies the limit. It also means that a process
+stopped between a write and the deletion that follows can leave a directory just
+over the limit, and the next start then lifts it. A `maxTotalBytes` you set
+always applies, on the first write or `prune()`.
+
 `screenshots: false` keeps the JSON and never writes a picture at all.
 
 Five more calls are there for whoever builds a page over the directory:
@@ -6706,7 +6719,9 @@ there, so a report deleted by something outside this process stops being a link
 that answers 404 for the rest of the run. `refresh()` is the deliberate version
 of the same thing: it walks the directory again and answers with what is there
 now, which is what to call after a backup is restored underneath the inbox or
-when something else has been writing to the directory. Nothing calls it on its
+when something else has been writing to the directory. It is safe beside a
+`store` or a `remove`: what this process wrote or deleted during the walk is
+kept as it is. Nothing calls it on its
 own — a walk on every request is the cost this index exists to avoid.
 
 A missing directory is an empty inbox. Other directory access errors reject;
@@ -8124,7 +8139,8 @@ retention is the receiver's job, and the receiver is you. There is no maximum
 age anywhere in this package and no cleanup that runs on its own.
 
 `fileStore` has two ceilings and an age: `maxReports` (2000 by default) and
-`maxTotalBytes` (500 MB by default) delete the oldest files once the directory
+`maxTotalBytes` (500 MB by default, except in a directory that already held more
+when the store first read it) delete the oldest files once the directory
 is over either, `maxAgeDays` (off by default) deletes what is older than that,
 and `reports.prune()` applies all three —
 the inbox example runs it at start and once an hour, from `RETENTION_DAYS`. If
