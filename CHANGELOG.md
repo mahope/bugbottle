@@ -8,6 +8,8 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ## Unreleased
 
+## 1.2.0 — 2026-12-23
+
 ### Upgrade notes
 
 - `fileStore` has a limit of 500 MB by default. To keep everything, set
