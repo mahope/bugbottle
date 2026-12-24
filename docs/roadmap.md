@@ -19,6 +19,9 @@ frames and the wider context added about 0.45 kB that every consumer pays for.
 
 ## Already shipped
 
+**Unreleased** — stale whole-page captures cannot change a reset, opted-out or
+destroyed form, a newer attachment or submission status (#134).
+
 **Unreleased** — distinct IndexedDB queue stores can share a database (#206).
 A missing configured `storeName` upgrades the current database version without
 removing existing stores or reports. Existing queue connections close for the

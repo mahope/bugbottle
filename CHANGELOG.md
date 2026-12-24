@@ -39,6 +39,9 @@ attribute needs a major version, and a new entry point needs a minor one.
   that arrive at the same time in one process. The others wait and get 200 with
   `duplicate: true`, or 500 when storing failed. `dedupe.store` is unchanged
   (#164).
+- A whole-page screenshot that finishes after the form was reset, sent, destroyed
+  or opted out of pictures no longer lands on the form or changes its
+  status (#134).
 
 ## 1.2.0 — 2026-12-23
 
