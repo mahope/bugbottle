@@ -19,6 +19,10 @@ frames and the wider context added about 0.45 kB that every consumer pays for.
 
 ## Already shipped
 
+**Unreleased** — queued delivery resumes automatically after abandoned claims
+expire, without blocking unclaimed reports. Clear and destroy cancel the wake-up;
+localStorage claims remain best-effort leases rather than exactly-once delivery (#184).
+
 **Unreleased** — console teardown preserves later host wrappers and keeps
 retained recorder wrappers inert across recording sessions (#193).
 
