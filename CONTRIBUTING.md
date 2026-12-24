@@ -189,13 +189,13 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   dependency for everyone.
 - The client entry points stayed small. Pack, install the tarball in a scratch
   project without `html-to-image`, and bundle `bugbottle/react` with esbuild.
-  It should build, and the budgets CI enforces are: bare core 1.5 kB gzipped,
+  It should build, and the budgets CI enforces are: bare core 1632 bytes gzipped,
   2560 bytes with `sendReport`, `bugbottle/html-to-image` under 300 bytes with its
   library split off,
-  `bugbottle/react` 6272 bytes, `bugbottle/ui` 13440 bytes, `bugbottle/annotate` 2048
+  `bugbottle/react` 6400 bytes, `bugbottle/ui` 13440 bytes, `bugbottle/annotate` 2048
   bytes, `bugbottle/region` 6144 bytes, `bugbottle/breadcrumbs`
-  1.5 kB, `bugbottle/network` 1330 bytes, `bugbottle/perf` 1536 bytes,
-  `bugbottle/queue` 2112 bytes, `bugbottle/queue-idb` 1024 bytes,
+  1.5 kB, `bugbottle/network` 1408 bytes, `bugbottle/perf` 1536 bytes,
+  `bugbottle/queue` 2304 bytes, `bugbottle/queue-idb` 1024 bytes,
   `bugbottle/triggers` 1300 bytes, `bugbottle/shake` 768 bytes,
   `bugbottle/sign` 512 bytes, `bugbottle/rrweb` 1024 bytes,
   `bugbottle/locales-extra` printed but never budgeted — it is data, about
@@ -203,9 +203,9 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   what matters is that nothing imports it,
   `bugbottle/vue`, `bugbottle/svelte` and `bugbottle/solid` 1.5 kB each *over* a bundle of
   `buildReport`/`sendReport`/`captureScreenshot`/`pickElement` (the adapters
-  are small; the core they share is not), `dist/bugbottle.js` 28160 bytes and
-  `dist/bugbottle.slim.js` 24704 bytes (the current CI limit; they measure
-  27839/24387 bytes with `gzip -c` on Linux, and #244 left about 300 free in
+  are small; the core they share is not), `dist/bugbottle.js` 28608 bytes and
+  `dist/bugbottle.slim.js` 25024 bytes (the current CI limit; they measure
+  28283/24725 bytes with `gzip -c` on Linux, and about 300 are left free in
   each on purpose). 1.1's area and element modes took the
   panel and both script tags up by about half a kilobyte and one kilobyte
   respectively, for three buttons and five strings in eight languages. The

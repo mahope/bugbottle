@@ -48,9 +48,9 @@ import { initConsoleBuffer, buildReport, sendReport } from "https://cdn.jsdelivr
   optional ready-made panel, 13.0 kB; the picture annotator 1.4 kB on top of it,
   and only for the applications that ask for it;
   breadcrumbs 1.3 kB; the network log
-  1.2 kB; the timings and storage snapshot 1.2 kB; the offline queue 2.0 kB;
+  1.3 kB; the timings and storage snapshot 1.2 kB; the offline queue 2.2 kB;
   shake-to-report 0.7 kB;
-  the everything script tag, 27.2 kB, and the slim one 23.8 kB. `html-to-image`
+  the everything script tag, 27.6 kB, and the slim one 24.1 kB. `html-to-image`
   is only pulled in by the module that imports it, and downloaded with the first
   picture; the annotator only by the panel you handed it to, and the scrubber
   only by the code that calls it.
@@ -4242,7 +4242,7 @@ without reopening throws on every transaction afterwards and is memory-only for
 good.
 
 It is a separate entry point because the default must not pay for it:
-`bugbottle/queue` is about 2.0 kB and this is another 0.6 kB, only for those
+`bugbottle/queue` is about 2.2 kB and this is another 0.6 kB, only for those
 who ask for it. A browser with no IndexedDB at all makes the queue memory-only,
 and the reports are still sent.
 
@@ -5553,7 +5553,7 @@ upgraded from 4.
 For a site with no build step — a WordPress theme, a static page, a client
 site somebody else deploys — `dist/bugbottle.js` is a self-contained bundle
 that mounts the panel from the tag itself, the annotator included. About
-27.2 kB gzipped:
+27.6 kB gzipped:
 
 ```html
 <script
@@ -5595,8 +5595,8 @@ There are two files, and they are the same panel:
 
 | File | Gzipped | What is in it |
 |---|---|---|
-| `dist/bugbottle.js` | 27.2 kB | Everything: the annotator, the timings and storage snapshot, shake-to-report and the network log, all switchable from an attribute. |
-| `dist/bugbottle.slim.js` | 23.8 kB | The same panel, the console, breadcrumbs, the element picker, the offline queue, the scrubber, the signer and all eight locales — without those four. |
+| `dist/bugbottle.js` | 27.6 kB | Everything: the annotator, the timings and storage snapshot, shake-to-report and the network log, all switchable from an attribute. |
+| `dist/bugbottle.slim.js` | 24.1 kB | The same panel, the console, breadcrumbs, the element picker, the offline queue, the scrubber, the signer and all eight locales — without those four. |
 
 ```html
 <script

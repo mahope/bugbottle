@@ -211,7 +211,8 @@ the script tag, and `ui.openedByError` in all eight locales. `BugReportBoundary`
 and React 19's `createRootErrorHandlers` in `bugbottle/react`. And the shared
 `fingerprint(report)`, which `handleReport` uses for `dedupe: { windowMs }` —
 a repeat answers 200 `{ id, duplicate: true }` without storing or delivering it
-twice.
+twice. Equal reports that arrive together in one process share one attempt since
+#164.
 
 **0.6** — `bugbottle/vue` (`useBugReport`, a composable over refs),
 `bugbottle/svelte` (`createBugReport`, a readable store plus the actions) and

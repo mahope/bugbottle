@@ -256,8 +256,10 @@ jobs:
           # the budget to 28160. That is room rather than cost: at 67 bytes of
           # headroom every change to the panel was also a change to this line.
           # Keep about 300 free, and argue a rise that is a feature's own.
-          if [ "$iife" -gt 28160 ]; then
-            echo "dist/bugbottle.js is $iife bytes gzipped; the budget is 28160" >&2
+          # The fixes to the recorders, the queue and the form state since 1.2.0
+          # add 443 (27840 -> 28283), and the budget keeps its 300 bytes of room.
+          if [ "$iife" -gt 28608 ]; then
+            echo "dist/bugbottle.js is $iife bytes gzipped; the budget is 28608" >&2
             exit 1
           fi
       - name: The slim script-tag bundle stays under its budget
@@ -294,8 +296,9 @@ jobs:
           # #242's same panel and strings add 932 (23449 -> 24381); the budget
           # goes to 24448.
           # #244 takes it to 24704 for the same 300 bytes of room.
-          if [ "$slim" -gt 24704 ]; then
-            echo "dist/bugbottle.slim.js is $slim bytes gzipped; the budget is 24704" >&2
+          # The same fixes add 338 here (24387 -> 24725).
+          if [ "$slim" -gt 25024 ]; then
+            echo "dist/bugbottle.slim.js is $slim bytes gzipped; the budget is 25024" >&2
             exit 1
           fi
       - run: npm pack --pack-destination /tmp
@@ -382,8 +385,11 @@ jobs:
           # buffer and the byte cap are in `bugbottle/rrweb` and are bundled
           # only by an application that imports it and hands rrweb's own
           # `record` in.
-          if [ "$core" -gt 1536 ]; then
-            echo "bugbottle is $core bytes gzipped; the budget is 1536" >&2
+          # 1498 -> 1565 for a console recorder that survives an argument it
+          # cannot read, leaves later wrappers alone when it stops and hands out
+          # copies of its entries (#194, #193, #195).
+          if [ "$core" -gt 1632 ]; then
+            echo "bugbottle is $core bytes gzipped; the budget is 1632" >&2
             exit 1
           fi
           # The first report in the documentation: the core above plus the
@@ -409,8 +415,10 @@ jobs:
           # carries every core default, and two of them landed in one release.
           # Preserve capture generations (#134), draft ownership (#133) and
           # submission coalescing (#132) within the 6272-byte ceiling.
-          if [ "$react" -gt 6272 ]; then
-            echo "bugbottle/react is $react bytes gzipped; the budget is 6272" >&2
+          # 6228 -> 6311 with the core's three fixes and an onSent that may throw
+          # (#131).
+          if [ "$react" -gt 6400 ]; then
+            echo "bugbottle/react is $react bytes gzipped; the budget is 6400" >&2
             exit 1
           fi
           # 8.0 kB of this is the panel as it shipped in 0.5; the kilobyte on
@@ -506,8 +514,10 @@ jobs:
           # a reset stopped uninstalling other people's wrappers, which is a
           # cheap price for entries that are neither duplicated nor stolen.
           network=$(gzip -c out-network.js | wc -c)
-          if [ "$network" -gt 1330 ]; then
-            echo "bugbottle/network is $network bytes gzipped; the budget is 1330" >&2
+          # 1269 -> 1362: a fetch whose metadata cannot be read still returns what
+          # it returned (#211), and encoded query names are decoded (#204).
+          if [ "$network" -gt 1408 ]; then
+            echo "bugbottle/network is $network bytes gzipped; the budget is 1408" >&2
             exit 1
           fi
           # The timings and the storage snapshot. It imports nothing but four
@@ -554,8 +564,10 @@ jobs:
           # exemption. Strict RFC 850 and asctime support takes this to 2052
           # bytes with this job's esbuild 0.24.0 and gzip (including filename).
           # The 2112-byte budget leaves 2.9% headroom for the complete parser.
-          if [ "$queue" -gt 2112 ]; then
-            echo "bugbottle/queue is $queue bytes gzipped; the budget is 2112" >&2
+          # 2100 -> 2222: a wake-up when an abandoned claim expires (#184), and an
+          # endpoint on each report so that two queues on one key keep apart (#183).
+          if [ "$queue" -gt 2304 ]; then
+            echo "bugbottle/queue is $queue bytes gzipped; the budget is 2304" >&2
             exit 1
           fi
           # The IndexedDB storage is its own entry so that the default pays
