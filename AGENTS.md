@@ -546,8 +546,9 @@ tags, 27904 → 28160 and 24448 → 24704. The files themselves grew 5 and 4 byt
 for `load`; the rise is headroom, because 67 and 63 bytes of it made every panel
 change a budget change.
 
-The bug fixes collected after 1.2.0 raised six budgets: the core 1498 → 1565
-(budget 1536 → 1632), `bugbottle/react` 6228 → 6311 (6272 → 6400),
+The bug fixes collected after 1.2.0 raised seven budgets: the three marginal
+adapters 1792 → 1856 (Vue 1788), the core 1498 → 1565
+(budget 1536 → 1632), `bugbottle/react` 6228 → 6323 (6272 → 6400),
 `bugbottle/network` 1269 → 1362 (1330 → 1408), `bugbottle/queue` 2100 → 2222
 (2112 → 2304), `dist/bugbottle.js` 27 840 → 28 283 (28160 → 28608) and
 `dist/bugbottle.slim.js` 24 387 → 24 725 (24704 → 25024). Where an older

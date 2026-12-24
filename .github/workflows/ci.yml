@@ -415,8 +415,8 @@ jobs:
           # carries every core default, and two of them landed in one release.
           # Preserve capture generations (#134), draft ownership (#133) and
           # submission coalescing (#132) took the ceiling to 6272.
-          # 6228 -> 6311 with the core's three fixes and an onSent that may throw
-          # (#131).
+          # 6228 -> 6323 with the core's three fixes, an onSent that may throw (#131)
+          # and a picture kept under a failed delivery (#134).
           if [ "$react" -gt 6400 ]; then
             echo "bugbottle/react is $react bytes gzipped; the budget is 6400" >&2
             exit 1
@@ -659,8 +659,9 @@ jobs:
           # they landed, and 1270 for Solid, against the same 1536-byte
           # budget the other small entries get. Region capture then gave every
           # adapter `attachScreenshot` and `screenshotRegion` in its state — 1572
-          # bytes for Vue, 1409 for Svelte, 1499 for Solid — so the adapters now
-          # share a 1792-byte budget.
+          # bytes for Vue, 1409 for Svelte, 1499 for Solid — so the adapters
+          # shared a 1792-byte budget. Keeping a picture under a failed delivery
+          # (#134) took Vue 1776 -> 1788, so the budget is 1856.
           formcore=$(gzip -c out-form-core.js | wc -c)
           vue=$(( $(gzip -c out-vue.js | wc -c) - formcore ))
           svelte=$(( $(gzip -c out-svelte.js | wc -c) - formcore ))
@@ -668,16 +669,16 @@ jobs:
           echo "bugbottle/vue adds $vue bytes gzipped over the shared core"
           echo "bugbottle/svelte adds $svelte bytes gzipped over the shared core"
           echo "bugbottle/solid adds $solid bytes gzipped over the shared core"
-          if [ "$vue" -gt 1792 ]; then
-            echo "bugbottle/vue adds $vue bytes gzipped; the budget is 1792" >&2
+          if [ "$vue" -gt 1856 ]; then
+            echo "bugbottle/vue adds $vue bytes gzipped; the budget is 1856" >&2
             exit 1
           fi
-          if [ "$svelte" -gt 1792 ]; then
-            echo "bugbottle/svelte adds $svelte bytes gzipped; the budget is 1792" >&2
+          if [ "$svelte" -gt 1856 ]; then
+            echo "bugbottle/svelte adds $svelte bytes gzipped; the budget is 1856" >&2
             exit 1
           fi
-          if [ "$solid" -gt 1792 ]; then
-            echo "bugbottle/solid adds $solid bytes gzipped; the budget is 1792" >&2
+          if [ "$solid" -gt 1856 ]; then
+            echo "bugbottle/solid adds $solid bytes gzipped; the budget is 1856" >&2
             exit 1
           fi
       # Last, because it installs the library every bundle above has to manage
