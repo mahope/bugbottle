@@ -19,6 +19,12 @@ frames and the wider context added about 0.45 kB that every consumer pays for.
 
 ## Already shipped
 
+**Unreleased** — distinct IndexedDB queue stores can share a database (#206).
+A missing configured `storeName` upgrades the current database version without
+removing existing stores or reports. Existing queue connections close for the
+upgrade and reopen on their next write. Real Chrome smoke coverage checks open
+connections, concurrent store creators and persistence across page reloads.
+
 **Unreleased** — the landing pages put install, star, the WordPress plugin and
 the Marketplace action on the first screen, and their version, date and script
 tag are held to `package.json` and the changelog by a test (#247);

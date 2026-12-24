@@ -32,6 +32,9 @@ attribute needs a major version, and a new entry point needs a minor one.
 - `bugbottle/perf` falls back to the input delay of the first input
   (`processingStart - startTime`) for `inp`, not to its whole duration. A usable
   `event` entry wins in either order, and invalid timings are ignored (#207).
+- `createIdbStorage` adds a missing `storeName` to a database that already exists
+  and keeps the stores in it, so two queues can share one `databaseName`. The
+  second one used to fail on every write (#206).
 
 ## 1.2.0 — 2026-12-23
 
