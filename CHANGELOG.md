@@ -54,6 +54,9 @@ attribute needs a major version, and a new entry point needs a minor one.
   report with a slow screenshot could be listed as newer than it was and an
   older one kept instead. Equal times are ordered by id, the same way after a
   refresh or a restart (#213).
+- `getConsoleBuffer`, `getBreadcrumbs` and `getNetwork` return copies of their
+  entries, stack frames included, so changing one no longer changes the reports
+  sent afterwards (#195).
 
 ## 1.2.0 — 2026-12-23
 

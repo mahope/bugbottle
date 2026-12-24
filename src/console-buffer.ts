@@ -40,7 +40,7 @@ const DEFAULTS: Limits = {
 
 let buffer: ConsoleEntry[] = [];
 let initialised = false;
-let limits: Limits = { ...DEFAULTS };
+let limits: Limits = DEFAULTS;
 let undoConsole: (() => void) | null = null;
 let onError: ((e: ErrorEvent) => void) | null = null;
 let onRejection: ((e: PromiseRejectionEvent) => void) | null = null;
@@ -168,7 +168,11 @@ export function initConsoleBuffer(options: ConsoleBufferOptions = {}): () => voi
 
 /** A copy of what has been recorded so far. */
 export function getConsoleBuffer(): ConsoleEntry[] {
-  return [...buffer];
+  return buffer.map((entry) => {
+    const copy = { ...entry };
+    if (copy.stack) copy.stack = copy.stack.map((frame) => ({ ...frame }));
+    return copy;
+  });
 }
 
 /** Empties the buffer and restores console functions still owned by this recorder. */
@@ -184,5 +188,5 @@ export function resetConsoleBuffer(): void {
   onError = null;
   onRejection = null;
   initialised = false;
-  limits = { ...DEFAULTS };
+  limits = DEFAULTS;
 }
