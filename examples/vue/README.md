@@ -1,6 +1,6 @@
 # Compiled Vue form
 
-One form and an in-memory localhost receiver, using **Vue 3.5.43** and its
+One form and an in-memory localhost receiver, using **Vue 3.5.47** and its
 real SFC compiler from the root lockfile. `Form.vue` imports `bugbottle/vue`.
 Vue templates unwrap top-level refs, so the writable `message` and `contact`
 refs are destructured before using `v-model`.

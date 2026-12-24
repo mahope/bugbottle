@@ -1,6 +1,6 @@
 # Compiled Svelte form
 
-One form and an in-memory localhost receiver, using **Svelte 5.57.1** and its
+One form and an in-memory localhost receiver, using **Svelte 5.61.1** and its
 real component compiler from the root lockfile. `Form.svelte` imports
 `bugbottle/svelte`; `$form` creates the real component subscription and input
 handlers call `setMessage` and `setContact`. `onMount` opens the form and
