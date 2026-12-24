@@ -46,7 +46,18 @@ function passesLuhn(digits) {
  * imported then drops every other pattern, `passesLuhn` included — which is
  * what lets `bugbottle/network` scrub its URLs inside a 1.2 kB budget.
  */
-const QUERY_PATTERN = /([?&][^?&=#\s]*(?:token|key|secret|password|auth)[^?&=#\s]*=)[^&#\s]*/gi;
+const QUERY_PATTERN = /([?&][^?&=#\s]+=)[^&#\s]*/g;
+function redactQuery(match, _groups, replacement) {
+    // Scan nested URLs only until a sensitive key owns the rest of this value.
+    for (const candidate of match.matchAll(/[?&][^?&=#\s]+=/g)) {
+        // URLSearchParams decodes once, tolerating malformed escapes and invalid UTF-8.
+        const [key] = new URLSearchParams(candidate[0]).keys();
+        if (/token|key|secret|password|auth/i.test(key)) {
+            return match.slice(0, candidate.index + candidate[0].length) + replacement;
+        }
+    }
+    return match;
+}
 /**
  * Redacts the sensitive query values in one URL, keeping the key that named
  * them: `/orders?token=abc` becomes `/orders?token=[redacted]`. Everything
@@ -58,8 +69,7 @@ const QUERY_PATTERN = /([?&][^?&=#\s]*(?:token|key|secret|password|auth)[^?&=#\s
 export function scrubUrl(url, replacement = DEFAULT_REPLACEMENT) {
     if (typeof url !== "string")
         return url;
-    QUERY_PATTERN.lastIndex = 0;
-    return url.replace(QUERY_PATTERN, (_match, prefix) => (prefix ?? "") + replacement);
+    return url.replace(QUERY_PATTERN, (match, prefix) => redactQuery(match, [prefix], replacement));
 }
 /**
  * The patterns that are on by default, in the order they are applied. Order
@@ -70,7 +80,7 @@ export function scrubUrl(url, replacement = DEFAULT_REPLACEMENT) {
 export const BUILTIN_SCRUBBERS = {
     query: {
         pattern: QUERY_PATTERN,
-        replace: keepPrefix,
+        replace: redactQuery,
         urlsOnly: true,
     },
     bearer: {
@@ -127,7 +137,7 @@ function scrubString(value, p, isUrl) {
         // but a caller-supplied pattern may have been left mid-scan elsewhere.
         pattern.lastIndex = 0;
         out = out.replace(pattern, (...args) => {
-            const match = String(args[0]);
+            const match = args[0];
             const groups = args.slice(1, -2);
             return replace ? replace(match, groups, p.replacement) : p.replacement;
         });
