@@ -20,6 +20,9 @@ attribute needs a major version, and a new entry point needs a minor one.
 - `bugbottle/network` hands back the response or the rejection of `fetch` as it
   was, even when reading the method or the URL for the log throws. The request is
   made first and validated by the browser alone (#211).
+- `scrubReport` and the network log redact a sensitive query value whose name is
+  percent-encoded, such as `%74oken=`, also in a nested URL and beside a
+  malformed escape (#204).
 
 ## 1.2.0 — 2026-12-23
 

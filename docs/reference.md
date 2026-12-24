@@ -8025,7 +8025,10 @@ const clean = scrubReport(await request.json());
 
 On by default: email addresses, `Bearer <token>`, JWTs (`eyJ…`), 13 to 19 digit
 card numbers that pass the Luhn check, IBANs, and query values whose key matches
-`/token|key|secret|password|auth/i`. They are applied to `message`,
+`/token|key|secret|password|auth/i` after one percent-decoding pass. Encoded
+names such as `%74oken` are matched without rewriting keys, ordinary values
+or fragments; malformed escapes and invalid UTF-8 do not prevent valid encoded
+letters elsewhere in the key from matching. They are applied to `message`,
 `console[].message`, `console[].stack[].file` and `fn`, `context.url`,
 `elements[].text` and `selector`, element attributes other than `id`, `role`
 and `type`, breadcrumb strings and their direct string properties,
