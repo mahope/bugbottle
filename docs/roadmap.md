@@ -19,6 +19,9 @@ frames and the wider context added about 0.45 kB that every consumer pays for.
 
 ## Already shipped
 
+**Unreleased** — a local Workers example and packed-package smoke execute the
+receiver and native WebCrypto signatures without Node compatibility (#146).
+
 **Unreleased** — packed-consumer localhost Express and Fastify adapter coverage
 for persistence, signatures, parser limits and OPTIONS/CORS (#155).
 

@@ -91,6 +91,16 @@ Repository development uses React/React DOM 19.3.0 and Node 22+, while the
 dependency-free runtime's Node 18 minimum is checked separately above.
 React 19's root error handlers are a React 19 API, not a React 18 capability.
 
+For the local Workers integration, run `npm run build` then
+`npm run smoke:workers` on Node 22+. It installs a locally packed tarball in an
+isolated consumer, bundles the public server export, and starts and stops
+`workerd` without Node compatibility or Cloudflare credentials. It checks
+storage, malformed JSON, origin authorization and native WebCrypto signatures.
+The [example](examples/workers/) documents the portable import boundary.
+`workerd` is a pinned development dependency. Its install script can download a
+missing binary, so install with `npm ci --ignore-scripts`, as CI does; the binary
+for your platform comes as an optional package.
+
 ## Release gate and recovery
 
 The release script pushes `main` and the version tag together with

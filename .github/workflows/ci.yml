@@ -33,7 +33,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run build
       - run: npm run build:docs
       - uses: actions/upload-artifact@v7
@@ -77,7 +77,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run smoke:frameworks
 
   inbox-docker:
@@ -98,6 +98,23 @@ jobs:
   min-node-smoke:
     needs: build
     uses: ./.github/workflows/min-node-smoke.yml
+
+  workers-smoke:
+    name: Local Workers receiver
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run smoke:workers
 
   action-smoke:
     runs-on: ubuntu-latest
@@ -133,7 +150,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test
         env:
@@ -153,7 +170,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       # The generated document is what other people's tooling reads, so it has
       # to satisfy a real OpenAPI linter and not only our own tests. Pinned,
       # because a new rule in a later release would fail a build that changed
@@ -704,7 +721,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       # puppeteer-core is not a dependency of the package: nothing that ships
       # needs it, and it downloads no browser of its own. The runner image
       # already has Chrome, which `scripts/chrome.mjs` finds through CHROME_BIN

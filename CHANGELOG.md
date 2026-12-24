@@ -14,6 +14,9 @@ attribute needs a major version, and a new entry point needs a minor one.
   servers on Node 22 and 24, with `npm run smoke:frameworks` (#155).
 - `npm run smoke:forms` covers a compiled Solid form beside the Vue and Svelte
   ones, with sending, failing and unmounting while a report is on its way (#167).
+- `examples/workers` is a receiver for Cloudflare Workers without Node
+  compatibility, tested from the packed package in a local runtime with
+  `npm run smoke:workers` (#146).
 
 ### Fixed
 
