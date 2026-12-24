@@ -29,6 +29,9 @@ attribute needs a major version, and a new entry point needs a minor one.
 - A field, placeholder or text the page changes while a screenshot is being
   rendered keeps the change. Taking the masks off used to put the old value
   back (#172).
+- `bugbottle/perf` falls back to the input delay of the first input
+  (`processingStart - startTime`) for `inp`, not to its whole duration. A usable
+  `event` entry wins in either order, and invalid timings are ignored (#207).
 
 ## 1.2.0 — 2026-12-23
 
