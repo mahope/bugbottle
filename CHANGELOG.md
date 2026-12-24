@@ -35,6 +35,10 @@ attribute needs a major version, and a new entry point needs a minor one.
 - `createIdbStorage` adds a missing `storeName` to a database that already exists
   and keeps the stores in it, so two queues can share one `databaseName`. The
   second one used to fail on every write (#206).
+- `handleReport` with `dedupe` stores and delivers one of several equal reports
+  that arrive at the same time in one process. The others wait and get 200 with
+  `duplicate: true`, or 500 when storing failed. `dedupe.store` is unchanged
+  (#164).
 
 ## 1.2.0 — 2026-12-23
 
