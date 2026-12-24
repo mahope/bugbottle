@@ -44,6 +44,9 @@ attribute needs a major version, and a new entry point needs a minor one.
   status (#134).
 - An `onSent` that throws no longer turns a delivered report into a failed one
   that is sent or queued again. The error is written to `console.error` (#131).
+- A console argument that throws when it is read, such as a revoked proxy or a
+  throwing getter, is recorded as `[Unserialisable]`. It used to stop the
+  original `console.error` or `console.warn` from being called (#194).
 
 ## 1.2.0 — 2026-12-23
 
