@@ -201,7 +201,7 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   `bugbottle/locales-extra` printed but never budgeted — it is data, about
   5.4 kB gzipped for all five languages and 1.2 to 1.7 kB for one of them, and
   what matters is that nothing imports it,
-  `bugbottle/vue`, `bugbottle/svelte` and `bugbottle/solid` 1.5 kB each *over* a bundle of
+  `bugbottle/vue`, `bugbottle/svelte` and `bugbottle/solid` 1856 bytes each *over* a bundle of
   `buildReport`/`sendReport`/`captureScreenshot`/`pickElement` (the adapters
   are small; the core they share is not), `dist/bugbottle.js` 28608 bytes and
   `dist/bugbottle.slim.js` 25024 bytes (the current CI limit; they measure
