@@ -155,6 +155,20 @@ release separately. Gate fixtures run with `node --experimental-strip-types
 ## Before opening a pull request
 
 - `npm run check` is green.
+- Adapter changes also pass `npm run smoke:forms` after the build. It compiles
+  Vue, Svelte and Solid forms in temporary consumers outside the checkout,
+  installs the packed tarball offline with scripts and peer installation
+  disabled, and serves an in-memory receiver on localhost. Chrome and
+  `puppeteer-core` are found through `scripts/chrome.mjs`; CI bounds the command
+  to two minutes. Browser pages, the server and temporary package storage are
+  closed in `finally` blocks, including on assertion failures.
+  The Solid form is compiled with `babel-preset-solid`, a development dependency
+  like Babel itself, both pinned and without install scripts; `overrides` lifts the
+  `parse5` it brings along past a known advisory. The fixture checks
+  that the browser runtime is the one bundled, that the form follows its accessors,
+  the sending, error and sent states, and an owner disposed during a pending send
+  and mounted again. A send already in progress may finish after disposal; the old
+  accessors must stay as they were and the replacement independent.
 - Queue storage changes also pass `npm run smoke:queue-idb` after the build.
   It uses Chrome and `puppeteer-core` through `scripts/chrome.mjs`, without
   downloading a browser, and runs in CI's browser job.

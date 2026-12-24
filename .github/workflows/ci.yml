@@ -731,7 +731,7 @@ jobs:
         if: matrix.part == 'panel'
         timeout-minutes: 2
         run: npm run smoke:csp
-      - name: Compiled Vue and Svelte packed-consumer forms
+      - name: Compiled Vue, Svelte and Solid packed-consumer forms
         if: matrix.part == 'panel'
         timeout-minutes: 2
         run: npm run smoke:forms

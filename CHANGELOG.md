@@ -12,6 +12,8 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 - The Express and Fastify adapters are tested from the packed package against real
   servers on Node 22 and 24, with `npm run smoke:frameworks` (#155).
+- `npm run smoke:forms` covers a compiled Solid form beside the Vue and Svelte
+  ones, with sending, failing and unmounting while a report is on its way (#167).
 
 ### Fixed
 
