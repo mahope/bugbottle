@@ -50,6 +50,10 @@ attribute needs a major version, and a new entry point needs a minor one.
 - Stopping the console recorder leaves a wrapper the application put on
   `console.error` or `console.warn` afterwards in place. A recorder wrapper still
   inside that chain passes calls on and records nothing (#193).
+- `fileStore` lists reports and keeps the newest ones by `receivedAt`, where a
+  report with a slow screenshot could be listed as newer than it was and an
+  older one kept instead. Equal times are ordered by id, the same way after a
+  refresh or a restart (#213).
 
 ## 1.2.0 — 2026-12-23
 
