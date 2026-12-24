@@ -70,6 +70,11 @@ export type QueuedReport = {
    * queue: every write names the ids it touches instead of replacing the array.
    */
   id: string;
+  /**
+   * The address this report was queued for. Missing on a report an earlier
+   * version stored, which the first queue to open the key delivers.
+   */
+  endpoint?: string;
   /** Milliseconds since the epoch, for `maxAgeMs`. */
   at: number;
   body: BugReport & Record<string, unknown>;
@@ -325,6 +330,15 @@ function resolveMaxEntries(requested: number | undefined): number {
  * the tab becomes visible.
  */
 export function createQueue(options: QueueOptions): Queue {
+  let endpoint = options.endpoint;
+  try {
+    // Resolved now, so a relative address still names the same receiver after
+    // the page has navigated.
+    endpoint = new URL(endpoint, globalThis.document?.baseURI).href;
+  } catch {
+    // Outside a browser a relative endpoint is kept as it was written.
+  }
+  const owns = (item: QueuedReport): boolean => (item.endpoint ?? endpoint) === endpoint;
   const storageKey = options.storageKey ?? DEFAULT_STORAGE_KEY;
   const maxEntries = resolveMaxEntries(options.maxEntries);
   const maxAgeMs = options.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
@@ -380,9 +394,19 @@ export function createQueue(options: QueueOptions): Queue {
     change: (stored: QueuedReport[]) => QueuedReport[],
     onRefused: () => MaybePromise<void>,
   ): MaybePromise<void> {
-    const keep = (list: QueuedReport[]): void => void (items = list);
+    const keep = (list: QueuedReport[]): void => void (items = list.filter(owns));
     try {
-      const done = storage?.update(change);
+      const done = storage?.update((stored) => {
+        const all = sanitise(stored);
+        // Another receiver's reports are written back as they were. They only
+        // go when no queue has come for them, so an address that is no longer
+        // used does not hold on to storage for ever.
+        const oldest = Date.now() - Math.max(maxAgeMs, DEFAULT_MAX_AGE_MS);
+        return [
+          ...all.filter((item) => !owns(item) && item.at > oldest),
+          ...change(all.filter(owns)),
+        ];
+      });
       if (done instanceof Promise) return done.then(keep, onRefused);
       if (done) keep(done);
       return;
@@ -409,7 +433,7 @@ export function createQueue(options: QueueOptions): Queue {
     let merged: QueuedReport[] | null = null;
     const apply = (stored: QueuedReport[]): QueuedReport[] => {
       const map = new Map<string, QueuedReport>();
-      for (const item of sanitise(stored)) map.set(item.id, item);
+      for (const item of stored) map.set(item.id, item);
       change?.(map);
       return (merged = prune([...map.values()]));
     };
@@ -537,7 +561,7 @@ export function createQueue(options: QueueOptions): Queue {
               if (options.sign) Object.assign(headers, await options.sign(body));
               // Signing cannot be cancelled, but an expired attempt must not send.
               controller.signal.throwIfAborted();
-              return doFetch(options.endpoint, init);
+              return doFetch(endpoint, init);
             })().then(resolve, reject);
           });
           // Rate limiting is temporary; other 4xx responses reject the report
@@ -634,7 +658,7 @@ export function createQueue(options: QueueOptions): Queue {
       // Nothing is measured here. A picture that fits is a picture worth
       // keeping, and only the storage knows whether it fits; the merge asks
       // it, and drops the pictures when the answer is no.
-      const item: QueuedReport = { id: newId(), at: Date.now(), body: report };
+      const item: QueuedReport = { id: newId(), endpoint, at: Date.now(), body: report };
       void commit((queue) => void queue.set(item.id, item));
     },
     flush,
@@ -643,8 +667,8 @@ export function createQueue(options: QueueOptions): Queue {
       failures = 0;
       nextAttempt = 0;
       stopTimer();
-      // Everything in the key, including whatever another tab put there: this
-      // is the reporter saying they want none of it sent.
+      // Everything in the key for this endpoint, including whatever another tab
+      // put there: this is the reporter saying they want none of it sent.
       void commit((queue) => queue.clear());
     },
     destroy() {

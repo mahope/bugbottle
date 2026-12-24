@@ -4163,6 +4163,18 @@ queue.clear();         // throw them away
 queue.destroy();       // remove the listeners; the reports stay in storage
 ```
 
+Each stored report carries the `endpoint` it was queued for, so queues that share
+a `storageKey` or a `storage` only deliver their own. `size()`, `clear()`,
+`maxEntries`, `maxAgeMs` and the picture dropped when the quota runs out apply to
+that endpoint alone. The address is resolved against `document.baseURI` when the
+queue is made, and the whole of it counts, query included. If you move the
+endpoint, a report still queued for the old address waits for a queue with that
+address and is dropped after `maxAgeMs` or seven days, whichever is longer. Keep
+a second `createQueue` on the old address for a week if you need those reports.
+
+A report queued by 1.2 or earlier has no `endpoint`. The first queue that opens the
+key delivers it, which is what those versions did.
+
 ### When the quota runs out
 
 `localStorage` is a few megabytes for the whole origin, shared with whatever

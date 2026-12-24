@@ -64,6 +64,10 @@ attribute needs a major version, and a new entry point needs a minor one.
 - `npm run release` refuses a version that does not exceed `package.json`, the
   local release tags and the versions on npm, before it changes any file, and
   stops when npm cannot be asked (#215).
+- Two queues that share a storage key no longer deliver, clear, evict or strip the
+  pictures from each other's reports. Each report is stored with the `endpoint`
+  it was queued for. Reports queued by an earlier version have none and are
+  delivered by the first queue that opens the key, as before (#183).
 
 ## 1.2.0 — 2026-12-23
 
