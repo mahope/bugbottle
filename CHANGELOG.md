@@ -8,6 +8,12 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ## Unreleased
 
+### Fixed
+
+- The annotator clears its canvas before it draws the picture and the marks
+  again, so undo, clear and a mark being dragged no longer leave trails on a
+  transparent or semitransparent PNG (#225).
+
 ## 1.2.0 — 2026-12-23
 
 ### Upgrade notes
