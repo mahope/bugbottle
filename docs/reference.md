@@ -8659,9 +8659,12 @@ evergreen browser on the client.
 
 ## Releasing
 
-`npm run release -- patch` (or `minor`/`major`) bumps the version, commits and
-pushes `main` and the tag atomically. A rejected push preserves the local
-commit/tag; see [release recovery](CONTRIBUTING.md#release-gate-and-recovery)
+`npm run release -- patch` (or `minor`/`major`/`x.y.z`) checks that the version
+exceeds `package.json`, the local release tags and npm before it changes any file,
+and stops when npm cannot be asked. It then bumps the version, commits, and
+pushes `main` and the tag atomically. A rejected push leaves the local commit and
+tag in place; see
+[release recovery](https://github.com/mahope/bugbottle/blob/main/CONTRIBUTING.md#release-gate-and-recovery)
 before retrying.
 CI publishes to npm and creates the GitHub release.
 

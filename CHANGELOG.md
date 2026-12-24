@@ -61,6 +61,9 @@ attribute needs a major version, and a new entry point needs a minor one.
   report waited for the next `online` event, tab focus or reload (#184).
 - `npm run release` pushes the release commit and its tag atomically, so a
   rejected push to `main` cannot start a publication through the tag (#214).
+- `npm run release` refuses a version that does not exceed `package.json`, the
+  local release tags and the versions on npm, before it changes any file, and
+  stops when npm cannot be asked (#215).
 
 ## 1.2.0 — 2026-12-23
 
