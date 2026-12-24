@@ -13,6 +13,10 @@ attribute needs a major version, and a new entry point needs a minor one.
 - The annotator clears its canvas before it draws the picture and the marks
   again, so undo, clear and a mark being dragged no longer leave trails on a
   transparent or semitransparent PNG (#225).
+- `createAnnotator`'s `destroy()` cancels a picture that is still decoding, which
+  could otherwise resize the canvas and paint over another annotator's picture.
+  `ready` rejects when `destroy()` comes first instead of staying pending, and is
+  not reported as an unhandled rejection (#224).
 
 ## 1.2.0 — 2026-12-23
 
