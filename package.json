@@ -136,7 +136,9 @@
     "smoke:region": "node scripts/region-smoke.mjs",
     "smoke:inbox-docker": "node scripts/inbox-docker-smoke.mjs",
     "smoke:queue-idb": "node scripts/queue-idb-smoke.mjs",
+    "smoke:workers": "node scripts/smoke-workers.mjs",
     "smoke:forms": "node scripts/forms-smoke.mjs",
+    "smoke:frameworks": "node scripts/smoke-frameworks.mjs",
     "smoke:react": "node scripts/smoke-react-packed.mjs",
     "test": "node --experimental-strip-types --test \"tests/*.test.ts\"",
     "typecheck": "tsc --noEmit",
@@ -171,22 +173,32 @@
     }
   },
   "devDependencies": {
+    "@babel/core": "7.29.7",
     "@testing-library/react": "16.3.3",
     "@types/node": "^26.6.3",
     "@types/react": "^19.3.0",
     "ajv": "8.20.0",
-    "axe-core": "4.13.0",
+    "axe-core": "4.14.1",
+    "babel-preset-solid": "1.9.9",
     "esbuild": "0.28.2",
+    "express": "5.2.1",
+    "fastify": "5.12.6",
     "happy-dom": "20.14.5",
     "html-to-image": "^1.11.13",
-    "marked": "18.0.14",
+    "marked": "18.4.2",
     "react": "^19.3.0",
-    "react-dom": "19.3.0",
-    "solid-js": "1.9.15",
-    "svelte": "5.57.1",
-    "ts-json-schema-generator": "2.9.0",
+    "react-dom": "19.3.1",
+    "solid-js": "1.9.21",
+    "svelte": "5.61.1",
+    "ts-json-schema-generator": "2.10.0",
     "typescript": "^5.7.0",
-    "vue": "3.5.43"
+    "vue": "3.5.47",
+    "workerd": "1.20260730.1"
+  },
+  "overrides": {
+    "babel-preset-solid": {
+      "parse5": "8.1.1"
+    }
   },
   "engines": {
     "node": ">=18"

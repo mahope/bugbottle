@@ -5,9 +5,52 @@ import {
   getConsoleBuffer,
   resetConsoleBuffer,
 } from "../src/console-buffer.ts";
+import { buildReport } from "../src/send.ts";
 import { MAX_CONSOLE_ENTRIES } from "../src/report-core.ts";
 
 afterEach(() => resetConsoleBuffer());
+
+for (const level of ["error", "warn"] as const) {
+  test(`stopping preserves later console.${level} wrappers across sessions`, () => {
+    const { seen } = withSilencedConsole(() => {
+      const retained: typeof console.error[] = [];
+      for (let cycle = 0; cycle < 3; cycle++) {
+        const stop = initConsoleBuffer();
+        const patched = console[level];
+        retained.push(patched);
+        const hostCalls: unknown[][] = [];
+        const host = (...args: unknown[]) => {
+          hostCalls.push(args);
+          patched(...args);
+        };
+        console[level] = host;
+        console[level]("active", cycle);
+        assert.deepEqual(getConsoleBuffer().map((entry) => entry.message), [`active ${cycle}`]);
+        stop();
+        assert.equal(console[level], host, "the host keeps its logging integration");
+        console[level]("stopped", cycle);
+        for (const old of retained) old("retained", cycle);
+        assert.deepEqual(getConsoleBuffer(), [], "stopped wrappers are inert");
+        initConsoleBuffer();
+        for (const old of retained) old("old session", cycle);
+        assert.deepEqual(getConsoleBuffer(), [], "old wrappers cannot record in a new session");
+        console[level]("restarted", cycle);
+        assert.deepEqual(getConsoleBuffer().map((entry) => entry.message), [`restarted ${cycle}`]);
+        resetConsoleBuffer();
+        assert.equal(console[level], host);
+        assert.deepEqual(hostCalls, [["active", cycle], ["stopped", cycle], ["restarted", cycle]]);
+      }
+    });
+    const expected: unknown[][] = [];
+    for (let cycle = 0; cycle < 3; cycle++) {
+      expected.push(["active", cycle], ["stopped", cycle]);
+      for (let i = 0; i <= cycle; i++) expected.push(["retained", cycle]);
+      for (let i = 0; i <= cycle; i++) expected.push(["old session", cycle]);
+      expected.push(["restarted", cycle]);
+    }
+    assert.deepEqual(seen, expected, "every call reaches the original exactly once");
+  });
+}
 
 /** Silences the real console while a block runs, and returns what it saw. */
 function withSilencedConsole<T>(fn: () => T): { result: T; seen: unknown[][] } {
@@ -47,6 +90,57 @@ test("the original console is still called", () => {
   });
   assert.deepEqual(seen, [["passed through"]], "nothing disappears from the console");
 });
+
+for (const level of ["error", "warn"] as const) {
+  for (const kind of ["conversion", "name", "message", "proxy"] as const) {
+    test(`${level} preserves unreadable ${kind} arguments and readable neighbours`, () => {
+      const fail = () => { throw new Error("cannot inspect"); };
+      let unreadable: unknown;
+      if (kind === "conversion") {
+        unreadable = { toJSON: fail, toString: fail };
+      } else if (kind === "proxy") {
+        const revocable = Proxy.revocable({}, {});
+        revocable.revoke();
+        unreadable = revocable.proxy;
+      } else {
+        unreadable = Object.defineProperty(new Error("hidden"), kind, { get: fail });
+      }
+      const args = ["before", unreadable, "after"];
+      const { seen } = withSilencedConsole(() => {
+        initConsoleBuffer({ maxMessageLength: 32 });
+        assert.doesNotThrow(() => console[level](...args));
+        assert.equal(getConsoleBuffer()[0]?.message, "before [Unserialisable] after");
+        console[level](...args, "x".repeat(100));
+      });
+      assert.equal(seen.length, 2);
+      assert.equal(seen[0]?.length, args.length);
+      assert.equal(seen[1]?.length, args.length + 1);
+      assert.equal(seen[1]?.[3], "x".repeat(100));
+      for (const received of seen) {
+        args.forEach((arg, i) => assert.equal(received[i], arg));
+      }
+      assert.equal(getConsoleBuffer()[1]?.message, "before [Unserialisable] after xx");
+      assert.equal(getConsoleBuffer()[1]?.message.length, 32);
+    });
+  }
+
+  test(`${level} calls the original once even when recording itself fails`, () => {
+    const args = ["readable", { code: 42 }];
+    const { seen } = withSilencedConsole(() => {
+      initConsoleBuffer();
+      const original = Date.prototype.toISOString;
+      Date.prototype.toISOString = () => { throw new Error("clock failed"); };
+      try {
+        assert.doesNotThrow(() => console[level](...args));
+      } finally {
+        Date.prototype.toISOString = original;
+      }
+    });
+    assert.equal(seen.length, 1);
+    args.forEach((arg, i) => assert.equal(seen[0]?.[i], arg));
+    assert.equal(getConsoleBuffer().length, 0);
+  });
+}
 
 test("log and debug are deliberately not captured", () => {
   withSilencedConsole(() => {
@@ -106,8 +200,11 @@ test("the returned buffer is a copy", () => {
     console.error("first");
   });
   const snapshot = getConsoleBuffer();
+  snapshot[0]!.message = "redacted";
   snapshot.push({ ts: "", level: "error", message: "injected" });
   assert.equal(getConsoleBuffer().length, 1, "callers cannot mutate the buffer");
+  assert.equal(getConsoleBuffer()[0]?.message, "first");
+  assert.equal(buildReport({ type: "bug", message: "snapshot" }).console?.[0]?.message, "first");
 });
 
 test("uncaught errors are recorded once, even after a reset and re-init", () => {
@@ -167,6 +264,15 @@ test("an uncaught error carries the frames from its error object", () => {
     assert.equal(entry?.stack?.length, 2, "the header line is not a frame");
     assert.equal(entry?.stack?.[0]?.fn, "saveOrder");
     assert.equal(entry?.stack?.[0]?.line, 12);
+    const original = structuredClone(entry);
+    assert.ok(entry?.stack?.[0]);
+    entry.stack[0].file = "redacted.js";
+    entry.stack[0].line = 99;
+    entry.stack[0].fn = "redacted";
+    entry.stack.pop();
+    assert.deepEqual(getConsoleBuffer()[0], original);
+    delete (globalThis as { window?: unknown }).window;
+    assert.deepEqual(buildReport({ type: "bug", message: "snapshot" }).console?.[0], original);
   } finally {
     delete (globalThis as { window?: unknown }).window;
   }
@@ -201,18 +307,19 @@ test("a rejection with no usable stack is still recorded, without one", () => {
 });
 
 test("initConsoleBuffer returns the stop, and it is resetConsoleBuffer", () => {
-  const { result: stop } = withSilencedConsole(() => {
-    const returned = initConsoleBuffer();
+  withSilencedConsole(() => {
+    const originalError = console.error;
+    const originalWarn = console.warn;
+    const stop = initConsoleBuffer();
     console.error("save failed");
-    return returned;
+    assert.equal(typeof stop, "function");
+    assert.equal(stop, resetConsoleBuffer, "the same function under both names");
+    assert.equal(getConsoleBuffer().length, 1);
+    stop();
+    assert.equal(getConsoleBuffer().length, 0, "the stop empties the buffer");
+    assert.equal(console.error, originalError, "and restores the original error function");
+    assert.equal(console.warn, originalWarn, "and restores the original warn function");
   });
-  assert.equal(typeof stop, "function");
-  assert.equal(stop, resetConsoleBuffer, "the same function under both names");
-  assert.equal(getConsoleBuffer().length, 1);
-  const patched = console.error;
-  stop();
-  assert.equal(getConsoleBuffer().length, 0, "the stop empties the buffer");
-  assert.notEqual(console.error, patched, "and puts the real console back");
 });
 
 test("a second initConsoleBuffer returns the stop as well", () => {

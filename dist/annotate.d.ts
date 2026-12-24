@@ -41,7 +41,10 @@ export type AnnotatorOptions = {
     onChange?: (shapes: number) => void;
 };
 export type Annotator = {
-    /** Resolves once the picture is drawn; rejects if the data URL will not load. */
+    /**
+     * Resolves once the picture is drawn. Rejects if the data URL will not load,
+     * or if `destroy()` runs before it has loaded, so it never stays pending.
+     */
     ready: Promise<void>;
     setTool(tool: AnnotateTool): void;
     getTool(): AnnotateTool;

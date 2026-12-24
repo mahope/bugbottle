@@ -19,6 +19,33 @@ frames and the wider context added about 0.45 kB that every consumer pays for.
 
 ## Already shipped
 
+**Unreleased** — a local Workers example and packed-package smoke execute the
+receiver and native WebCrypto signatures without Node compatibility (#146).
+
+**Unreleased** — packed-consumer localhost Express and Fastify adapter coverage
+for persistence, signatures, parser limits and OPTIONS/CORS (#155).
+
+**Unreleased** — queued delivery resumes automatically after abandoned claims
+expire, without blocking unclaimed reports. Clear and destroy cancel the wake-up;
+localStorage claims remain best-effort leases rather than exactly-once delivery (#184).
+
+**Unreleased** — console teardown preserves later host wrappers and keeps
+retained recorder wrappers inert across recording sessions (#193).
+
+**Unreleased** — console argument conversion tolerates throwing getters,
+conversion hooks and revoked proxies; recorder failures preserve the original
+console call (#194).
+
+**Unreleased** — stale whole-page captures cannot change a reset, opted-out or
+destroyed form, a newer attachment or submission status; a picture still rendering
+when an attempt fails is kept for the next one (#134).
+
+**Unreleased** — distinct IndexedDB queue stores can share a database (#206).
+A missing configured `storeName` upgrades the current database version without
+removing existing stores or reports. Existing queue connections close for the
+upgrade and reopen on their next write. Real Chrome smoke coverage checks open
+connections, concurrent store creators and persistence across page reloads.
+
 **Unreleased** — the landing pages put install, star, the WordPress plugin and
 the Marketplace action on the first screen, and their version, date and script
 tag are held to `package.json` and the changelog by a test (#247);
@@ -185,7 +212,8 @@ the script tag, and `ui.openedByError` in all eight locales. `BugReportBoundary`
 and React 19's `createRootErrorHandlers` in `bugbottle/react`. And the shared
 `fingerprint(report)`, which `handleReport` uses for `dedupe: { windowMs }` —
 a repeat answers 200 `{ id, duplicate: true }` without storing or delivering it
-twice.
+twice. Equal reports that arrive together in one process share one attempt since
+#164.
 
 **0.6** — `bugbottle/vue` (`useBugReport`, a composable over refs),
 `bugbottle/svelte` (`createBugReport`, a readable store plus the actions) and

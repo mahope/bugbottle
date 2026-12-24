@@ -48,9 +48,9 @@ import { initConsoleBuffer, buildReport, sendReport } from "https://cdn.jsdelivr
   optional ready-made panel, 13.0 kB; the picture annotator 1.4 kB on top of it,
   and only for the applications that ask for it;
   breadcrumbs 1.3 kB; the network log
-  1.2 kB; the timings and storage snapshot 1.2 kB; the offline queue 2.0 kB;
+  1.3 kB; the timings and storage snapshot 1.2 kB; the offline queue 2.2 kB;
   shake-to-report 0.7 kB;
-  the everything script tag, 27.2 kB, and the slim one 23.8 kB. `html-to-image`
+  the everything script tag, 27.6 kB, and the slim one 24.1 kB. `html-to-image`
   is only pulled in by the module that imports it, and downloaded with the first
   picture; the annotator only by the panel you handed it to, and the scrubber
   only by the code that calls it.
@@ -152,12 +152,19 @@ noisy, and in most applications they are where stray user data ends up. The
 original console functions are always called through, so nothing disappears
 from your devtools.
 
+Arguments that cannot be inspected become `[Unserialisable]` in the captured
+message; readable arguments and the message length limit are preserved.
+Recording failures never prevent the original console call.
+
 An uncaught error or a rejection also carries its stack, normalised to at most
 ten frames of `{ file, line, col, fn? }` — V8, Firefox and Safari all write it
 differently, and one small parser reads all three. A frame is a position and
 nothing else: no line of source is ever read or sent, so resolving it stays
 your side, with your own source maps. Entries from `console.error` carry no
 frames; the browser gives none.
+
+`getConsoleBuffer()` returns an independent snapshot, including stack arrays
+and frames. Changing a returned snapshot cannot change later reports.
 
 In a server-rendered app, make sure this runs in the browser only — it patches
 whichever `console` it finds.
@@ -167,8 +174,12 @@ a test can undo what it started without importing a second name:
 
 ```ts
 const stop = initConsoleBuffer();
-stop(); // the real console back, the buffer empty
+stop(); // owned console wrappers restored, the buffer empty
 ```
+
+Stopping preserves wrappers installed later by the host application. Retained
+bugbottle wrappers still forward each call, but stop recording permanently,
+including after a new recording session starts.
 
 ## window.onerror and unhandledrejection
 
@@ -391,6 +402,11 @@ types get a picture and the console; bugs only by default), `extra` (fields
 merged into the body — an app version, a tenant id), `headers` and
 `credentials` (for an authenticated or cross-origin endpoint), `timeoutMs`,
 `onSent`, `parseError`, and `messages` for translated strings. The defaults are English.
+
+For all four framework adapters, `onSent(id)` runs after delivery and form
+cleanup. A synchronous exception from it is logged with `console.error(error)`;
+the report stays `sent`, `submit()` resolves `true`, and no copy is queued.
+The callback is not awaited; handle rejections inside an asynchronous callback.
 
 ## The form (Vue)
 
@@ -4147,6 +4163,18 @@ queue.clear();         // throw them away
 queue.destroy();       // remove the listeners; the reports stay in storage
 ```
 
+Each stored report carries the `endpoint` it was queued for, so queues that share
+a `storageKey` or a `storage` only deliver their own. `size()`, `clear()`,
+`maxEntries`, `maxAgeMs` and the picture dropped when the quota runs out apply to
+that endpoint alone. The address is resolved against `document.baseURI` when the
+queue is made, and the whole of it counts, query included. If you move the
+endpoint, a report still queued for the old address waits for a queue with that
+address and is dropped after `maxAgeMs` or seven days, whichever is longer. Keep
+a second `createQueue` on the old address for a week if you need those reports.
+
+A report queued by 1.2 or earlier has no `endpoint`. The first queue that opens the
+key delivers it, which is what those versions did.
+
 ### When the quota runs out
 
 `localStorage` is a few megabytes for the whole origin, shared with whatever
@@ -4199,6 +4227,13 @@ milliseconds before the tab is closed may not reach the disk, where
 `localStorage` always does. Which of the two matters more depends on whether
 your reports carry pictures.
 
+Different `storeName` values can share one `databaseName`: each store keeps its
+own queue, even with the same `storageKey`. A missing store is added by upgrading
+the current database version, preserving existing stores and reports. Connections
+managed by `createIdbStorage` close for that upgrade and reopen on their next write.
+Other code sharing the database must also close its connections on `versionchange`;
+a blocked upgrade rejects the storage operation.
+
 When another tab loads a page that wants a newer version of the database, the
 browser asks this connection to stand aside. It does: the connection is closed
 and the next write opens a fresh one. A page that holds on instead blocks the
@@ -4207,7 +4242,7 @@ without reopening throws on every transaction afterwards and is memory-only for
 good.
 
 It is a separate entry point because the default must not pay for it:
-`bugbottle/queue` is about 2.0 kB and this is another 0.6 kB, only for those
+`bugbottle/queue` is about 2.2 kB and this is another 0.6 kB, only for those
 who ask for it. A browser with no IndexedDB at all makes the queue memory-only,
 and the reports are still sent.
 
@@ -4247,7 +4282,12 @@ write within the same few milliseconds can both claim one report and post it
 twice. The window is the length of one read-modify-write, the failure is a
 duplicate rather than a loss, and `fingerprint(report)` is there if duplicates
 matter to your storage. A tab closed mid-delivery leaves its claim behind, and
-the next tab picks the report up 30 seconds later. `createIdbStorage()` closes
+an open queue schedules a wake-up for the earliest remaining claim expiry
+(30 seconds after it was claimed), without needing an online, visibility or
+manual flush event. Unclaimed reports continue sending while it waits;
+`clear()` and `destroy()` cancel the wake-up. Browser timer throttling can
+delay recovery. This does not strengthen the lease into exactly-once delivery.
+`createIdbStorage()` closes
 that window: reading the queue and writing the claim happen inside one
 IndexedDB transaction, and the browser orders those across tabs.
 
@@ -4866,6 +4906,13 @@ you send it to. Point `FEEDBACK_URL` at a host that stores, and let
 
 ## Fastify
 
+The packed localhost consumer tests this recipe with **Fastify 5.12.6** on
+Node 22 and 24: `npm ci --ignore-scripts`, `npm run build`, then
+`npm run smoke:frameworks`. See [the fixture guide](https://github.com/mahope/bugbottle/blob/main/CONTRIBUTING.md#packed-express-and-fastify-consumer)
+for parser ownership, boundaries and cleanup. Fastify owns errors raised by its
+content-type parser; bugbottle cannot add CORS headers to those errors. Mount
+an OPTIONS route with the same handler for preflight requests when using `cors`.
+
 Fastify is the framework with the most server-side search behind it that this
 package does not yet have a page for, and it is a different job from the
 [Hono page](#hono) in one specific way: Hono *is* a `fetch` handler, so
@@ -5250,6 +5297,13 @@ and Nest has its own `trust proxy` setting on the adapter, which is a
 
 ## Express
 
+The packed localhost consumer tests this recipe with **Express 5.2.1** on
+Node 22 and 24: `npm ci --ignore-scripts`, `npm run build`, then
+`npm run smoke:frameworks`. See [the fixture guide](https://github.com/mahope/bugbottle/blob/main/CONTRIBUTING.md#packed-express-and-fastify-consumer)
+for parser ownership, boundaries and cleanup. Body-parser owns errors raised
+before the adapter; bugbottle cannot add CORS headers to those errors. Mount
+an OPTIONS route with the same handler for preflight requests when using `cors`.
+
 `expressHandler` is the most-used export in `bugbottle/server`, and until now it
 had no page. Express is also the odd one out in this row in a way worth saying
 first: it is the only framework here where an `async` handler that rejects is
@@ -5499,7 +5553,7 @@ upgraded from 4.
 For a site with no build step — a WordPress theme, a static page, a client
 site somebody else deploys — `dist/bugbottle.js` is a self-contained bundle
 that mounts the panel from the tag itself, the annotator included. About
-27.2 kB gzipped:
+27.6 kB gzipped:
 
 ```html
 <script
@@ -5541,8 +5595,8 @@ There are two files, and they are the same panel:
 
 | File | Gzipped | What is in it |
 |---|---|---|
-| `dist/bugbottle.js` | 27.2 kB | Everything: the annotator, the timings and storage snapshot, shake-to-report and the network log, all switchable from an attribute. |
-| `dist/bugbottle.slim.js` | 23.8 kB | The same panel, the console, breadcrumbs, the element picker, the offline queue, the scrubber, the signer and all eight locales — without those four. |
+| `dist/bugbottle.js` | 27.6 kB | Everything: the annotator, the timings and storage snapshot, shake-to-report and the network log, all switchable from an attribute. |
+| `dist/bugbottle.slim.js` | 24.1 kB | The same panel, the console, breadcrumbs, the element picker, the offline queue, the scrubber, the signer and all eight locales — without those four. |
 
 ```html
 <script
@@ -5861,7 +5915,10 @@ initBreadcrumbs({
   a name, an address or an amount on a card never travels with the click.
 
 `getBreadcrumbs()` returns a copy of the timeline, and `resetBreadcrumbs()`
-empties it, removes the listeners and puts `history` back as it found it.
+empties it, removes the listeners and restores the History methods only if
+they are still the recorder's own wrappers. Wrappers installed later by a
+router or observer stay in place. Old recorder wrappers retained in that
+chain still call through, but cannot record into a stopped or later session.
 `initBreadcrumbs` returns that same function as its `stop()`, so a caller that
 started the recorder can undo it without importing a second name.
 
@@ -5923,8 +5980,11 @@ initNetwork({
 - Requests to `endpoint` are skipped, so a report never describes its own
   delivery. `ignore` replaces that check when you need a different rule.
 
-The patched `fetch` always calls the original and hands back its result
-untouched, rejections included; `XMLHttpRequest` is timed with `loadend`, the
+The patched `fetch` calls the original exactly once with the original arguments
+and leaves request validation to it. Responses and rejection reasons are returned
+unchanged even when diagnostic metadata getters, URL conversion or recording
+throw; evidence that cannot be collected safely is dropped.
+`XMLHttpRequest` is timed with `loadend`, the
 one event that fires for every ending. `getNetwork()` returns a copy of what
 has been recorded, and `resetNetwork()` empties it and puts both globals back
 as it found them. `initNetwork` returns that same function as its `stop()`.
@@ -5982,7 +6042,11 @@ rather than low, which is the safe direction for evidence. **INP** here is the
 worst interaction, where the real metric is roughly the 98th percentile: on
 the handful of interactions a session usually has these are the same number,
 and on a long session this over-reports rather than hides. `first-input` is
-observed too, so a browser without the `event` type still contributes its FID.
+observed too: when no usable `event` duration has arrived, `inp` falls back to
+its input delay (`processingStart - startTime`), not its duration through
+presentation. Usable event timing always takes precedence, regardless of
+observer callback order. Missing, non-finite or negative interaction timings
+are ignored. This fallback is FID, not a full INP measurement.
 
 `report.storage` says what was in the browser's stores at the moment the
 report was written — not when `initPerf` ran, because what matters is the
@@ -6247,7 +6311,7 @@ The page is rendered the usual way — from the DOM, masked — and the rectangl
 is cut out of it on a canvas. The render is at the device's pixel ratio, so a
 crop on a 2x screen is as sharp as what the reporter saw, lowered when the
 whole page at that ratio would pass the 16 megapixels Safari on iOS allows a
-canvas. The scale is read back off the rendered picture rather than assumed, so
+canvas. A very long page can need less than a tenth of the scale to fit. The scale is read back off the rendered picture rather than assumed, so
 a renderer that had to settle for less still crops the right pixels. A crop
 that is still over the size limit is halved, then quartered, before it gives up
 with `ScreenshotTooLargeError`, exactly as a whole page does.
@@ -6312,6 +6376,19 @@ from your own button, hide your form while it runs, and hand the result to
 `attachScreenshot`, which puts the picture, the region and a picked element on
 the form state (`screenshotRegion` is on it beside `screenshot`). A cancelled
 selection is `null` and changes nothing.
+
+Resetting the form, opting out of screenshots, attaching another picture or
+destroying the store invalidates pending whole-page captures. Their late success
+or failure cannot change the current attachment or submission status. A fresh
+capture can start after reset.
+
+`submit()` does not wait for a picture. Called while the status is `capturing`, it
+sends the report without that picture, so disable your send button until the
+capture is done if the picture matters. Once the report is sent or queued, the
+pending capture is dropped. When the message was empty or the delivery failed, the
+draft stays and so does the capture: the picture lands on the form without
+changing the status and is in the next attempt. A render that fails during a
+delivery turns `includeScreenshot` off and leaves the status to the delivery.
 
 ```tsx
 const form = useBugReport({ endpoint, screenshot: htmlToImage });
@@ -6400,7 +6477,11 @@ await sendReport("/api/feedback", report);
 `createAnnotator(canvas, dataUrl, options)` takes `tool`, `colour` (defaults
 to the computed `--bb-primary`), `lineWidth`, `blockSize` and an `onChange`
 called with the number of marks. It returns `ready`, `setTool`, `getTool`,
-`undo`, `clear`, `count`, `toDataUrl` and `destroy`. Drawing is by pointer, so
+`undo`, `clear`, `count`, `toDataUrl` and `destroy`. `ready` always settles:
+it resolves once the picture is drawn, rejects if the data URL will not load,
+and rejects if `destroy()` runs before the picture has decoded — a destroyed
+editor never draws the late picture, and that rejection is not reported as
+unhandled if nothing awaits it. Drawing is by pointer, so
 a mouse, a pen and a finger all work; Backspace or Delete undoes and Escape
 abandons the mark being drawn — with nothing being drawn the key is left to
 travel, so the form around the canvas can decide what it means. Nothing in it is a string the reporter reads,
@@ -6420,8 +6501,14 @@ export const POST = (req: Request) =>
 ```
 
 That works unchanged in a Next.js route handler, Hono, Cloudflare Workers, Bun
-and Deno: they all speak the web `Request`. Nothing about it is magic, and
-everything is an option:
+and Deno: they all speak the web `Request`. The [local Workers example](https://github.com/mahope/bugbottle/tree/main/examples/workers)
+tests the packed public export in `workerd` without `nodejs_compat`, including
+storage and native WebCrypto signature verification. Import named portable
+helpers so your bundler can discard Node-only exports: `fileStore` requires
+Node filesystem APIs, SMTP requires Node sockets/TLS, and Express/Fastify
+adapters target Node request streams. The receiver, validators, Markdown,
+fingerprinting and HTTP sinks use Web APIs; your store must fit your runtime.
+Nothing about it is magic, and everything is an option:
 
 ```ts
 export const POST = (req: Request) =>
@@ -6550,6 +6637,18 @@ yourself. Like the rate limit it is in memory by default, so it is per
 instance: it stops one browser sending the same crash forty times, not two
 instances behind a load balancer storing it twice. *Running more than one
 instance* is how you make it the second thing.
+
+With the built-in in-memory dedupe, overlapping requests with the same effective
+key wait for one storage and sink attempt. The first request keeps its normal
+201 (or 202 without an id, or custom `respond`) response; waiters receive
+200 `{ id, duplicate: true }`, omitting `id` when none was stored. If that
+attempt fails before storage completes, waiters receive 500 too, and a later
+retry can try again. Sink failures retain the normal stored-report behavior.
+The expiry window starts when storage succeeds; in-flight entries are released
+when the attempt finishes or fails. Different keys run independently.
+This coordination is process-local and applies only without `dedupe.store`.
+The shared-store interface is unchanged: its separate `get` and `set` calls do
+not provide atomic cross-process deduplication.
 
 For Express, `expressHandler` builds the `Request` and writes the `Response`
 back:
@@ -6713,6 +6812,11 @@ file that was asked for, and only fetches the picture when you ask for it.
 Entries returned by `list()`, `refresh()` and `read().entry` are independent
 snapshots. Editing them cannot change the index, file lookup or retention;
 later writes, deletions and refreshes do not update earlier snapshots.
+
+Listings and count retention use `receivedAt`, newest first, regardless of
+write completion order (including slower screenshot writes). Equal timestamps
+use descending UUID order, consistently after refresh or restart. Unparseable
+timestamps sort after dated reports, with the same UUID tie-breaker.
 
 An entry `read` finds nothing behind is dropped from the listing then and
 there, so a report deleted by something outside this process stops being a link
@@ -7957,8 +8061,15 @@ The element stays where it is either way, so the layout of the screenshot is
 unchanged. That is the difference from `exclude`, which removes the node and
 takes the layout with it.
 
-It is on by default and restored the moment the renderer returns, including
-when it throws. Narrow it or switch it off per capture:
+It is on by default and cleaned up when the renderer succeeds, rejects or times
+out. Each field value, placeholder and text node is restored only if it still
+equals the value masking wrote. Host edits made during rendering are kept;
+untouched properties regain their originals. An edit identical to the masked
+value cannot be distinguished from an untouched property. Overlays are removed
+on every outcome, and the next queued capture masks the current contents.
+Renderers should clone the masked DOM synchronously: later host edits are not
+continuously masked while an asynchronous renderer waits.
+Narrow it or switch it off per capture:
 
 ```ts
 captureScreenshot(htmlToImage, {
@@ -8018,7 +8129,10 @@ const clean = scrubReport(await request.json());
 
 On by default: email addresses, `Bearer <token>`, JWTs (`eyJ…`), 13 to 19 digit
 card numbers that pass the Luhn check, IBANs, and query values whose key matches
-`/token|key|secret|password|auth/i`. They are applied to `message`,
+`/token|key|secret|password|auth/i` after one percent-decoding pass. Encoded
+names such as `%74oken` are matched without rewriting keys, ordinary values
+or fragments; malformed escapes and invalid UTF-8 do not prevent valid encoded
+letters elsewhere in the key from matching. They are applied to `message`,
 `console[].message`, `console[].stack[].file` and `fn`, `context.url`,
 `elements[].text` and `selector`, element attributes other than `id`, `role`
 and `type`, breadcrumb strings and their direct string properties,
@@ -8586,7 +8700,13 @@ evergreen browser on the client.
 
 ## Releasing
 
-`npm run release -- patch` (or `minor`/`major`) bumps the version, commits and pushes the tag.
+`npm run release -- patch` (or `minor`/`major`/`x.y.z`) checks that the version
+exceeds `package.json`, the local release tags and npm before it changes any file,
+and stops when npm cannot be asked. It then bumps the version, commits, and
+pushes `main` and the tag atomically. A rejected push leaves the local commit and
+tag in place; see
+[release recovery](https://github.com/mahope/bugbottle/blob/main/CONTRIBUTING.md#release-gate-and-recovery)
+before retrying.
 CI publishes to npm and creates the GitHub release.
 
 ## Licence

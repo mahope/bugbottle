@@ -1,4 +1,4 @@
-import { test, beforeEach } from "node:test";
+import { test, beforeEach, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 import { da, en } from "../src/locales.ts";
@@ -239,6 +239,21 @@ test("an area waits for the renderer's library like a whole page does", async ()
   pointer(layer, "pointerup", 400, 200);
   await pending;
   assert.equal(loads, 1);
+});
+
+test("a very long page requests a safe ratio and crops using the actual picture", async () => {
+  setRect(document.body, { left: 0, top: 0, width: 2000, height: 1000000 });
+  Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true });
+  const pending = captureArea(async (_root, opts) => {
+    assert.ok(opts.pixelRatio > 0 && opts.pixelRatio < 0.1);
+    assert.ok(2000 * 1000000 * opts.pixelRatio ** 2 <= 16000000);
+    return "data:image/png;base64,W100x50000";
+  });
+  pointer(overlay()!, "pointerdown", 100, 100);
+  pointer(overlay()!, "pointerup", 500, 300);
+  const shot = await pending;
+  assert.equal(shot?.dataUrl, "data:image/png;base64,W20x10");
+  assert.deepEqual(calls[0]!.slice(2), [5, 5, 20, 10, 0, 0, 20, 10]);
 });
 
 test("annotate draws the rectangle on the whole page instead of cutting it out", async () => {
@@ -775,5 +790,210 @@ test("a whole-page capture that fails late does not take an attached area off th
   await tick();
   assert.equal(store.getState().includeScreenshot, true);
   assert.equal(store.getState().screenshot, fakeShot.dataUrl);
+  assert.equal(store.getState().status.kind, "idle");
+});
+
+for (const lifecycle of ["reset", "opt-out", "destroy", "attach", "submit"] as const) {
+  for (const outcome of ["success", "failure"] as const) {
+    test(`${lifecycle}: late capture ${outcome} leaves current form untouched`, async (t) => {
+      t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 201 }));
+      let finish!: (value: string) => void;
+      let fail!: (error: Error) => void;
+      const store = createReportState({
+        endpoint: ENDPOINT,
+        screenshot: () => new Promise<string>((resolve, reject) => {
+          finish = resolve;
+          fail = reject;
+        }),
+      });
+      const pending = store.actions.recapture();
+      await tick();
+      if (lifecycle === "reset") store.actions.reset();
+      if (lifecycle === "opt-out") store.actions.toggleScreenshot(false);
+      if (lifecycle === "destroy") store.destroy();
+      if (lifecycle === "submit") {
+        store.actions.setMessage("The total is wrong");
+        assert.equal(await store.actions.submit(), true);
+        assert.equal(store.getState().status.kind, "sent");
+      }
+      if (lifecycle === "attach") {
+        store.actions.attachScreenshot(fakeShot);
+        await store.actions.submit(); // A newer validation error owns the status.
+      }
+      const current = store.getState();
+      if (outcome === "success") finish("data:image/png;base64,W1x1");
+      else fail(new Error("the renderer gave up"));
+      await pending;
+      assert.equal(store.getState(), current, "stale completion must not notify or change state");
+    });
+  }
+}
+
+test("reset allows a fresh capture while the old renderer is still pending", async () => {
+  let finish!: (value: string) => void;
+  let started = 0;
+  const store = createReportState({
+    endpoint: ENDPOINT,
+    screenshot: () => {
+      started++;
+      return started === 1
+        ? new Promise<string>((resolve) => { finish = resolve; })
+        : Promise.resolve("data:image/png;base64,W2x2");
+    },
+  });
+  const old = store.actions.recapture();
+  await tick();
+  store.actions.reset();
+  const fresh = store.actions.recapture();
+  finish("data:image/png;base64,W1x1");
+  await Promise.all([old, fresh]);
+  assert.equal(started, 2);
+  assert.equal(store.getState().screenshot, "data:image/png;base64,W2x2");
+  assert.equal(store.getState().status.kind, "idle");
+});
+
+for (const outcome of ["success", "failure"] as const) {
+  test(`submission keeps its status and attachment after late capture ${outcome}`, async () => {
+    let finish!: (value: string) => void;
+    let fail!: (error: Error) => void;
+    let approve!: () => void;
+    const approval = new Promise<void>((resolve) => { approve = resolve; });
+    const store = createReportState({
+      endpoint: ENDPOINT,
+      screenshot: () => new Promise<string>((resolve, reject) => {
+        finish = resolve;
+        fail = reject;
+      }),
+      beforeSend: async () => { await approval; return null; },
+    });
+    const capture = store.actions.recapture();
+    await tick();
+    store.actions.toggleScreenshot(false);
+    store.actions.attachScreenshot(fakeShot);
+    store.actions.setMessage("The total is wrong");
+    const submission = store.actions.submit();
+    const current = store.getState();
+    assert.equal(current.status.kind, "sending");
+    try {
+      if (outcome === "success") finish("data:image/png;base64,W1x1");
+      else fail(new Error("the renderer gave up"));
+      await capture;
+      assert.equal(store.getState(), current);
+      assert.deepEqual(current.screenshotRegion, fakeShot.region);
+      assert.equal(current.includeScreenshot, true);
+    } finally {
+      approve();
+      await submission;
+    }
+  });
+}
+
+const LATE_SHOT = "data:image/png;base64,W1x1";
+
+/** A form whose renderer and whose network both wait to be told how they ended. */
+function pendingForm(t: TestContext) {
+  let finish!: (value: string) => void;
+  let fail!: (error: Error) => void;
+  let answer!: (response: Response) => void;
+  const bodies: Record<string, unknown>[] = [];
+  t.mock.method(globalThis, "fetch", (_url: unknown, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+    return new Promise<Response>((resolve) => { answer = resolve; });
+  });
+  const store = createReportState({
+    endpoint: ENDPOINT,
+    screenshot: () => new Promise<string>((resolve, reject) => {
+      finish = resolve;
+      fail = reject;
+    }),
+  });
+  return {
+    store,
+    bodies,
+    finish: (value: string) => finish(value),
+    fail: (error: Error) => fail(error),
+    answer: (status: number) => answer(new Response("{}", { status })),
+  };
+}
+
+test("a picture still rendering when an empty form is sent is in the next attempt", async (t) => {
+  const { store, bodies, finish, answer } = pendingForm(t);
+  const capture = store.actions.recapture();
+  await tick();
+  assert.equal(await store.actions.submit(), false);
+  finish(LATE_SHOT);
+  await capture;
+  const { status, screenshot } = store.getState();
+  assert.equal(screenshot, LATE_SHOT);
+  assert.equal(status.kind === "error" && status.reason, "empty", "the validation error stays");
+  store.actions.setMessage("The total is wrong");
+  const submission = store.actions.submit();
+  await tick();
+  answer(201);
+  assert.equal(await submission, true);
+  assert.equal(bodies[0]?.screenshotDataUrl, LATE_SHOT);
+});
+
+for (const landing of ["during", "after"] as const) {
+  test(`a picture that lands ${landing} a failed delivery is in the next attempt`, async (t) => {
+    const { store, bodies, finish, answer } = pendingForm(t);
+    const capture = store.actions.recapture();
+    await tick();
+    store.actions.setMessage("The total is wrong");
+    const first = store.actions.submit();
+    await tick();
+    if (landing === "during") {
+      finish(LATE_SHOT);
+      await capture;
+      assert.equal(store.getState().status.kind, "sending");
+    }
+    answer(500);
+    assert.equal(await first, false);
+    if (landing === "after") {
+      finish(LATE_SHOT);
+      await capture;
+    }
+    const { status, screenshot } = store.getState();
+    assert.equal(screenshot, LATE_SHOT);
+    assert.equal(status.kind === "error" && status.reason, "send-failed");
+    const second = store.actions.submit();
+    await tick();
+    answer(201);
+    assert.equal(await second, true);
+    assert.equal(bodies[0]?.screenshotDataUrl ?? null, null);
+    assert.equal(bodies[1]?.screenshotDataUrl, LATE_SHOT);
+  });
+}
+
+test("a render that fails during a delivery turns the picture off and keeps the status", async (t) => {
+  const { store, fail, answer } = pendingForm(t);
+  const capture = store.actions.recapture();
+  await tick();
+  store.actions.setMessage("The total is wrong");
+  const submission = store.actions.submit();
+  await tick();
+  fail(new Error("the renderer gave up"));
+  await capture;
+  assert.equal(store.getState().status.kind, "sending");
+  assert.equal(store.getState().includeScreenshot, false);
+  answer(500);
+  assert.equal(await submission, false);
+});
+
+test("a capture started by a listener that hears 'sent' belongs to the next report", async (t) => {
+  const { store, finish, answer } = pendingForm(t);
+  store.actions.setMessage("The total is wrong");
+  let next: Promise<void> | undefined;
+  store.subscribe(() => {
+    if (store.getState().status.kind === "sent" && !next) next = store.actions.recapture();
+  });
+  const submission = store.actions.submit();
+  await tick();
+  answer(201);
+  assert.equal(await submission, true);
+  await tick();
+  finish(LATE_SHOT);
+  await next;
+  assert.equal(store.getState().screenshot, LATE_SHOT);
   assert.equal(store.getState().status.kind, "idle");
 });

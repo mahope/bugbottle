@@ -46,6 +46,15 @@ const DEFAULT_MAX_TOTAL_BYTES = 500_000_000;
 /** One day in milliseconds, because `maxAgeDays` is given in days. */
 const DAY_MS = 86_400_000;
 
+/** Arrival order, with a stable tie-breaker shared by writes and directory walks. */
+function newestFirst(a: StoredReport, b: StoredReport): number {
+  const arrivedA = Date.parse(a.receivedAt);
+  const arrivedB = Date.parse(b.receivedAt);
+  const age = (Number.isFinite(arrivedB) ? arrivedB : -Infinity)
+    - (Number.isFinite(arrivedA) ? arrivedA : -Infinity);
+  return age || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+}
+
 /**
  * The shape `crypto.randomUUID()` writes, and the only thing that is ever
  * allowed to become part of a path.
@@ -297,8 +306,7 @@ export function fileStore(options: FileStoreOptions): FileStore {
       throw error;
     }
     const pictures = new Set(files.filter((name) => name.endsWith(".png")));
-    // The name begins with the arrival time, so sorting the names sorts by age.
-    for (const file of files.filter((name) => name.endsWith(".json")).sort().reverse()) {
+    for (const file of files.filter((name) => name.endsWith(".json"))) {
       const id = UUID_IN_NAME.exec(file)?.[1];
       if (!id) continue;
       try {
@@ -312,7 +320,7 @@ export function fileStore(options: FileStoreOptions): FileStore {
         // empty the list. Our own writes cannot land here: see `writeAtomic`.
       }
     }
-    return { entries, sizes: found };
+    return { entries: entries.sort(newestFirst), sizes: found };
   }
 
   /**
@@ -465,7 +473,9 @@ export function fileStore(options: FileStoreOptions): FileStore {
     // `index` rather than the `entries` this call was handed: the two are the
     // same array unless the walk was replaced under us, and the index is the
     // one a listing reads.
-    (index ?? entries).unshift(summarise(id, file, report, screenshotStored));
+    const current = index ?? entries;
+    current.push(summarise(id, file, report, screenshotStored));
+    current.sort(newestFirst);
     const bytes = Buffer.byteLength(json) + (picture && screenshotStored ? picture.length : 0);
     totalBytes += bytes;
     sizes.set(id, bytes);
@@ -545,7 +555,7 @@ export function fileStore(options: FileStoreOptions): FileStore {
         fresh.push(entry);
         found.sizes.set(id, sizes.get(id) ?? 0);
       }
-      fresh.sort((a, b) => (a.file < b.file ? 1 : -1));
+      fresh.sort(newestFirst);
       // In place: the array is the index, and a `store` holding it across an
       // `await` must still be holding the live one when this returns.
       live.splice(0, live.length, ...fresh);

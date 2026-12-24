@@ -8,6 +8,83 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ## Unreleased
 
+### Added
+
+- The Express and Fastify adapters are tested from the packed package against real
+  servers on Node 22 and 24, with `npm run smoke:frameworks` (#155).
+- `npm run smoke:forms` covers a compiled Solid form beside the Vue and Svelte
+  ones, with sending, failing and unmounting while a report is on its way (#167).
+- `examples/workers` is a receiver for Cloudflare Workers without Node
+  compatibility, tested from the packed package in a local runtime with
+  `npm run smoke:workers` (#146).
+
+### Fixed
+
+- The annotator clears its canvas before it draws the picture and the marks
+  again, so undo, clear and a mark being dragged no longer leave trails on a
+  transparent or semitransparent PNG (#225).
+- `createAnnotator`'s `destroy()` cancels a picture that is still decoding, which
+  could otherwise resize the canvas and paint over another annotator's picture.
+  `ready` rejects when `destroy()` comes first instead of staying pending, and is
+  not reported as an unhandled rejection (#224).
+- `bugbottle/network` hands back the response or the rejection of `fetch` as it
+  was, even when reading the method or the URL for the log throws. The request is
+  made first and validated by the browser alone (#211).
+- `scrubReport` and the network log redact a sensitive query value whose name is
+  percent-encoded, such as `%74oken=`, also in a nested URL and beside a
+  malformed escape (#204).
+- Stopping the breadcrumbs recorder leaves a wrapper a router put on
+  `history.pushState` or `replaceState` afterwards in place, and a recorder
+  wrapper still inside that chain records nothing (#173).
+- A field, placeholder or text the page changes while a screenshot is being
+  rendered keeps the change. Taking the masks off used to put the old value
+  back (#172).
+- `bugbottle/perf` falls back to the input delay of the first input
+  (`processingStart - startTime`) for `inp`, not to its whole duration. A usable
+  `event` entry wins in either order, and invalid timings are ignored (#207).
+- `createIdbStorage` adds a missing `storeName` to a database that already exists
+  and keeps the stores in it, so two queues can share one `databaseName`. The
+  second one used to fail on every write (#206).
+- `handleReport` with `dedupe` stores and delivers one of several equal reports
+  that arrive at the same time in one process. The others wait and get 200 with
+  `duplicate: true`, or 500 when storing failed. `dedupe.store` is unchanged
+  (#164).
+- A whole-page screenshot that finishes after the form was reset, sent, destroyed
+  or opted out of pictures no longer lands on the form or changes its
+  status. After an empty message or a failed delivery the picture is kept for the
+  next attempt, and the status stays as it was (#134).
+- An `onSent` that throws no longer turns a delivered report into a failed one
+  that is sent or queued again. The error is written to `console.error` (#131).
+- A console argument that throws when it is read, such as a revoked proxy or a
+  throwing getter, is recorded as `[Unserialisable]`. It used to stop the
+  original `console.error` or `console.warn` from being called (#194).
+- Stopping the console recorder leaves a wrapper the application put on
+  `console.error` or `console.warn` afterwards in place. A recorder wrapper still
+  inside that chain passes calls on and records nothing (#193).
+- `fileStore` lists reports and keeps the newest ones by `receivedAt`, where a
+  report with a slow screenshot could be listed as newer than it was and an
+  older one kept instead. Equal times are ordered by id, the same way after a
+  refresh or a restart (#213).
+- `getConsoleBuffer`, `getBreadcrumbs` and `getNetwork` return copies of their
+  entries, stack frames included, so changing one no longer changes the reports
+  sent afterwards (#195).
+- An open queue wakes up when another tab's abandoned claim expires, where the
+  report waited for the next `online` event, tab focus or reload (#184).
+- `npm run release` pushes the release commit and its tag atomically, so a
+  rejected push to `main` cannot start a publication through the tag (#214).
+- `npm run release` refuses a version that does not exceed `package.json`, the
+  local release tags and the versions on npm, before it changes any file, and
+  stops when npm cannot be asked (#215).
+- Two queues that share a storage key no longer deliver, clear, evict or strip the
+  pictures from each other's reports. Each report is stored with the `endpoint`
+  it was queued for. Reports queued by an earlier version have none and are
+  delivered by the first queue that opens the key, as before. If you move the
+  endpoint, a report queued for the old address is no longer sent to the new one;
+  the documentation says how to keep it (#183).
+- Area and element screenshots of a very long page stay within the canvas pixel
+  limit. The scale had a floor of 0.1, which took a page of 2000 by 1 000 000
+  pixels past what Safari on iOS can draw (#205).
+
 ## 1.2.0 — 2026-12-23
 
 ### Upgrade notes

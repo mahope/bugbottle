@@ -1,4 +1,5 @@
 node_modules/
+examples/workers/bundle.mjs
 dist/
 *.tsbuildinfo
 # Local tool settings, whatever the tool: every dot directory at any

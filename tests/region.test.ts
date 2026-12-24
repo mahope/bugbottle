@@ -108,6 +108,16 @@ test("a nonsense device pixel ratio is read as 1, and a huge one is capped at 3"
   assert.equal(chooseRegionPixelRatio(100, 100, 0), 1);
   assert.equal(chooseRegionPixelRatio(100, 100, 8), 3);
   assert.equal(chooseRegionPixelRatio(0, 0, 2), 2, "an unknown size keeps the device's ratio");
-  assert.ok(chooseRegionPixelRatio(1e6, 1e6, 2) >= 0.1, "never zero, however large the page");
+  for (const value of [-1, Number.NaN, Infinity]) {
+    assert.equal(chooseRegionPixelRatio(value, 100, 2), 2, "nor is a nonsense size a reason to fail");
+  }
+});
+
+test("very large pages stay within the pixel ceiling without a floor on the scale", () => {
+  for (const [width, height] of [[2000, 1000000], [1e6, 1e6], [1e150, 1e150]]) {
+    const ratio = chooseRegionPixelRatio(width!, height!, 2);
+    assert.ok(ratio > 0 && ratio < 0.1);
+    assert.ok(width! * height! * ratio * ratio <= MAX_REGION_CANVAS_PIXELS);
+  }
 });
 

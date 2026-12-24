@@ -31,6 +31,47 @@ browser audits. Both CI and the release workflow require this job before
 publishing. To reproduce: `npm run build` on Node 22+, then
 `node scripts/smoke-packed.mjs` on Node 18. No TypeScript loader is used there.
 
+## Packed Express and Fastify consumer
+
+On Node 22 or 24, run exactly:
+
+```bash
+npm ci --ignore-scripts
+npm run build
+npm run smoke:frameworks
+```
+
+`scripts/smoke-frameworks.mjs` packs the build and installs only that tarball
+in a temporary consumer outside the checkout, with optional peers and scripts
+disabled. It links the lockfile-installed development frameworks into that
+consumer; bugbottle is imported through its published exports, without source
+or a TypeScript loader. Express **5.2.1** and Fastify **5.12.6** are pinned dev
+dependencies, never runtime dependencies. CI runs this on Node 22 and 24.
+
+The fixture starts real servers on ephemeral `127.0.0.1` ports. Each request
+has a three-second deadline; child commands have a two-minute deadline.
+Listeners close in `finally`, reports are removed in `finally`, and the parent
+removes the entire consumer (including report storage) even if the child fails.
+It checks normalised UTF-8 messages on disk, exactly one write per accepted
+request, signed whitespace, replay refusal, parsed-object signature refusal
+and its once-per-handler diagnostic, malformed JSON, exact 512-byte parser
+boundaries, receiver limits, and OPTIONS/CORS.
+
+Parser ownership matters: Express `express.json({ limit })` and Fastify's
+default JSON parser reject malformed JSON and oversized bodies **before** the
+adapter runs. The Express fixture's error middleware exposes body-parser's
+`error.type`; Fastify keeps its native error codes. These framework errors do
+not acquire bugbottle's CORS headers. Raw routes use
+`express.raw({ type: "application/json", limit })` or Fastify's
+`addContentTypeParser("application/json", { parseAs: "string" }, ...)`.
+There, bugbottle owns malformed-JSON and receiver-limit errors and adds its
+CORS headers. OPTIONS must be routed to the adapter explicitly and a browser
+preflight carries no JSON content type or body.
+
+Express and Fastify are development dependencies, pinned to the versions the
+documentation names. Neither they nor what they bring along run an install
+script. Look at the advisories and release dates again when you move a pin.
+
 ## React compatibility
 
 The separate `Packed React 18 and 19 StrictMode consumers` CI job runs
@@ -50,7 +91,54 @@ Repository development uses React/React DOM 19.3.0 and Node 22+, while the
 dependency-free runtime's Node 18 minimum is checked separately above.
 React 19's root error handlers are a React 19 API, not a React 18 capability.
 
+For the local Workers integration, run `npm run build` then
+`npm run smoke:workers` on Node 22+. It installs a locally packed tarball in an
+isolated consumer, bundles the public server export, and starts and stops
+`workerd` without Node compatibility or Cloudflare credentials. It checks
+storage, malformed JSON, origin authorization and native WebCrypto signatures.
+The [example](examples/workers/) documents the portable import boundary.
+`workerd` is a pinned development dependency. Its install script can download a
+missing binary, so install with `npm ci --ignore-scripts`, as CI does; the binary
+for your platform comes as an optional package.
+
 ## Release gate and recovery
+
+The release script pushes `main` and the version tag together with
+`git push --atomic origin main vX.Y.Z`. A rejected ref or a remote without
+atomic-push support fails the release without updating either remote ref.
+There is no non-atomic fallback. The local release commit and tag remain for
+inspection and recovery; the script does not print `Released` after failure.
+
+After a failed push, fetch and inspect `origin/main` and the remote tag with
+`git ls-remote origin refs/heads/main refs/tags/vX.Y.Z` before retrying. For a
+transient failure with unchanged refs, retry the same atomic push above;
+do not rerun the version-bumping script. If `main` advanced, keep the original
+local commit/tag as recovery state, create a fresh checkout from `origin/main`,
+reapply the intended changes, and prepare a new version with the release script.
+Do not force-push, move an existing version tag, or delete remote refs. If the
+remote lacks atomic support, stop until support is enabled or use an approved
+remote that supports it; never split the push into separate ref updates.
+
+`npm run release -- patch|minor|major|<x.y.z>` first resolves a stable version
+without changing files. It must exceed package.json, every available local
+stable version tag (`vX.Y.Z` or `X.Y.Z`), and every version returned by
+`npm view bugbottle versions --json --prefer-online`. Components are compared
+numerically, including multi-digit components. Fetch release tags before
+preparing a release when working from a shallow or outdated clone.
+Valid registry prereleases are compared by their numeric core: a stable release
+exceeds a prerelease of the same core, but must exceed any higher core first.
+Build metadata does not affect precedence. Malformed versions still stop preflight.
+
+Registry errors, timeouts (30 seconds), missing evidence and invalid responses
+stop before `npm version`, documentation edits, builds, staging or tagging.
+Check npm registry access and retry the same release command; there is no local
+preflight mutation to undo. Do not bypass the lookup or reuse an existing
+version/tag: choose an explicit version above all known releases if an ordinary
+bump is too low. These checks are a snapshot, so publication can still lose a
+race with another release; follow the recovery policy below in that case.
+Preflight fixtures mock registry responses and use temporary local Git repos:
+`node --experimental-strip-types --test tests/release.test.ts` needs no network,
+credentials or publication.
 
 Tag pushes and manual Release runs call the complete reusable `ci.yml` workflow
 at the release commit. Publication waits for all its jobs: both Node versions
@@ -77,6 +165,20 @@ release separately. Gate fixtures run with `node --experimental-strip-types
 ## Before opening a pull request
 
 - `npm run check` is green.
+- Adapter changes also pass `npm run smoke:forms` after the build. It compiles
+  Vue, Svelte and Solid forms in temporary consumers outside the checkout,
+  installs the packed tarball offline with scripts and peer installation
+  disabled, and serves an in-memory receiver on localhost. Chrome and
+  `puppeteer-core` are found through `scripts/chrome.mjs`; CI bounds the command
+  to two minutes. Browser pages, the server and temporary package storage are
+  closed in `finally` blocks, including on assertion failures.
+  The Solid form is compiled with `babel-preset-solid`, a development dependency
+  like Babel itself, both pinned and without install scripts; `overrides` lifts the
+  `parse5` it brings along past a known advisory. The fixture checks
+  that the browser runtime is the one bundled, that the form follows its accessors,
+  the sending, error and sent states, and an owner disposed during a pending send
+  and mounted again. A send already in progress may finish after disposal; the old
+  accessors must stay as they were and the replacement independent.
 - Queue storage changes also pass `npm run smoke:queue-idb` after the build.
   It uses Chrome and `puppeteer-core` through `scripts/chrome.mjs`, without
   downloading a browser, and runs in CI's browser job.
@@ -87,23 +189,23 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   dependency for everyone.
 - The client entry points stayed small. Pack, install the tarball in a scratch
   project without `html-to-image`, and bundle `bugbottle/react` with esbuild.
-  It should build, and the budgets CI enforces are: bare core 1.5 kB gzipped,
+  It should build, and the budgets CI enforces are: bare core 1632 bytes gzipped,
   2560 bytes with `sendReport`, `bugbottle/html-to-image` under 300 bytes with its
   library split off,
-  `bugbottle/react` 6272 bytes, `bugbottle/ui` 13440 bytes, `bugbottle/annotate` 2048
+  `bugbottle/react` 6400 bytes, `bugbottle/ui` 13440 bytes, `bugbottle/annotate` 2048
   bytes, `bugbottle/region` 6144 bytes, `bugbottle/breadcrumbs`
-  1.5 kB, `bugbottle/network` 1330 bytes, `bugbottle/perf` 1536 bytes,
-  `bugbottle/queue` 2112 bytes, `bugbottle/queue-idb` 1024 bytes,
+  1.5 kB, `bugbottle/network` 1408 bytes, `bugbottle/perf` 1536 bytes,
+  `bugbottle/queue` 2304 bytes, `bugbottle/queue-idb` 1024 bytes,
   `bugbottle/triggers` 1300 bytes, `bugbottle/shake` 768 bytes,
   `bugbottle/sign` 512 bytes, `bugbottle/rrweb` 1024 bytes,
   `bugbottle/locales-extra` printed but never budgeted — it is data, about
   5.4 kB gzipped for all five languages and 1.2 to 1.7 kB for one of them, and
   what matters is that nothing imports it,
-  `bugbottle/vue`, `bugbottle/svelte` and `bugbottle/solid` 1.5 kB each *over* a bundle of
+  `bugbottle/vue`, `bugbottle/svelte` and `bugbottle/solid` 1856 bytes each *over* a bundle of
   `buildReport`/`sendReport`/`captureScreenshot`/`pickElement` (the adapters
-  are small; the core they share is not), `dist/bugbottle.js` 28160 bytes and
-  `dist/bugbottle.slim.js` 24704 bytes (the current CI limit; they measure
-  27839/24387 bytes with `gzip -c` on Linux, and #244 left about 300 free in
+  are small; the core they share is not), `dist/bugbottle.js` 28608 bytes and
+  `dist/bugbottle.slim.js` 25024 bytes (the current CI limit; they measure
+  28283/24725 bytes with `gzip -c` on Linux, and about 300 are left free in
   each on purpose). 1.1's area and element modes took the
   panel and both script tags up by about half a kilobyte and one kilobyte
   respectively, for three buttons and five strings in eight languages. The
@@ -220,6 +322,8 @@ to the pull request cancels the run it replaces.
 
 - **Packed React 18 and 19 StrictMode consumers** — mounted forms and strict
   TypeScript consumers against isolated tarball installs, as described above.
+- **Packed Express and Fastify consumers** — `npm run smoke:frameworks` on Node
+  22 and 24, as described above.
 
 - **Node 22 / Node 24** — `npm run typecheck` and `npm test`, with
   `FUZZ_ITERATIONS=2000`. The fuzz test runs 200 without it.

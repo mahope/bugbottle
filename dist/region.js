@@ -75,15 +75,16 @@ export function computeCropBox(rect, picture, padding = 0) {
  * The scale to render a page of this size at, before a crop: the device's
  * pixel ratio, so the crop is as sharp as what the reporter saw, lowered until
  * the whole render fits `maxPixels`. Never above 3, which is the densest
- * screen there is, and never zero.
+ * screen there is, and never zero. A page of unknown size keeps the device's
+ * ratio.
  */
 export function chooseRegionPixelRatio(width, height, devicePixelRatio, maxPixels = MAX_REGION_CANVAS_PIXELS) {
     const wanted = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? Math.min(devicePixelRatio, 3) : 1;
-    const area = width * height;
-    if (!(area > 0))
-        return wanted;
-    const fits = Math.sqrt(maxPixels / area);
-    return Math.max(0.1, Math.min(wanted, fits));
+    // The division leaves room for rounding when the ratio is squared again. There
+    // is no floor: a page long enough to need a tenth of the scale or less is
+    // over the limit at a tenth, and Safari on iOS then draws nothing at all.
+    const fits = Math.sqrt(maxPixels / (width * height)) / (1 + Number.EPSILON);
+    return fits > 0 ? Math.min(wanted, fits) : wanted;
 }
 /*
  * The overlay's own sheet. The essentials are also set inline, so the overlay
