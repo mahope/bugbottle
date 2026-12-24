@@ -26,6 +26,9 @@ attribute needs a major version, and a new entry point needs a minor one.
 - Stopping the breadcrumbs recorder leaves a wrapper a router put on
   `history.pushState` or `replaceState` afterwards in place, and a recorder
   wrapper still inside that chain records nothing (#173).
+- A field, placeholder or text the page changes while a screenshot is being
+  rendered keeps the change. Taking the masks off used to put the old value
+  back (#172).
 
 ## 1.2.0 — 2026-12-23
 
