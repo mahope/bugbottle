@@ -42,6 +42,7 @@ for (const key of Object.getOwnPropertyNames(win)) {
 }
 
 const context = {
+  clearRect() {},
   drawImage() {},
   strokeRect() {},
   fillRect() {},
