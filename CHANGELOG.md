@@ -68,6 +68,9 @@ attribute needs a major version, and a new entry point needs a minor one.
   pictures from each other's reports. Each report is stored with the `endpoint`
   it was queued for. Reports queued by an earlier version have none and are
   delivered by the first queue that opens the key, as before (#183).
+- Area and element screenshots of a very long page stay within the canvas pixel
+  limit. The scale had a floor of 0.1, which took a page of 2000 by 1 000 000
+  pixels past what Safari on iOS can draw (#205).
 
 ## 1.2.0 — 2026-12-23
 

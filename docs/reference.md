@@ -6297,7 +6297,7 @@ The page is rendered the usual way — from the DOM, masked — and the rectangl
 is cut out of it on a canvas. The render is at the device's pixel ratio, so a
 crop on a 2x screen is as sharp as what the reporter saw, lowered when the
 whole page at that ratio would pass the 16 megapixels Safari on iOS allows a
-canvas. The scale is read back off the rendered picture rather than assumed, so
+canvas. A very long page can need less than a tenth of the scale to fit. The scale is read back off the rendered picture rather than assumed, so
 a renderer that had to settle for less still crops the right pixels. A crop
 that is still over the size limit is halved, then quartered, before it gives up
 with `ScreenshotTooLargeError`, exactly as a whole page does.
