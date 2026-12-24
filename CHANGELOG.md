@@ -59,6 +59,8 @@ attribute needs a major version, and a new entry point needs a minor one.
   sent afterwards (#195).
 - An open queue wakes up when another tab's abandoned claim expires, where the
   report waited for the next `online` event, tab focus or reload (#184).
+- `npm run release` pushes the release commit and its tag atomically, so a
+  rejected push to `main` cannot start a publication through the tag (#214).
 
 ## 1.2.0 — 2026-12-23
 
