@@ -47,6 +47,9 @@ attribute needs a major version, and a new entry point needs a minor one.
 - A console argument that throws when it is read, such as a revoked proxy or a
   throwing getter, is recorded as `[Unserialisable]`. It used to stop the
   original `console.error` or `console.warn` from being called (#194).
+- Stopping the console recorder leaves a wrapper the application put on
+  `console.error` or `console.warn` afterwards in place. A recorder wrapper still
+  inside that chain passes calls on and records nothing (#193).
 
 ## 1.2.0 — 2026-12-23
 

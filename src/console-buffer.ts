@@ -41,8 +41,7 @@ const DEFAULTS: Limits = {
 let buffer: ConsoleEntry[] = [];
 let initialised = false;
 let limits: Limits = { ...DEFAULTS };
-let originalError: typeof console.error | null = null;
-let originalWarn: typeof console.warn | null = null;
+let undoConsole: (() => void) | null = null;
 let onError: ((e: ErrorEvent) => void) | null = null;
 let onRejection: ((e: PromiseRejectionEvent) => void) | null = null;
 
@@ -120,20 +119,26 @@ export function initConsoleBuffer(options: ConsoleBufferOptions = {}): () => voi
     maxMessageLength: options.maxMessageLength ?? DEFAULTS.maxMessageLength,
   };
 
-  originalError = console.error;
-  originalWarn = console.warn;
+  const originalError = console.error;
+  const originalWarn = console.warn;
+  let active = true;
 
-  console.error = (...args: unknown[]) => {
+  const patchedError = console.error = (...args: unknown[]) => {
     try {
-      push("error", args);
+      if (active) push("error", args);
     } catch { /* Recording must never suppress the host console call. */ }
-    originalError?.(...args);
+    originalError(...args);
   };
-  console.warn = (...args: unknown[]) => {
+  const patchedWarn = console.warn = (...args: unknown[]) => {
     try {
-      push("warn", args);
+      if (active) push("warn", args);
     } catch { /* Recording must never suppress the host console call. */ }
-    originalWarn?.(...args);
+    originalWarn(...args);
+  };
+  undoConsole = () => {
+    active = false;
+    if (console.error === patchedError) console.error = originalError;
+    if (console.warn === patchedWarn) console.warn = originalWarn;
   };
 
   if (typeof window !== "undefined") {
@@ -166,12 +171,12 @@ export function getConsoleBuffer(): ConsoleEntry[] {
   return [...buffer];
 }
 
-/** Empties the buffer and restores the real console functions. */
+/** Empties the buffer and restores console functions still owned by this recorder. */
 export function resetConsoleBuffer(): void {
   buffer = [];
   if (!initialised) return;
-  if (originalError) console.error = originalError;
-  if (originalWarn) console.warn = originalWarn;
+  undoConsole?.();
+  undoConsole = null;
   if (typeof window !== "undefined") {
     if (onError) window.removeEventListener("error", onError);
     if (onRejection) window.removeEventListener("unhandledrejection", onRejection);

@@ -19,6 +19,9 @@ frames and the wider context added about 0.45 kB that every consumer pays for.
 
 ## Already shipped
 
+**Unreleased** — console teardown preserves later host wrappers and keeps
+retained recorder wrappers inert across recording sessions (#193).
+
 **Unreleased** — console argument conversion tolerates throwing getters,
 conversion hooks and revoked proxies; recorder failures preserve the original
 console call (#194).
