@@ -19,6 +19,9 @@ frames and the wider context added about 0.45 kB that every consumer pays for.
 
 ## Already shipped
 
+**Unreleased** — packed-consumer localhost Express and Fastify adapter coverage
+for persistence, signatures, parser limits and OPTIONS/CORS (#155).
+
 **Unreleased** — queued delivery resumes automatically after abandoned claims
 expire, without blocking unclaimed reports. Clear and destroy cancel the wake-up;
 localStorage claims remain best-effort leases rather than exactly-once delivery (#184).

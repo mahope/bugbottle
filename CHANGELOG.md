@@ -8,6 +8,11 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ## Unreleased
 
+### Added
+
+- The Express and Fastify adapters are tested from the packed package against real
+  servers on Node 22 and 24, with `npm run smoke:frameworks` (#155).
+
 ### Fixed
 
 - The annotator clears its canvas before it draws the picture and the marks

@@ -31,6 +31,47 @@ browser audits. Both CI and the release workflow require this job before
 publishing. To reproduce: `npm run build` on Node 22+, then
 `node scripts/smoke-packed.mjs` on Node 18. No TypeScript loader is used there.
 
+## Packed Express and Fastify consumer
+
+On Node 22 or 24, run exactly:
+
+```bash
+npm ci --ignore-scripts
+npm run build
+npm run smoke:frameworks
+```
+
+`scripts/smoke-frameworks.mjs` packs the build and installs only that tarball
+in a temporary consumer outside the checkout, with optional peers and scripts
+disabled. It links the lockfile-installed development frameworks into that
+consumer; bugbottle is imported through its published exports, without source
+or a TypeScript loader. Express **5.2.1** and Fastify **5.12.6** are pinned dev
+dependencies, never runtime dependencies. CI runs this on Node 22 and 24.
+
+The fixture starts real servers on ephemeral `127.0.0.1` ports. Each request
+has a three-second deadline; child commands have a two-minute deadline.
+Listeners close in `finally`, reports are removed in `finally`, and the parent
+removes the entire consumer (including report storage) even if the child fails.
+It checks normalised UTF-8 messages on disk, exactly one write per accepted
+request, signed whitespace, replay refusal, parsed-object signature refusal
+and its once-per-handler diagnostic, malformed JSON, exact 512-byte parser
+boundaries, receiver limits, and OPTIONS/CORS.
+
+Parser ownership matters: Express `express.json({ limit })` and Fastify's
+default JSON parser reject malformed JSON and oversized bodies **before** the
+adapter runs. The Express fixture's error middleware exposes body-parser's
+`error.type`; Fastify keeps its native error codes. These framework errors do
+not acquire bugbottle's CORS headers. Raw routes use
+`express.raw({ type: "application/json", limit })` or Fastify's
+`addContentTypeParser("application/json", { parseAs: "string" }, ...)`.
+There, bugbottle owns malformed-JSON and receiver-limit errors and adds its
+CORS headers. OPTIONS must be routed to the adapter explicitly and a browser
+preflight carries no JSON content type or body.
+
+Express and Fastify are development dependencies, pinned to the versions the
+documentation names. Neither they nor what they bring along run an install
+script. Look at the advisories and release dates again when you move a pin.
+
 ## React compatibility
 
 The separate `Packed React 18 and 19 StrictMode consumers` CI job runs
@@ -257,6 +298,8 @@ to the pull request cancels the run it replaces.
 
 - **Packed React 18 and 19 StrictMode consumers** — mounted forms and strict
   TypeScript consumers against isolated tarball installs, as described above.
+- **Packed Express and Fastify consumers** — `npm run smoke:frameworks` on Node
+  22 and 24, as described above.
 
 - **Node 22 / Node 24** — `npm run typecheck` and `npm test`, with
   `FUZZ_ITERATIONS=2000`. The fuzz test runs 200 without it.
