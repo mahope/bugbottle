@@ -37,7 +37,8 @@ conversion hooks and revoked proxies; recorder failures preserve the original
 console call (#194).
 
 **Unreleased** — stale whole-page captures cannot change a reset, opted-out or
-destroyed form, a newer attachment or submission status (#134).
+destroyed form, a newer attachment or submission status; a picture still rendering
+when an attempt fails is kept for the next one (#134).
 
 **Unreleased** — distinct IndexedDB queue stores can share a database (#206).
 A missing configured `storeName` upgrades the current database version without

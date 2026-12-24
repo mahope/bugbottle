@@ -6377,9 +6377,18 @@ from your own button, hide your form while it runs, and hand the result to
 the form state (`screenshotRegion` is on it beside `screenshot`). A cancelled
 selection is `null` and changes nothing.
 
-Resetting the form, opting out of screenshots or destroying the store invalidates
-pending whole-page captures. Their late success or failure cannot change the
-current attachment or submission status. A fresh capture can start after reset.
+Resetting the form, opting out of screenshots, attaching another picture or
+destroying the store invalidates pending whole-page captures. Their late success
+or failure cannot change the current attachment or submission status. A fresh
+capture can start after reset.
+
+`submit()` does not wait for a picture. Called while the status is `capturing`, it
+sends the report without that picture, so disable your send button until the
+capture is done if the picture matters. Once the report is sent or queued, the
+pending capture is dropped. When the message was empty or the delivery failed, the
+draft stays and so does the capture: the picture lands on the form without
+changing the status and is in the next attempt. A render that fails during a
+delivery turns `includeScreenshot` off and leaves the status to the delivery.
 
 ```tsx
 const form = useBugReport({ endpoint, screenshot: htmlToImage });

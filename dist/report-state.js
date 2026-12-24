@@ -82,7 +82,7 @@ export function createReportState(options) {
             const dataUrl = await captureScreenshot(renderer, { mask: opts.mask });
             if (mine !== shots)
                 return;
-            set({ screenshot: dataUrl, screenshotRegion: null, status: { kind: "idle" } });
+            set({ screenshot: dataUrl, screenshotRegion: null, status: afterCapture() });
         }
         catch (err) {
             // A picture that was overtaken has failed nobody, and turning the
@@ -90,12 +90,13 @@ export function createReportState(options) {
             if (mine !== shots)
                 return;
             // A failed picture must never block the report, so this only turns the
-            // attachment off and says why.
+            // attachment off and says why — except under a delivery, whose own outcome
+            // is the next thing the reporter has to hear.
             const tooLarge = err instanceof ScreenshotTooLargeError;
             const m = messages();
             set({
                 includeScreenshot: false,
-                status: {
+                status: state.status.kind === "sending" ? state.status : {
                     kind: "error",
                     reason: tooLarge ? "screenshot-too-large" : "screenshot-failed",
                     message: tooLarge ? m.screenshotTooLarge : m.screenshotFailed,
@@ -219,7 +220,6 @@ export function createReportState(options) {
             }));
             return pending;
             async function deliver() {
-                invalidateCapture();
                 const mine = draft;
                 const submissionOptions = opts;
                 const ownsDraft = () => mine === draft;
@@ -270,6 +270,9 @@ export function createReportState(options) {
                         sign: opts.sign,
                     });
                     if (ownsDraft()) {
+                        // A render still under way belonged to the draft that just left. Not
+                        // before: an attempt that fails keeps its draft, picture included.
+                        invalidateCapture();
                         set({ status: { kind: "sent", id } });
                         if (ownsDraft())
                             clearForm();
@@ -296,6 +299,7 @@ export function createReportState(options) {
                     if (queue && report && !rejected) {
                         queue.enqueue(report);
                         if (ownsDraft()) {
+                            invalidateCapture();
                             set({ status: { kind: "queued" } });
                             if (ownsDraft())
                                 clearForm();

@@ -414,7 +414,7 @@ jobs:
           # to 5647, fifteen bytes over 5632, so the budget is 6144: the hook
           # carries every core default, and two of them landed in one release.
           # Preserve capture generations (#134), draft ownership (#133) and
-          # submission coalescing (#132) within the 6272-byte ceiling.
+          # submission coalescing (#132) took the ceiling to 6272.
           # 6228 -> 6311 with the core's three fixes and an onSent that may throw
           # (#131).
           if [ "$react" -gt 6400 ]; then

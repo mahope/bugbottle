@@ -1,4 +1,4 @@
-import { test, beforeEach } from "node:test";
+import { test, beforeEach, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 import { da, en } from "../src/locales.ts";
@@ -795,7 +795,8 @@ test("a whole-page capture that fails late does not take an attached area off th
 
 for (const lifecycle of ["reset", "opt-out", "destroy", "attach", "submit"] as const) {
   for (const outcome of ["success", "failure"] as const) {
-    test(`${lifecycle}: late capture ${outcome} leaves current form untouched`, async () => {
+    test(`${lifecycle}: late capture ${outcome} leaves current form untouched`, async (t) => {
+      t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 201 }));
       let finish!: (value: string) => void;
       let fail!: (error: Error) => void;
       const store = createReportState({
@@ -810,7 +811,11 @@ for (const lifecycle of ["reset", "opt-out", "destroy", "attach", "submit"] as c
       if (lifecycle === "reset") store.actions.reset();
       if (lifecycle === "opt-out") store.actions.toggleScreenshot(false);
       if (lifecycle === "destroy") store.destroy();
-      if (lifecycle === "submit") await store.actions.submit();
+      if (lifecycle === "submit") {
+        store.actions.setMessage("The total is wrong");
+        assert.equal(await store.actions.submit(), true);
+        assert.equal(store.getState().status.kind, "sent");
+      }
       if (lifecycle === "attach") {
         store.actions.attachScreenshot(fakeShot);
         await store.actions.submit(); // A newer validation error owns the status.
@@ -882,3 +887,113 @@ for (const outcome of ["success", "failure"] as const) {
     }
   });
 }
+
+const LATE_SHOT = "data:image/png;base64,W1x1";
+
+/** A form whose renderer and whose network both wait to be told how they ended. */
+function pendingForm(t: TestContext) {
+  let finish!: (value: string) => void;
+  let fail!: (error: Error) => void;
+  let answer!: (response: Response) => void;
+  const bodies: Record<string, unknown>[] = [];
+  t.mock.method(globalThis, "fetch", (_url: unknown, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+    return new Promise<Response>((resolve) => { answer = resolve; });
+  });
+  const store = createReportState({
+    endpoint: ENDPOINT,
+    screenshot: () => new Promise<string>((resolve, reject) => {
+      finish = resolve;
+      fail = reject;
+    }),
+  });
+  return {
+    store,
+    bodies,
+    finish: (value: string) => finish(value),
+    fail: (error: Error) => fail(error),
+    answer: (status: number) => answer(new Response("{}", { status })),
+  };
+}
+
+test("a picture still rendering when an empty form is sent is in the next attempt", async (t) => {
+  const { store, bodies, finish, answer } = pendingForm(t);
+  const capture = store.actions.recapture();
+  await tick();
+  assert.equal(await store.actions.submit(), false);
+  finish(LATE_SHOT);
+  await capture;
+  const { status, screenshot } = store.getState();
+  assert.equal(screenshot, LATE_SHOT);
+  assert.equal(status.kind === "error" && status.reason, "empty", "the validation error stays");
+  store.actions.setMessage("The total is wrong");
+  const submission = store.actions.submit();
+  await tick();
+  answer(201);
+  assert.equal(await submission, true);
+  assert.equal(bodies[0]?.screenshotDataUrl, LATE_SHOT);
+});
+
+for (const landing of ["during", "after"] as const) {
+  test(`a picture that lands ${landing} a failed delivery is in the next attempt`, async (t) => {
+    const { store, bodies, finish, answer } = pendingForm(t);
+    const capture = store.actions.recapture();
+    await tick();
+    store.actions.setMessage("The total is wrong");
+    const first = store.actions.submit();
+    await tick();
+    if (landing === "during") {
+      finish(LATE_SHOT);
+      await capture;
+      assert.equal(store.getState().status.kind, "sending");
+    }
+    answer(500);
+    assert.equal(await first, false);
+    if (landing === "after") {
+      finish(LATE_SHOT);
+      await capture;
+    }
+    const { status, screenshot } = store.getState();
+    assert.equal(screenshot, LATE_SHOT);
+    assert.equal(status.kind === "error" && status.reason, "send-failed");
+    const second = store.actions.submit();
+    await tick();
+    answer(201);
+    assert.equal(await second, true);
+    assert.equal(bodies[0]?.screenshotDataUrl ?? null, null);
+    assert.equal(bodies[1]?.screenshotDataUrl, LATE_SHOT);
+  });
+}
+
+test("a render that fails during a delivery turns the picture off and keeps the status", async (t) => {
+  const { store, fail, answer } = pendingForm(t);
+  const capture = store.actions.recapture();
+  await tick();
+  store.actions.setMessage("The total is wrong");
+  const submission = store.actions.submit();
+  await tick();
+  fail(new Error("the renderer gave up"));
+  await capture;
+  assert.equal(store.getState().status.kind, "sending");
+  assert.equal(store.getState().includeScreenshot, false);
+  answer(500);
+  assert.equal(await submission, false);
+});
+
+test("a capture started by a listener that hears 'sent' belongs to the next report", async (t) => {
+  const { store, finish, answer } = pendingForm(t);
+  store.actions.setMessage("The total is wrong");
+  let next: Promise<void> | undefined;
+  store.subscribe(() => {
+    if (store.getState().status.kind === "sent" && !next) next = store.actions.recapture();
+  });
+  const submission = store.actions.submit();
+  await tick();
+  answer(201);
+  assert.equal(await submission, true);
+  await tick();
+  finish(LATE_SHOT);
+  await next;
+  assert.equal(store.getState().screenshot, LATE_SHOT);
+  assert.equal(store.getState().status.kind, "idle");
+});

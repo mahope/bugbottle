@@ -51,7 +51,8 @@ attribute needs a major version, and a new entry point needs a minor one.
   (#164).
 - A whole-page screenshot that finishes after the form was reset, sent, destroyed
   or opted out of pictures no longer lands on the form or changes its
-  status (#134).
+  status. After an empty message or a failed delivery the picture is kept for the
+  next attempt, and the status stays as it was (#134).
 - An `onSent` that throws no longer turns a delivered report into a failed one
   that is sent or queued again. The error is written to `console.error` (#131).
 - A console argument that throws when it is read, such as a revoked proxy or a
