@@ -258,6 +258,24 @@ test("a blocked replaced element is hidden and covered from the outside", async 
   assert.equal(document.querySelectorAll("[data-bugbottle-mask-overlay]").length, 0);
 });
 
+test("a static block and the static host of a blocked image get their position back", async () => {
+  const root = page(
+    `<div id="block" style="position: static" data-bugbottle-block>chart</div>
+     <div id="frame" style="position: static"><img data-bugbottle-block src="avatar.png"></div>`,
+  );
+  const image = document.querySelector("img") as HTMLElement;
+  const positions = () =>
+    ["#block", "#frame"].map((id) => (document.querySelector(id) as HTMLElement).style.position);
+  // happy-dom does no layout, so the parent it would find is handed to it.
+  Object.defineProperty(image, "offsetParent", { value: document.querySelector("#frame") });
+  let during: string[] = [];
+  await capture(root, () => {
+    during = positions();
+  });
+  assert.deepEqual(during, ["relative", "relative"], "an overlay needs a positioned element around it");
+  assert.deepEqual(positions(), ["static", "static"]);
+});
+
 test("an input inside an open shadow root is masked too", async () => {
   const root = page(`<div id="host"></div>`);
   const host = document.querySelector("#host") as HTMLElement;

@@ -128,14 +128,20 @@ window.fail = async () => {
 };
 window.ready = true;`;
 
+/**
+ * The body, which hosts the covers of the image and the canvas, and `#box` are
+ * left static, because masking makes such an element relative for the render
+ * and has to undo it. `#scroller` is the block that is positioned already.
+ */
 export const maskHtml = `<!doctype html><meta charset="utf-8"><title>Masked pixels</title>
 <style>
 * { box-sizing: border-box }
-body { margin: 0; width: 600px; height: 1400px; background: white; color: black; font: 20px monospace; position: relative }
+body { margin: 0; width: 600px; height: 1400px; background: white; color: black; font: 20px monospace }
 body > * { position: absolute; left: 40px }
 #shadow { top: 420px } #editable { top: 500px; width: 220px }
 #image { top: 560px; width: 200px; height: 60px } #canvas { top: 640px }
-#box { top: 720px; width: 240px; height: 80px; background: #cde }
+#frame { top: 720px }
+#box { width: 240px; height: 80px; background: #cde }
 #box span { position: absolute; left: 10px; top: 10px; z-index: 10 }
 #box span + span { left: 180px; top: 60px; z-index: 2147483647 }
 #scroller { top: 820px; width: 240px; height: 80px; overflow: auto; background: #cde }
@@ -146,7 +152,7 @@ body > * { position: absolute; left: 40px }
 <div id="editable" contenteditable="true">Note: <b></b></div>
 <img id="image" alt="" data-bugbottle-block>
 <canvas id="canvas" width="200" height="60" data-bugbottle-block></canvas>
-<div id="box" data-bugbottle-block><span></span><span></span></div>
+<div id="frame"><div id="box" data-bugbottle-block><span></span><span></span></div></div>
 <div id="scroller" data-bugbottle-block><div id="tall">
 ${[0, 30, 60, 90, 120, 150, 180, 210, 240, 270].map((top) => `<span style="left:0;top:${top}px"></span><span style="left:240px;top:${top}px"></span>`).join("")}
 </div></div>
@@ -181,6 +187,8 @@ export async function checkMaskPixels(browser, origin, dpr) {
       }
     };
 
+    assert.deepEqual(await page.evaluate(() => ["body", "#box", "#scroller"].map((selector) =>
+      getComputedStyle(document.querySelector(selector)).position)), ["static", "static", "absolute"]);
     for (const name of cases) await set(name, FIRST);
     for (const scrolled of [false, true]) {
       const where = `DPR ${dpr}, ${scrolled ? "scrolled" : "not scrolled"}`;
