@@ -20,6 +20,7 @@ import * as playwright from "playwright-core";
 import { packedFilename } from "./npm-pack.mjs";
 
 const ENGINES = ["firefox", "webkit"];
+const STORAGES = ["localStorage", "IndexedDB"];
 const STEP_MS = 10_000;
 const ENGINE_MS = 60_000;
 const CLOSE_MS = 10_000;
@@ -60,9 +61,16 @@ async function packedConsumer(dir) {
     "--package-lock=false", "--prefix", dir, join(dir, tarball)], dir);
   await writeFile(join(dir, "main.js"), `import { mountBugbottle } from "bugbottle/ui";
 import { createQueue } from "bugbottle/queue";
+import { createIdbStorage } from "bugbottle/queue-idb";
 import { en } from "bugbottle/locales";
-const endpoint = new URL(location.href).searchParams.get("endpoint");
-const queue = createQueue({ endpoint });
+const params = new URL(location.href).searchParams;
+const endpoint = params.get("endpoint");
+window.refusals = 0;
+const queue = createQueue({
+  endpoint,
+  fetch: (...args) => fetch(...args).catch((error) => { window.refusals += 1; throw error; }),
+  ...(params.get("storage") === "IndexedDB" ? { storage: createIdbStorage() } : {}),
+});
 mountBugbottle({ endpoint, queue, locale: en });
 window.ready = true;`);
   const bundle = await build({
@@ -113,6 +121,16 @@ async function checkEngine(name, { script, handleReport }) {
 
     phase = "launch";
     browser = await playwright[name].launch({ timeout: 20_000 });
+    for (const storage of STORAGES) await round(storage, url, port);
+  }
+
+  /**
+   * The whole visit with one storage, in a context of its own. Playwright's
+   * Firefox fails a request at once the first time a context is offline and
+   * leaves it hanging every time after that, whatever the page is.
+   */
+  async function round(storage, url, port) {
+    received.length = 0;
     const context = await browser.newContext();
     context.setDefaultTimeout(STEP_MS);
     const page = await context.newPage();
@@ -129,8 +147,26 @@ async function checkEngine(name, { script, handleReport }) {
         inside: !!inner?.closest(".panel"),
       };
     });
-    const queued = () => page.evaluate(() => JSON.parse(localStorage.getItem("bugbottle:queue") ?? "[]")
-      .map((item) => item.body.message));
+    /** The reports stored on disk, read past the library in either storage. */
+    const stored = () => page.evaluate(async (kind) => {
+      const key = "bugbottle:queue";
+      const items = kind === "localStorage"
+        ? JSON.parse(localStorage.getItem(key) ?? "[]")
+        : await new Promise((resolve, reject) => {
+          const opening = indexedDB.open("bugbottle");
+          // No database is an empty queue, and reading must not create one.
+          opening.onupgradeneeded = () => { resolve([]); opening.transaction.abort(); };
+          opening.onerror = () => reject(opening.error);
+          opening.onsuccess = () => {
+            const db = opening.result;
+            const reading = db.transaction("queue").objectStore("queue").get(key);
+            reading.onsuccess = () => { db.close(); resolve(reading.result ?? []); };
+            reading.onerror = () => { db.close(); reject(reading.error); };
+          };
+        });
+      return items.map((item) => ({ message: item.body.message, claimedAt: item.claimedAt }));
+    }, storage);
+    const queued = async () => (await stored()).map((item) => item.message);
     const until = async (what, read) => {
       const end = Date.now() + STEP_MS;
       while (!(await read())) {
@@ -138,12 +174,30 @@ async function checkEngine(name, { script, handleReport }) {
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
     };
+    /** Playwright's WebKit cuts the network without telling the page, so there
+     *  the event is ours and only the queue's answer to it is WebKit's. */
+    const goOnline = async () => {
+      await context.setOffline(false);
+      if (name === "webkit") await page.evaluate(() => void window.dispatchEvent(new Event("online")));
+    };
+    /**
+     * Runs `act`, which makes the queue try the receiver that is gone, and waits
+     * for the attempt to give the report back. A page left in the middle of one
+     * leaves its claim behind, and the next page respects that for 30 seconds.
+     */
+    const refused = async (act) => {
+      await page.evaluate(() => { window.refusals = 0; });
+      await act();
+      await page.waitForFunction(() => window.refusals > 0);
+      await until("a refused delivery must release the report",
+        async () => (await stored()).every((item) => item.claimedAt === 0));
+    };
     const load = async () => {
-      await page.goto(url, { timeout: STEP_MS });
+      await page.goto(`${url}&storage=${storage}`, { timeout: STEP_MS });
       await page.waitForFunction(() => window.ready);
     };
 
-    phase = "keyboard focus";
+    phase = `${storage}, keyboard focus`;
     await load();
     await trigger.focus();
     await page.keyboard.press("Enter");
@@ -171,9 +225,9 @@ async function checkEngine(name, { script, handleReport }) {
     await page.locator(".close").click();
     await panel.waitFor({ state: "hidden" });
     assert.equal((await focus()).at, "trigger", "the close button must hand focus back to the button");
-    console.log(`${name}: focus stays in the open panel and returns to the button`);
+    console.log(`${name}, ${storage}: focus stays in the open panel and returns to the button`);
 
-    phase = "send";
+    phase = `${storage}, send`;
     await page.keyboard.press("Enter");
     await panel.waitFor();
     await page.keyboard.type("Synthetic report");
@@ -184,9 +238,9 @@ async function checkEngine(name, { script, handleReport }) {
     await page.keyboard.press("Enter");
     await panel.waitFor({ state: "hidden" });
     assert.equal((await focus()).at, "trigger", "closing the confirmation must hand focus back");
-    console.log(`${name}: a report typed in the panel reaches the receiver and is confirmed`);
+    console.log(`${name}, ${storage}: a report typed in the panel reaches the receiver and is confirmed`);
 
-    phase = "queue without a network";
+    phase = `${storage}, queue without a network`;
     await context.setOffline(true);
     await stop(receiver);
     await page.keyboard.press("Enter");
@@ -194,20 +248,22 @@ async function checkEngine(name, { script, handleReport }) {
     await page.keyboard.type("Synthetic offline report");
     await page.locator(".form .send").press("Enter");
     await confirmation.filter({ hasText: "Saved" }).waitFor();
+    // The panel does not wait for the disk, and IndexedDB answers later.
+    await until("the report must be stored", async () => (await queued()).length > 0);
     assert.deepEqual(await queued(), ["Synthetic offline report"]);
 
-    phase = "reload";
+    phase = `${storage}, reload`;
     // Reaching the page's own server needs the browser online again; the
     // receiver is still gone, so nothing can be delivered yet.
-    await context.setOffline(false);
-    await load();
+    await refused(goOnline);
+    await refused(load);
     assert.deepEqual(await queued(), ["Synthetic offline report"], "the report must survive the reload");
     await context.setOffline(true);
     assert.equal(received.length, 1);
 
-    phase = "back online";
+    phase = `${storage}, back online`;
     await listen(receiver, port);
-    await context.setOffline(false);
+    await goOnline();
     await until("the queued report must be delivered", () => received.length > 1);
     await until("the queue must be empty", async () => (await queued()).length === 0);
     // Another load flushes again: a report still stored anywhere would go now.
@@ -216,7 +272,8 @@ async function checkEngine(name, { script, handleReport }) {
     assert.deepEqual(received, ["Synthetic report", "Synthetic offline report"], "delivered exactly once");
     assert.deepEqual(await queued(), []);
     assert.deepEqual(problems, []);
-    console.log(`${name}: an offline report survives a reload and is delivered once`);
+    console.log(`${name}, ${storage}: an offline report survives a reload and is delivered once`);
+    await context.close();
   }
 
   try {

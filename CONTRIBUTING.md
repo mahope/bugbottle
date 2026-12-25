@@ -397,13 +397,16 @@ tarball as the receiver. In each engine it opens the panel, follows the focus wi
 Tab and Shift+Tab, checks that it returns to the button when the panel closes, and
 sends a report until the panel confirms it. Then it stops the receiver and takes
 the browser offline, queues a report, reloads, and comes back online: the receiver
-must get that report once and the queue must be empty. Every step has a ten-second
-limit and each engine one minute, and browsers, servers and the temporary consumer
-are removed whether it passes or fails.
+must get that report once and the queue must be empty. All of it runs
+twice, with the queue in `localStorage` and in IndexedDB (`bugbottle/queue-idb`).
+Every step has a ten-second limit and each engine one minute, and browsers, servers
+and the temporary consumer are removed whether it passes or fails.
 
 This is **engine coverage**. Playwright's WebKit is the engine Safari is built on,
 but it is neither Safari nor an iPhone, and a pass proves nothing about a physical
-device. Screenshots are not taken here; those checks run in Chrome.
+device. It also sends no `online` event when the network is back, so the script
+dispatches that one itself in WebKit. Screenshots are not taken here; those checks
+run in Chrome.
 
 `playwright-core` is a pinned development dependency without install scripts or
 dependencies of its own. It downloads a browser only when the `install` command

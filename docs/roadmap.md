@@ -20,7 +20,8 @@ frames and the wider context added about 0.45 kB that every consumer pays for.
 ## Already shipped
 
 **Unreleased** — the packed panel runs in Firefox and WebKit, with keyboard focus,
-sending, and an offline report delivered once after a reload (#227); masking is
+sending, and an offline report delivered once after a reload, from `localStorage`
+and from IndexedDB (#227); masking is
 compared pixel for pixel, and scrolled blocked boxes are covered in full (#226).
 
 **Unreleased** — a local Workers example and packed-package smoke execute the
