@@ -19,6 +19,9 @@
  * The fourth is the receiving route (#243). People paste it as it stands, so
  * it is type-checked, run, and has to carry a rate limit.
  *
+ * The fifth is the Pages Router's `_app.tsx` (#237), type-checked and run
+ * against a stand-in for the router.
+ *
  * It reads the repository rather than `dist/`, like `exports.test.ts`: the
  * documentation is changed in the same commit as the code it describes.
  */
@@ -125,26 +128,29 @@ test("every snippet that receives reports onto the disk has a rate limit", () =>
   );
 });
 
-test("the receiving snippets that need nothing but bugbottle type-check", () => {
-  const standalone = storingRoutes.filter((fence) =>
-    [...fence.matchAll(/from "([^"]+)"/g)].every((match) => match[1] === "bugbottle/server"),
-  );
-  assert.ok(standalone.length >= 5, `only ${standalone.length} snippets were found`);
-
-  // Compiled where they would sit in this repository, without being written
-  // there, and against the source: `dist/` is built after the tests have run.
-  const sources = new Map(standalone.map((code, i) => [`${root}tests/snippet-${i}.ts`, code]));
+/**
+ * What the compiler says about `snippets`, keyed by file name. They are compiled
+ * where they would sit in this repository, without being written there, and
+ * against the source: `dist/` is built after the tests have run.
+ */
+function typeErrors(snippets: Map<string, string>): string[] {
+  const sources = new Map([...snippets].map(([name, code]) => [`${root}tests/${name}`, code]));
   const options: ts.CompilerOptions = {
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
     lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
     types: ["node"],
+    jsx: ts.JsxEmit.ReactJSX,
     strict: true,
     skipLibCheck: true,
     noEmit: true,
     allowImportingTsExtensions: true,
-    paths: { "bugbottle/server": [`${root}src/server/index.ts`] },
+    paths: {
+      bugbottle: [`${root}src/index.ts`],
+      "bugbottle/server": [`${root}src/server/index.ts`],
+      "bugbottle/ui": [`${root}src/ui/index.ts`],
+    },
   };
   const host = ts.createCompilerHost(options);
   const { fileExists, readFile, getSourceFile } = host;
@@ -157,13 +163,122 @@ test("the receiving snippets that need nothing but bugbottle type-check", () => 
       : ts.createSourceFile(name, code, target);
   };
   const program = ts.createProgram([...sources.keys()], options, host);
-  assert.deepEqual(
-    ts.getPreEmitDiagnostics(program).map((found) => {
-      const message = ts.flattenDiagnosticMessageText(found.messageText, "\n");
-      return `${message}\n${sources.get(found.file?.fileName ?? "") ?? found.file?.fileName}`;
-    }),
-    [],
+  return ts.getPreEmitDiagnostics(program).map((found) => {
+    const message = ts.flattenDiagnosticMessageText(found.messageText, "\n");
+    return `${message}\n${sources.get(found.file?.fileName ?? "") ?? found.file?.fileName}`;
+  });
+}
+
+test("the receiving snippets that need nothing but bugbottle type-check", () => {
+  const standalone = storingRoutes.filter((fence) =>
+    [...fence.matchAll(/from "([^"]+)"/g)].every((match) => match[1] === "bugbottle/server"),
   );
+  assert.ok(standalone.length >= 5, `only ${standalone.length} snippets were found`);
+
+  assert.deepEqual(typeErrors(new Map(standalone.map((code, i) => [`snippet-${i}.ts`, code]))), []);
+});
+
+/** The Pages Router's `_app.tsx`, the one fence that listens for `routeChangeError`. */
+const pagesApp = fences(reference).filter((fence) => fence.includes('"routeChangeError"'));
+
+/* Next.js is not a dependency here. These are the parts of its types the snippet
+   touches, as next@16.5.3 declares them. */
+const NEXT_TYPES = `
+declare module "next/app" {
+  export type AppProps<P = any> = { Component: import("react").ComponentType<P>; pageProps: P };
+}
+declare module "next/router" {
+  type Handler = (...evts: any[]) => void;
+  const Router: { events: { on(type: string, handler: Handler): void; off(type: string, handler: Handler): void } };
+  export default Router;
+}`;
+
+test("the Pages Router snippet type-checks", () => {
+  assert.equal(pagesApp.length, 1);
+  const check = (code: string) =>
+    typeErrors(new Map([["snippet-app.tsx", code], ["snippet-next.d.ts", NEXT_TYPES]]));
+  assert.deepEqual(check(pagesApp[0]!), []);
+  assert.notDeepEqual(check(pagesApp[0]!.replace("panel.open(", "panel.show(")), [], "the check reads the panel's type");
+});
+
+test("the Pages Router snippet keeps a cancelled navigation out of the reports, and nothing else", async () => {
+  const { sendReport } = await import("../src/index.ts");
+  type Hook = NonNullable<import("../src/index.ts").SendOptions["beforeSend"]>;
+  const opened: unknown[] = [];
+  const stopped: string[] = [];
+  const listeners = new Set<(error: Error) => void>();
+  let beforeSend: Hook | undefined;
+  let unmount = (): void => {};
+  const modules: Record<string, unknown> = {
+    react: { useEffect: (effect: () => () => void) => (unmount = effect()) },
+    "react/jsx-runtime": { jsx: () => null },
+    "next/router": {
+      __esModule: true,
+      default: {
+        events: {
+          on: (_: string, fn: (error: Error) => void) => listeners.add(fn),
+          off: (_: string, fn: (error: Error) => void) => listeners.delete(fn),
+        },
+      },
+    },
+    bugbottle: { initConsoleBuffer: () => () => stopped.push("console") },
+    "bugbottle/ui": {
+      mountBugbottle: (options: { beforeSend: Hook }) => {
+        beforeSend = options.beforeSend;
+        return { open: (seed: unknown) => opened.push(seed), destroy: () => stopped.push("panel") };
+      },
+    },
+  };
+  const { outputText } = ts.transpileModule(pagesApp[0]!, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX,
+    },
+  });
+  const exports: { default?: (props: object) => unknown } = {};
+  new Function("require", "exports", outputText)((name: string) => modules[name], exports);
+  exports.default!({ Component: () => null, pageProps: {} });
+
+  const abort = 'Abort fetching component for route: "/orders"';
+  const emit = (error: Error) => listeners.forEach((fn) => fn(error));
+  emit(Object.assign(new Error("Route Cancelled"), { cancelled: true }));
+  emit(Object.assign(new Error(abort), { cancelled: true }));
+  assert.deepEqual(opened, [], "a cancelled navigation opens nothing");
+  emit(new Error("boom"));
+  assert.deepEqual(opened, [{ message: "boom" }]);
+
+  const bodies: { message: string; console?: { message: string }[] }[] = [];
+  const failures: unknown[] = [];
+  const send = (message: string) => {
+    const entry = (text: string) => ({ ts: "2026-01-01T00:00:00.000Z", level: "error" as const, message: text });
+    const report = {
+      type: "bug" as const,
+      message,
+      context: { url: "/", viewport: "1x1", userAgent: "test" },
+      console: [entry(`Unhandled rejection: Error: ${abort}`), entry("boom")],
+    };
+    return sendReport("/api/feedback", report, {
+      beforeSend,
+      onError: (failed) => void failures.push(failed),
+      fetch: async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return new Response("{}", { status: 201 });
+      },
+    });
+  };
+  for (const own of [abort, "Route Cancelled", "Loading initial props cancelled", "Cancel rendering route"]) {
+    assert.equal((await send(own)).dropped, true, own);
+  }
+  assert.deepEqual([bodies, failures], [[], []], "neither sent nor handed to onError, where a queue sits");
+
+  await send(`I clicked twice and saw ${abort}`);
+  assert.equal(bodies.length, 1, "a person's own words are sent");
+  assert.deepEqual(bodies[0]!.console?.map((line) => line.message), ["boom"]);
+
+  unmount();
+  assert.equal(listeners.size, 0);
+  assert.deepEqual(stopped, ["panel", "console"]);
 });
 
 for (const [where, markdown] of [

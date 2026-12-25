@@ -1935,6 +1935,69 @@ error arrives carrying the `digest`; and pressing "Try again" after the throw
 site is fixed clears the boundary. A boundary that never reports is worse than
 no boundary, because it looks like it works.
 
+### Pages Router: "Abort fetching component for route"
+
+`Abort fetching component for route: "/orders"` is not a broken page. The Pages
+Router throws it when one navigation is overtaken by another: somebody clicked a
+second link while the code for the first was still loading. The error carries
+`cancelled: true`, and so do its three siblings, `Route Cancelled`,
+`Loading initial props cancelled` and `Cancel rendering route`. Which one you see
+depends on how far the first navigation had come.
+
+The router catches the abort itself, and `router.push()` resolves to `false`.
+What it hands to a `routeChangeError` listener for the overtaken navigation is
+usually `Route Cancelled`. So a cancelled navigation ends up in a report when a
+listener logs or reports every `routeChangeError` it gets. Check
+`error.cancelled` first:
+
+```tsx
+// pages/_app.tsx
+import { useEffect } from "react";
+import type { AppProps } from "next/app";
+import Router from "next/router";
+import { initConsoleBuffer, type SendOptions } from "bugbottle";
+import { mountBugbottle } from "bugbottle/ui";
+
+const CANCELLED =
+  /Abort fetching component for route: "[^"]*"|Route Cancelled|Loading initial props cancelled|Cancel rendering route/;
+
+const withoutCancelled: SendOptions["beforeSend"] = (report) => {
+  // Nothing but the router's own sentence: drop the report.
+  if (report.message.replace(CANCELLED, "").trim() === "") return null;
+  // Somebody wrote this one. Keep it, and leave the noise out of its console.
+  return { ...report, console: report.console?.filter((entry) => !CANCELLED.test(entry.message)) };
+};
+
+export default function App({ Component, pageProps }: AppProps) {
+  useEffect(() => {
+    const stopConsole = initConsoleBuffer();
+    const panel = mountBugbottle({ endpoint: "/api/feedback", beforeSend: withoutCancelled });
+    const onRouteError = (error: Error & { cancelled?: boolean }) => {
+      if (error.cancelled) return;
+      panel.open({ message: error.message });
+    };
+    Router.events.on("routeChangeError", onRouteError);
+    return () => {
+      Router.events.off("routeChangeError", onRouteError);
+      panel.destroy();
+      stopConsole();
+    };
+  }, []);
+
+  return <Component {...pageProps} />;
+}
+```
+
+`beforeSend` is the second line of defence, for a cancellation that something
+else logged. It is given the report and not the error, so there is no
+`cancelled` to read and the message has to do. Returning `null` drops the report:
+it is neither sent nor put in the [queue](#when-the-network-is-down).
+
+The listener opens the panel with the message filled in, and nothing is sent
+until the person presses Send. One failure never gets that far: when the page's
+JavaScript cannot be loaded, Next.js emits `routeChangeError` and then does a
+full page load of the new address, which takes the panel with it.
+
 ## Angular
 
 Angular closes the error path more completely than any other framework in this

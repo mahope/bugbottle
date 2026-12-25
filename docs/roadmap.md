@@ -398,6 +398,8 @@ leaves a Next.js application: the `error.tsx` fallback, `global-error.tsx`, the
 React hook in a client component, the script tag for an application that does
 not bundle, and a route handler receiving it, plus the `error.digest` a Server
 Component error arrives with. Angular, Nuxt and Astro follow the same shape.
+The page also covers the Pages Router: what `Abort fetching component for route`
+means, and how a cancelled navigation is kept out of the reports (#237).
 Nothing in the package changed.
 
 **Unreleased** — `teamsSink`, the tenth sink and the third chat one, over a

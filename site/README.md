@@ -254,6 +254,13 @@ site and follows every link on it, and every link from the README into it.
 An image on another host becomes its alt text, so a documentation page never
 loads a picture from anywhere but this site.
 
+Every generated page also carries one block of JSON-LD in its `<head>`, written
+by `scripts/json-ld.mjs`: a `BreadcrumbList` from the landing page in the page's
+own language down to the page, and on `/docs/` a `SoftwareSourceCode` read out of
+`package.json`. It is a data block the browser never runs, so it passes the
+Content-Security-Policy as it is. State nothing there that the repository does
+not say: no ratings, no reviews, no user counts.
+
 The sidebar is a `<details>` written **open**, so a reader without JavaScript
 gets the whole list at every width, which is what the page did before there
 was one. On a phone `docs.js` closes it at load and renames its summary after
