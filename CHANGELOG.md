@@ -17,9 +17,17 @@ attribute needs a major version, and a new entry point needs a minor one.
 - `examples/workers` is a receiver for Cloudflare Workers without Node
   compatibility, tested from the packed package in a local runtime with
   `npm run smoke:workers` (#146).
+- `npm run smoke:engines` runs the packed panel in Firefox and WebKit: sending a
+  report, keyboard focus, and an offline report that survives a reload and is
+  delivered once (#227).
+- `npm run smoke:region` compares masked pictures pixel for pixel for fields and
+  text in an open shadow root, editable text and blocked images, canvases and
+  boxes, scrolled ones included (#226).
 
 ### Fixed
 
+- The cover over a `data-bugbottle-block` box fills the box when its content is
+  scrolled, also with a renderer that keeps the scroll position (#226).
 - The annotator clears its canvas before it draws the picture and the marks
   again, so undo, clear and a mark being dragged no longer leave trails on a
   transparent or semitransparent PNG (#225).

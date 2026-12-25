@@ -137,6 +137,7 @@
     "smoke:inbox-docker": "node scripts/inbox-docker-smoke.mjs",
     "smoke:queue-idb": "node scripts/queue-idb-smoke.mjs",
     "smoke:workers": "node scripts/smoke-workers.mjs",
+    "smoke:engines": "node scripts/engines-smoke.mjs",
     "smoke:forms": "node scripts/forms-smoke.mjs",
     "smoke:frameworks": "node scripts/smoke-frameworks.mjs",
     "smoke:react": "node scripts/smoke-react-packed.mjs",

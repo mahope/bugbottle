@@ -182,6 +182,8 @@ release separately. Gate fixtures run with `node --experimental-strip-types
 - Queue storage changes also pass `npm run smoke:queue-idb` after the build.
   It uses Chrome and `puppeteer-core` through `scripts/chrome.mjs`, without
   downloading a browser, and runs in CI's browser job.
+- Panel and queue changes also pass `npm run smoke:engines` after the build, in
+  Firefox and WebKit. See [Firefox and WebKit](#firefox-and-webkit).
 - New behaviour has a test. Anything that handles browser input has a test for
   the malformed case, not just the happy path.
 - Nothing outside `src/html-to-image.ts` imports `html-to-image`. Bundlers
@@ -364,10 +366,50 @@ also compares masked input pixels and checks that Escape removes both selection
 overlays. Chrome and the localhost server are closed in `finally`, including
 when an assertion fails. No browser or package is downloaded by this command.
 
+The same command then checks masking (`scripts/mask-pixels.mjs`) on a local page
+with text and a field in an open shadow root, editable text, and
+`data-bugbottle-block` on an image, a canvas, a box with positioned content and a
+box that scrolls. For each of them only a synthetic secret changes: the two
+masked pictures must be identical pixel for pixel, and the two unmasked ones must
+differ. It compares both the PNG from `html-to-image` and what Chrome paints while
+the page is masked, before and after scrolling, and checks that text, values and
+styles are back and no cover is left after a render that succeeds and one that
+fails.
+
 To prove the pixel assertions detect a bad crop, run
 `npm run smoke:region -- --shift-crop`. This shifts the real crop by 24 source
 pixels in the in-memory test bundle and **must exit non-zero** on an interior
 pixel assertion. It does not change `dist/`.
+
+## Firefox and WebKit
+
+```bash
+npm ci --ignore-scripts
+npx playwright-core install firefox webkit
+npm run build
+npm run smoke:engines            # both engines
+npm run smoke:engines -- webkit  # one of them
+```
+
+`scripts/engines-smoke.mjs` installs the packed tarball in a temporary consumer
+outside the checkout and serves it on localhost, with `handleReport` from the same
+tarball as the receiver. In each engine it opens the panel, follows the focus with
+Tab and Shift+Tab, checks that it returns to the button when the panel closes, and
+sends a report until the panel confirms it. Then it stops the receiver and takes
+the browser offline, queues a report, reloads, and comes back online: the receiver
+must get that report once and the queue must be empty. Every step has a ten-second
+limit and each engine one minute, and browsers, servers and the temporary consumer
+are removed whether it passes or fails.
+
+This is **engine coverage**. Playwright's WebKit is the engine Safari is built on,
+but it is neither Safari nor an iPhone, and a pass proves nothing about a physical
+device. Screenshots are not taken here; those checks run in Chrome.
+
+`playwright-core` is a pinned development dependency without install scripts or
+dependencies of its own. It downloads a browser only when the `install` command
+above is run. On Linux, WebKit also needs system libraries, which
+`npx playwright-core install --with-deps firefox webkit` installs with `sudo`.
+Run `npm audit` and look at the release date when you move the pin.
 
 ## What fits
 
