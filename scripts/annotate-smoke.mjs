@@ -324,7 +324,7 @@ await tab.mouse.move(box.left + 22, box.top + 22);
 await tab.mouse.up({ button: "right" });
 await gesture("right button", 0);
 
-const pointers = await tab.evaluate(() => {
+await tab.evaluate(() => {
   window.pointers = [];
   for (const type of ["pointerdown", "pointerup", "pointercancel", "lostpointercapture"]) {
     window.transparentCanvas.addEventListener(type, (e) => {
@@ -332,9 +332,7 @@ const pointers = await tab.evaluate(() => {
       if (type === "pointerdown") window.lastPointer = e.pointerId;
     });
   }
-  return window.pointers;
 });
-if (pointers.length) throw new Error("the pointer log did not start empty");
 
 const input = await tab.createCDPSession();
 const finger = (id, x, y) => ({ id, x: box.left + x, y: box.top + y });
