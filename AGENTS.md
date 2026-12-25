@@ -554,7 +554,9 @@ adapters 1792 → 1856 (Vue 1788), the core 1498 → 1565
 `dist/bugbottle.slim.js` 24 387 → 24 725 (24704 → 25024). Where an older
 paragraph above names another budget for these, this one is current. #223's
 pointer ownership took `bugbottle/annotate` to 1612 bytes (budget 2048) and the
-two script tags to 28 527 and 24 817, so the full one has about 80 bytes left. A scratch
+two script tags to 28 403 and 24 756 with the panel's check that the picture has
+decoded, so the full one has about 200 bytes left. That is `gzip -c`, which CI
+enforces; the build script prints a figure about 140 and 90 higher. A scratch
 project made by npm 12 measures up to 130 bytes too much for the small entries:
 its `npm init` writes `"type": "commonjs"`, and esbuild then wraps the entry.
 

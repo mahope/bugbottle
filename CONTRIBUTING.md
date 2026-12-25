@@ -205,7 +205,7 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   `buildReport`/`sendReport`/`captureScreenshot`/`pickElement` (the adapters
   are small; the core they share is not), `dist/bugbottle.js` 28608 bytes and
   `dist/bugbottle.slim.js` 25024 bytes (the current CI limit; they measure
-  28527/24817 bytes with `gzip -c` on Linux, so about 80 and 200 are left). 1.1's area and element modes took the
+  28403/24756 bytes with `gzip -c` on Linux, so about 200 and 270 are left). 1.1's area and element modes took the
   panel and both script tags up by about half a kilobyte and one kilobyte
   respectively, for three buttons and five strings in eight languages. The
   panel and the script tag grew with the accessibility pass, and everything
