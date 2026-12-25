@@ -45,7 +45,7 @@ import { initConsoleBuffer, buildReport, sendReport } from "https://cdn.jsdelivr
 - **Nothing in your bundle you did not ask for.** Zero dependencies.
   Recording the console and sending a report is about 2.3 kB gzipped; with the
   element picker and the React, Vue, Svelte or Solid adapter, 6.1 kB; the
-  optional ready-made panel, 13.0 kB; the picture annotator 1.4 kB on top of it,
+  optional ready-made panel, 13.0 kB; the picture annotator 1.6 kB on top of it,
   and only for the applications that ask for it;
   breadcrumbs 1.3 kB; the network log
   1.3 kB; the timings and storage snapshot 1.2 kB; the offline queue 2.2 kB;
@@ -6451,7 +6451,7 @@ focus to "Edit picture"; while a mark is being drawn it still abandons that
 mark, and with the editor closed it still closes the panel.
 
 With your own form, use the annotator directly. It is its own entry point,
-about 1.4 kB gzipped, and it draws on a canvas you supply:
+about 1.6 kB gzipped, and it draws on a canvas you supply:
 
 ```ts
 import { createAnnotator } from "bugbottle/annotate";
@@ -6482,7 +6482,11 @@ it resolves once the picture is drawn, rejects if the data URL will not load,
 and rejects if `destroy()` runs before the picture has decoded — a destroyed
 editor never draws the late picture, and that rejection is not reported as
 unhandled if nothing awaits it. Drawing is by pointer, so
-a mouse, a pen and a finger all work; Backspace or Delete undoes and Escape
+a mouse, a pen and a finger all work. A mark belongs to the pointer that began
+it: a second finger neither changes nor finishes it, and the right and middle
+buttons start nothing. A drag the browser takes away (`pointercancel` or
+`lostpointercapture`) drops the unfinished mark and keeps the finished ones, and
+so does `destroy()` in the middle of one. Backspace or Delete undoes and Escape
 abandons the mark being drawn — with nothing being drawn the key is left to
 travel, so the form around the canvas can decide what it means. Nothing in it is a string the reporter reads,
 so it needs no locale of its own — the panel supplies the labels around it.

@@ -23,6 +23,11 @@ attribute needs a major version, and a new entry point needs a minor one.
 - The annotator clears its canvas before it draws the picture and the marks
   again, so undo, clear and a mark being dragged no longer leave trails on a
   transparent or semitransparent PNG (#225).
+- A mark in the annotator belongs to the pointer that began it. A second finger
+  could change or finish it, and a cancelled drag was kept as a mark;
+  `pointercancel` and `lostpointercapture` now drop only the unfinished one. The
+  right and middle buttons no longer draw, and Escape, `clear()` and `destroy()`
+  release the pointer without keeping the mark (#223).
 - `createAnnotator`'s `destroy()` cancels a picture that is still decoding, which
   could otherwise resize the canvas and paint over another annotator's picture.
   `ready` rejects when `destroy()` comes first instead of staying pending, and is

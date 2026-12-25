@@ -119,6 +119,7 @@ it mounts.
 Form fields are masked before the picture is taken. With one more import each,
 the reporter can [mark the picture up](https://bugbottle.dev/docs/screenshots/#marking-the-picture)
 or [choose what it shows](https://bugbottle.dev/docs/screenshots/#choosing-what-the-picture-shows).
+A mark follows the finger that began it, and an interrupted one is dropped.
 
 ## Please read this part
 
