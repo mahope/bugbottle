@@ -50,7 +50,7 @@ import { initConsoleBuffer, buildReport, sendReport } from "https://cdn.jsdelivr
   breadcrumbs 1.3 kB; the network log
   1.3 kB; the timings and storage snapshot 1.2 kB; the offline queue 2.2 kB;
   shake-to-report 0.7 kB;
-  the everything script tag, 27.6 kB, and the slim one 24.1 kB. `html-to-image`
+  the everything script tag, 27.7 kB, and the slim one 24.1 kB. `html-to-image`
   is only pulled in by the module that imports it, and downloaded with the first
   picture; the annotator only by the panel you handed it to, and the scrubber
   only by the code that calls it.
@@ -5553,7 +5553,7 @@ upgraded from 4.
 For a site with no build step — a WordPress theme, a static page, a client
 site somebody else deploys — `dist/bugbottle.js` is a self-contained bundle
 that mounts the panel from the tag itself, the annotator included. About
-27.6 kB gzipped:
+27.7 kB gzipped:
 
 ```html
 <script
@@ -5595,7 +5595,7 @@ There are two files, and they are the same panel:
 
 | File | Gzipped | What is in it |
 |---|---|---|
-| `dist/bugbottle.js` | 27.6 kB | Everything: the annotator, the timings and storage snapshot, shake-to-report and the network log, all switchable from an attribute. |
+| `dist/bugbottle.js` | 27.7 kB | Everything: the annotator, the timings and storage snapshot, shake-to-report and the network log, all switchable from an attribute. |
 | `dist/bugbottle.slim.js` | 24.1 kB | The same panel, the console, breadcrumbs, the element picker, the offline queue, the scrubber, the signer and all eight locales — without those four. |
 
 ```html
