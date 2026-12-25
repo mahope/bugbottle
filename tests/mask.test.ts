@@ -277,6 +277,25 @@ test("an input inside an open shadow root is masked too", async () => {
   assert.equal(marked().textContent, "Ada");
 });
 
+test("the overlay of a scrolled block reaches over what is showing and the start", async () => {
+  const root = page(`<div data-bugbottle-block><p>secret</p></div>`);
+  const block = document.querySelector("[data-bugbottle-block]") as HTMLElement;
+  const edges = async (x: number, y: number) => {
+    Object.defineProperty(block, "scrollLeft", { value: x, configurable: true });
+    Object.defineProperty(block, "scrollTop", { value: y, configurable: true });
+    let seen: number[] = [];
+    await capture(root, () => {
+      const { style } = document.querySelector("[data-bugbottle-mask-overlay]") as HTMLElement;
+      seen = [style.left, style.top, style.right, style.bottom].map((edge) => parseFloat(edge));
+    });
+    return seen;
+  };
+  assert.deepEqual(await edges(0, 0), [0, 0, 0, 0]);
+  assert.deepEqual(await edges(70, 45), [0, 0, -70, -45]);
+  // Right-to-left text and reversed columns scroll into negative numbers.
+  assert.deepEqual(await edges(-70, -45), [-70, -45, 0, 0]);
+});
+
 test("the overlay outranks positioned content and the block element clips", async () => {
   const root = page(`<div data-bugbottle-block>chart</div>`);
   const blocked = () => document.querySelector("[data-bugbottle-block]") as HTMLElement;

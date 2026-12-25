@@ -1,9 +1,10 @@
-/** Real region PNG pixels. Run after npm run build; --shift-crop must fail. */
+/** Real region PNG pixels, and masking's (mask-pixels.mjs). Run after npm run build; --shift-crop must fail. */
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { build } from "esbuild";
 import { findChrome, loadPuppeteer } from "./chrome.mjs";
+import { checkMaskPixels, maskEntry, maskHtml } from "./mask-pixels.mjs";
 
 const shifted = process.argv.includes("--shift-crop");
 const bundle = await build({
@@ -27,6 +28,10 @@ window.ready = true;`,
     },
   }] : [],
 });
+const maskBundle = await build({
+  stdin: { contents: maskEntry, resolveDir: process.cwd() },
+  bundle: true, write: false, format: "esm", platform: "browser",
+});
 const html = `<!doctype html><meta charset="utf-8"><title>Region pixels</title>
 <style>
 * { box-sizing: border-box } body { margin:0; width:800px; height:1600px; background:#123456 }
@@ -39,6 +44,8 @@ let browser;
 const server = createServer((req, res) => {
   if (req.url === "/") res.writeHead(200, { "Content-Type": "text/html" }).end(html);
   else if (req.url === "/smoke.js") res.writeHead(200, { "Content-Type": "text/javascript" }).end(bundle.outputFiles[0].text);
+  else if (req.url === "/mask") res.writeHead(200, { "Content-Type": "text/html" }).end(maskHtml);
+  else if (req.url === "/mask.js") res.writeHead(200, { "Content-Type": "text/javascript" }).end(maskBundle.outputFiles[0].text);
   else res.writeHead(404).end();
 });
 
@@ -118,6 +125,7 @@ try {
     }
     await page.close();
     console.log(`region DPR ${dpr}: scrolled area, element metadata, masked pixels and cancellation passed`);
+    await checkMaskPixels(browser, `http://127.0.0.1:${server.address().port}`, dpr);
   }
 } finally {
   try {

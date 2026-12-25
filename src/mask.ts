@@ -211,9 +211,9 @@ function coverReplaced(el: HTMLElement, overlay: HTMLElement, fill: string): (()
 
 /**
  * Covers `el` with a child of its own size rather than a positioned rectangle
- * in page coordinates: no geometry to compute, nothing to get wrong when the
- * page scrolls between the measurement and the render. A replaced element has
- * no children to cover with, so it takes the other route.
+ * in page coordinates: nothing to get wrong when the page scrolls between the
+ * measurement and the render. A replaced element has no children to cover with,
+ * so it takes the other route.
  */
 function cover(el: HTMLElement, colour: string | undefined, undo: (() => void)[]): void {
   const view = el.ownerDocument.defaultView;
@@ -229,7 +229,17 @@ function cover(el: HTMLElement, colour: string | undefined, undo: (() => void)[]
     return;
   }
 
-  paint(overlay, fill, "left:0;top:0;right:0;bottom:0;");
+  // An overlay scrolls away with the content it covers, so in a scrolled box it
+  // reaches from the start of the content to the far edge of what is showing.
+  // Both ends, because some renderers draw the box scrolled back to the start.
+  const x = el.scrollLeft || 0;
+  const y = el.scrollTop || 0;
+  paint(
+    overlay,
+    fill,
+    `left:${Math.min(0, x)}px;top:${Math.min(0, y)}px;` +
+      `right:${-Math.max(0, x)}px;bottom:${-Math.max(0, y)}px;`,
+  );
   const position = el.style.position;
   const overflow = el.style.overflow;
   if (!computed || computed.position === "static") el.style.position = "relative";
