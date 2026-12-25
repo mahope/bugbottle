@@ -874,9 +874,12 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
     try {
       await open.ready;
     } catch (err) {
+      // An editor left before its picture had decoded rejects too, and that is
+      // the reporter's own choice rather than a screenshot that failed.
+      if (annotator !== open) return;
       // A picture the browser will not decode cannot be marked. Say so once
       // and put the preview back; the report still has the screenshot on it.
-      if (annotator === open) closeEditor(false);
+      closeEditor(false);
       setStatus(msg.screenshotFailed, "error");
       options.onError?.(err);
     }

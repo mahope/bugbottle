@@ -319,6 +319,25 @@ test("closing the panel keeps the marks; clearing the picture drops the editor",
   widget.destroy();
 });
 
+test("leaving the editor before the picture has decoded is not a failed screenshot", async () => {
+  const errors: unknown[] = [];
+  const widget = mount({ onError: (err: unknown) => errors.push(err) });
+  const p = await withPicture(widget);
+  const status = p.root.querySelector(".status") as HTMLElement;
+  const before = status.textContent;
+
+  // No settle in between: the decode is still under way when Escape is pressed.
+  p.editBtn.click();
+  press(p.canvas, "Escape");
+  await settle();
+
+  assert.equal(p.editor.hidden, true);
+  assert.equal(p.preview.getAttribute("src"), SHOT, "the picture is still attached");
+  assert.equal(status.textContent, before, "nothing is announced as failed");
+  assert.deepEqual(errors, []);
+  widget.destroy();
+});
+
 test("the canvas is inside the focus loop while the editor is open", async () => {
   const widget = mount();
   const p = await withPicture(widget);

@@ -26,7 +26,8 @@ attribute needs a major version, and a new entry point needs a minor one.
 - `createAnnotator`'s `destroy()` cancels a picture that is still decoding, which
   could otherwise resize the canvas and paint over another annotator's picture.
   `ready` rejects when `destroy()` comes first instead of staying pending, and is
-  not reported as an unhandled rejection (#224).
+  not reported as an unhandled rejection. Leaving the panel's editor before the
+  picture has decoded is not announced as a failed screenshot (#224).
 - `bugbottle/network` hands back the response or the rejection of `fetch` as it
   was, even when reading the method or the URL for the log throws. The request is
   made first and validated by the browser alone (#211).

@@ -400,6 +400,19 @@ test("ready rejected by destroy, with nobody awaiting it, is not an unhandled re
   assert.equal(annotator.count(), 0);
 });
 
+test("a decode that fails after destroy changes nothing and is not reported", async () => {
+  const canvas = freshCanvas();
+  const before = canvas.width;
+  const annotator = createAnnotator(canvas, BROKEN);
+  annotator.destroy();
+
+  // Nothing awaits `ready` until the late failure has been and gone.
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await assert.rejects(annotator.ready, /destroyed before the screenshot loaded/);
+  assert.equal(canvas.width, before);
+  assert.equal(made("drawImage"), 0);
+});
+
 test("a picture that will not decode rejects rather than drawing nothing quietly", async () => {
   const canvas = freshCanvas();
   const annotator = createAnnotator(canvas, BROKEN);
