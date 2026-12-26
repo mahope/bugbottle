@@ -26,11 +26,14 @@ are older than three days. React 18 uses three runtime transitive packages (sche
 js-tokens) and two declaration dependencies (csstype and @types/prop-types).
 The latter two do not execute at runtime.
 
-React/React DOM 19.3.0, @types/react 19.3.0, happy-dom 20.14.5 and TypeScript
+React/React DOM 19.3.0, @types/react 19.3.0, happy-dom 21.0.4 and TypeScript
 5.9.3 already belong to the repository's locked development graph. The fixtures
 pin happy-dom's Node/ws types and ws to the existing repository versions to
 avoid unrelated transitive upgrades. React 19 adds no packages beyond that
-graph. No new repository development dependency is required.
+graph. No new repository development dependency is required. happy-dom 21.0.4
+(2026-10-20) has the same dependencies as 20.14.5 and no install scripts. Version
+21 no longer loads external stylesheets and iframes by default, and the fixtures
+use neither.
 
 Conclusion: **install with `--ignore-scripts`**. Lockfiles keep future fixture
 runs on the audited graph; changing their versions requires another audit.
