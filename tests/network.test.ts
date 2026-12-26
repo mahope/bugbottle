@@ -619,3 +619,120 @@ test("the stop comes back from a second call and from maxEntries: 0", async () =
     assert.equal(initNetwork(), resetNetwork);
   });
 });
+
+/**
+ * The parts of a native XMLHttpRequest the plain fake leaves out: `open`
+ * refuses a bad method before it touches the request in flight, a successful
+ * one replaces that request without an event, and `readystatechange` fires
+ * inside `open`.
+ */
+function strictXhr() {
+  const failure = new SyntaxError("invalid method");
+  const sent: string[] = [];
+  class StrictXhr extends EventTarget {
+    readyState = 0;
+    status = 0;
+    request = "";
+    open(method: string, url: string): void {
+      if (method === "BAD METHOD") throw failure;
+      this.request = `${method} ${url}`;
+      this.status = 0;
+      const changed = this.readyState !== 1;
+      this.readyState = 1;
+      if (changed) this.dispatchEvent(new Event("readystatechange"));
+    }
+    send(): void {
+      sent.push(this.request);
+    }
+    finish(status: number): void {
+      this.status = status;
+      this.readyState = 4;
+      this.dispatchEvent(new Event("load"));
+      this.dispatchEvent(new Event("loadend"));
+    }
+  }
+  (globalThis as Globals).XMLHttpRequest = StrictXhr;
+  return { StrictXhr, failure, sent };
+}
+
+function recorded(): string[] {
+  return getNetwork().map(({ method, url, status }) => `${method} ${url} ${status}`);
+}
+
+test("an open that throws leaves the request in flight recorded as itself", async () => {
+  await withBrowser(() => {
+    const { StrictXhr, failure, sent } = strictXhr();
+    initNetwork({ all: true });
+    const xhr = new StrictXhr();
+    xhr.open("GET", "/old");
+    xhr.send();
+    assert.throws(() => xhr.open("BAD METHOD", "/new"), (err) => err === failure);
+    assert.deepEqual(getNetwork(), [], "a refused open is not a request");
+    xhr.finish(500);
+    assert.deepEqual(recorded(), ["GET /old 500"]);
+    assert.deepEqual(sent, ["GET /old"]);
+  });
+});
+
+test("an open that throws leaves an opened request ready to send", async () => {
+  await withBrowser(() => {
+    const { StrictXhr, failure } = strictXhr();
+    initNetwork({ all: true });
+    const xhr = new StrictXhr();
+    assert.throws(() => xhr.open("BAD METHOD", "/first"), (err) => err === failure);
+    xhr.open("GET", "/old");
+    assert.throws(() => xhr.open("BAD METHOD", "/new"), (err) => err === failure);
+    xhr.send();
+    xhr.finish(200);
+    assert.deepEqual(recorded(), ["GET /old 200"]);
+  });
+});
+
+test("reopening an active request records only the one that replaced it", async () => {
+  await withBrowser(() => {
+    const { StrictXhr } = strictXhr();
+    initNetwork({ all: true });
+    const xhr = new StrictXhr();
+    xhr.open("GET", "/old");
+    xhr.send();
+    xhr.open("POST", "/new");
+    assert.deepEqual(getNetwork(), []);
+    xhr.send();
+    xhr.finish(201);
+    assert.deepEqual(recorded(), ["POST /new 201"]);
+  });
+});
+
+test("a request sent from inside open is recorded as the one being opened", async () => {
+  await withBrowser(() => {
+    const { StrictXhr } = strictXhr();
+    initNetwork({ all: true });
+    const xhr = new StrictXhr();
+    xhr.addEventListener("readystatechange", () => {
+      if (xhr.readyState === 1) xhr.send();
+    });
+    xhr.open("GET", "/one");
+    xhr.finish(200);
+    xhr.open("GET", "/two");
+    xhr.finish(200);
+    assert.deepEqual(recorded(), ["GET /one 200", "GET /two 200"]);
+  });
+});
+
+test("a loadend that arrives after a reopen is not read as the new request failing", async () => {
+  await withBrowser(() => {
+    const { StrictXhr } = strictXhr();
+    initNetwork({ all: true });
+    const xhr = new StrictXhr();
+    xhr.open("GET", "/one");
+    xhr.send();
+    xhr.addEventListener("load", () => {
+      xhr.open("GET", "/two");
+      xhr.send();
+    }, { once: true });
+    xhr.finish(200);
+    assert.deepEqual(getNetwork(), [], "the second request has not ended");
+    xhr.finish(200);
+    assert.deepEqual(recorded(), ["GET /two 200"]);
+  });
+});
