@@ -41,6 +41,7 @@ const WORDS = [
   "Nineteen",
   "Twenty",
   "Twenty-one",
+  "Twenty-two",
 ];
 
 /**

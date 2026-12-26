@@ -88,6 +88,15 @@ function createWalker(ignore: PickOptions["ignore"]): TreeWalker {
   });
 }
 
+/** Scrolls no more than it has to, but never leaves the outline on the edge of the window. */
+function reveal(el: Element): void {
+  const scroll = (block: ScrollLogicalPosition) =>
+    el.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
+  scroll("nearest");
+  const { top, bottom, height } = el.getBoundingClientRect();
+  if (height < window.innerHeight - 16 && (top < 8 || bottom > window.innerHeight - 8)) scroll("center");
+}
+
 /** What the live region says about an element: its tag, then its name or text. */
 function announce(el: Element): string {
   const name =
@@ -194,7 +203,7 @@ export async function pickElementWithKeyboard(
       : to === "next" ? walker.nextNode() ?? first()
       : walker.previousNode() ?? last()
     ) as Element | null;
-    el?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    if (el) reveal(el);
     show(el);
     status.textContent = el ? announce(el) : "";
   };

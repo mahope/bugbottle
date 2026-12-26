@@ -192,7 +192,7 @@ half of the same check.
 
 The whole public surface, generated from the build by
 `node scripts/api-table.mjs` and regenerated whenever an export changes.
-21 entry points; a name under more than one of them is the same symbol
+22 entry points; a name under more than one of them is the same symbol
 re-exported, not a copy. From 1.0 this table is the contract: removing a row
 needs a major version, and adding an entry point needs a minor one.
 
