@@ -373,7 +373,8 @@ masked pictures must be identical pixel for pixel, and the two unmasked ones mus
 differ. It compares both the PNG from `html-to-image` and what Chrome paints while
 the page is masked, before and after scrolling, and checks that text, values and
 styles are back and no cover is left after a render that succeeds and one that
-fails.
+fails. Closed shadow roots and the content of iframes are outside what it checks:
+masking does not reach into either, so block the element that holds them.
 
 To prove the pixel assertions detect a bad crop, run
 `npm run smoke:region -- --shift-crop`. This shifts the real crop by 24 source
