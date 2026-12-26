@@ -6071,7 +6071,9 @@ and leaves request validation to it. Responses and rejection reasons are returne
 unchanged even when diagnostic metadata getters, URL conversion or recording
 throw; evidence that cannot be collected safely is dropped.
 `XMLHttpRequest` is timed with `loadend`, the
-one event that fires for every ending. `getNetwork()` returns a copy of what
+one event that fires for every ending. A second `open` that throws leaves the
+request in flight recorded under its own method and URL. A request whose object is
+opened again before its `loadend` is not recorded. `getNetwork()` returns a copy of what
 has been recorded, and `resetNetwork()` empties it and puts both globals back
 as it found them. `initNetwork` returns that same function as its `stop()`.
 
