@@ -19,6 +19,11 @@
  * A rectangle is drawn as well, to prove the two tools coexist and that the
  * stroke lands inside the picture rather than on some scaled version of it.
  *
+ * A second, partly transparent picture shows that undo, clear and an abandoned
+ * drag put every RGBA value back, and that a drag belongs to the pointer that
+ * began it: two fingers, a cancelled touch, lost capture, the right button and
+ * `destroy()` in the middle of a drag, all through Chrome's own input pipeline.
+ *
  *     npm run build
  *     node scripts/annotate-smoke.mjs
  *
@@ -266,6 +271,9 @@ const transparentResult = await tab.evaluate(async () => {
     return changed;
   };
 
+  // A finger on the canvas draws rather than scrolls, as it does in the panel.
+  canvas.style.touchAction = "none";
+  window.transparentCanvas = canvas;
   window.transparentAnnotator = annotator;
   window.transparentBox = { left: box.left, top: box.top };
   window.transparentDifference = difference;
@@ -298,7 +306,85 @@ await tab.mouse.move(box.left + 16, box.top + 16);
 await tab.mouse.move(box.left + 22, box.top + 22);
 await tab.keyboard.press("Escape");
 const previewTransparentDifference = await tab.evaluate(() => window.transparentDifference());
-await tab.evaluate(() => window.transparentAnnotator.destroy());
+
+/** What each interrupted drag left behind: marks kept, and pixels changed. */
+const gestures = [];
+async function gesture(name, expectedMarks) {
+  const marks = await tab.evaluate(() => window.transparentAnnotator.count());
+  await tab.evaluate(() => window.transparentAnnotator.undo());
+  const changed = await tab.evaluate(() => window.transparentDifference());
+  gestures.push({ name, marks, expectedMarks, changed });
+}
+await tab.mouse.up();
+await gesture("Escape, then release", 0);
+
+await tab.mouse.move(box.left + 4, box.top + 4);
+await tab.mouse.down({ button: "right" });
+await tab.mouse.move(box.left + 22, box.top + 22);
+await tab.mouse.up({ button: "right" });
+await gesture("right button", 0);
+
+await tab.evaluate(() => {
+  window.pointers = [];
+  for (const type of ["pointerdown", "pointerup", "pointercancel", "lostpointercapture"]) {
+    window.transparentCanvas.addEventListener(type, (e) => {
+      window.pointers.push(type);
+      if (type === "pointerdown") window.lastPointer = e.pointerId;
+    });
+  }
+});
+
+const input = await tab.createCDPSession();
+const finger = (id, x, y) => ({ id, x: box.left + x, y: box.top + y });
+const touch = (type, ...touchPoints) =>
+  input.send("Input.dispatchTouchEvent", { type, touchPoints });
+
+// The second finger lands, moves and lifts while the first is still drawing.
+await touch("touchStart", finger(0, 4, 4));
+await touch("touchMove", finger(0, 20, 20));
+await touch("touchStart", finger(0, 20, 20), finger(1, 50, 10));
+await touch("touchMove", finger(0, 20, 20), finger(1, 60, 40));
+await touch("touchEnd", finger(1, 60, 40));
+const whileOwned = await tab.evaluate(() => ({
+  marks: window.transparentAnnotator.count(),
+  log: window.pointers.splice(0),
+}));
+await touch("touchEnd", finger(0, 20, 20));
+await gesture("two fingers", 1);
+
+await touch("touchStart", finger(0, 4, 4));
+await touch("touchMove", finger(0, 20, 20));
+await tab.evaluate(() => window.pointers.splice(0));
+await touch("touchCancel");
+const cancelLog = await tab.evaluate(() => window.pointers.splice(0));
+await gesture("cancelled touch", 0);
+
+await tab.mouse.move(box.left + 4, box.top + 4);
+await tab.mouse.down();
+await tab.mouse.move(box.left + 20, box.top + 20);
+await tab.evaluate(() => {
+  window.pointers.splice(0);
+  window.transparentCanvas.releasePointerCapture(window.lastPointer);
+});
+await tab.mouse.move(box.left + 22, box.top + 22);
+const lostLog = await tab.evaluate(() => window.pointers.splice(0));
+await tab.mouse.up();
+await gesture("lost capture", 0);
+
+await transparentDrag(4, 4, 20, 20);
+await gesture("an ordinary drag afterwards", 1);
+
+await tab.mouse.move(box.left + 4, box.top + 4);
+await tab.mouse.down();
+await tab.mouse.move(box.left + 20, box.top + 20);
+const captured = await tab.evaluate(() => {
+  const held = () => window.transparentCanvas.hasPointerCapture(window.lastPointer);
+  const before = held();
+  window.transparentAnnotator.destroy();
+  return { before, after: held() };
+});
+await tab.mouse.up();
+await gesture("destroy during a drag", 0);
 
 await browser.close();
 server.close();
@@ -316,6 +402,21 @@ if (!undoTransparentPixels) failures.push("the transparent fixture mark was not 
 if (undoTransparentDifference !== 0) failures.push("undo did not restore the original transparent RGBA pixels");
 if (clearTransparentDifference !== 0) failures.push("clear did not restore the mixed-alpha fixture exactly");
 if (previewTransparentDifference !== 0) failures.push("moving and cancelling the live preview left a trail");
+for (const { name, marks, expectedMarks, changed } of gestures) {
+  console.log(`${name}: ${marks} marks, ${changed} RGBA channel differences once undone`);
+  if (marks !== expectedMarks) failures.push(`${name}: ${marks} marks, not ${expectedMarks}`);
+  if (changed !== 0) failures.push(`${name}: left something on the picture`);
+}
+if (whileOwned.marks !== 0) failures.push("the second finger finished the first one's mark");
+// Without these the gestures above could pass because Chrome never made them.
+if (whileOwned.log.filter((type) => type === "pointerdown").length !== 2) {
+  failures.push(`the second finger never landed: ${whileOwned.log}`);
+}
+if (!whileOwned.log.includes("pointerup")) failures.push("the second finger never lifted");
+if (!cancelLog.includes("pointercancel")) failures.push("Chrome sent no pointercancel");
+if (!lostLog.includes("lostpointercapture")) failures.push("Chrome sent no lostpointercapture");
+if (!captured.before) failures.push("the drag did not capture its pointer");
+if (captured.after) failures.push("destroy kept the pointer captured");
 console.log(`blur region: ${result.blocks} whole ${BLOCK}px blocks checked`);
 console.log(`  ragged blocks (not one flat colour): ${result.ragged}`);
 console.log(`  blocks the blur left as they were:   ${result.unchanged}`);
