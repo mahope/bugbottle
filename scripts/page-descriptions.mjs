@@ -64,7 +64,7 @@ export const PAGE_TITLES = {
   hono: "Hono and Cloudflare Workers: receiving a bug report",
   install: "Install bugbottle: npm, a script tag, or a CDN import",
   nestjs: "NestJS: receiving a bug report on a 5 MB body limit",
-  nextjs: "Next.js error reporting: error.tsx and global-error",
+  nextjs: "Next.js error reporting: App Router and Pages Router",
   nuxt: "Nuxt error reporting: vue:error, error.vue and fatal",
   react: "React error reporting: createRootErrorHandlers in 19",
   "react-router": "React Router and Remix: three error boundaries",
@@ -142,7 +142,7 @@ export const PAGE_DESCRIPTIONS = {
   "every-framework-one-table":
     "Every framework in one table: the hook, the file it goes in, and the four classes of failure it misses — Vue, Next.js, Angular, SvelteKit, Astro and more.",
   nestjs: "A NestJS exception filter runs on the server, so it cannot build a report. The browser side is the panel, and the route needs a 5 MB limit.",
-  nextjs: "error.tsx, global-error.tsx and a button on the error page in Next.js: where a render error is reported without losing its console line.",
+  nextjs: "Report Next.js errors from error.tsx and global-error.tsx, and keep the Pages Router's cancelled route changes (abort fetching component) out of reports.",
   nuxt: "vue:error, app:error, error.vue and fatal errors in Nuxt, and why showError() deletes the console line the report is built from.",
   "one-script-tag":
     "dist/bugbottle.js is the whole widget in one script tag: no build step, no framework, and a data-endpoint attribute instead of a bundler.",

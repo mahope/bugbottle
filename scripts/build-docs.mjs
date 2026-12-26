@@ -47,6 +47,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { breadcrumbList, jsonLdScript, softwareSourceCode } from "./json-ld.mjs";
 import { protectAtIn } from "./protect-at.mjs";
 import { Marked } from "marked";
 import {
@@ -72,6 +73,8 @@ const ORIGIN = "https://bugbottle.dev";
 /* Filled in from package.json by main(), so the index page can say which
    release it describes without anyone typing the number twice. */
 let version = "";
+/* The whole of package.json, for the structured data on the index page. */
+let pkg = {};
 
 /* The intro — everything above the first `##` — is a page of its own, since
    that is where installing lives. It has no reference heading to slice at, so it
@@ -1026,6 +1029,20 @@ function changelogRenderer(page, links) {
   };
 }
 
+/* The page's structured data. The documentation's front page says what the
+   software is; every other page says where it sits, starting from the landing
+   page in its own language. */
+function structuredData(page, url, lang) {
+  if (page.slug === "index") {
+    return softwareSourceCode(pkg, { url: `${ORIGIN}/`, repository: REPO });
+  }
+  return breadcrumbList([
+    ["bugbottle", lang === "da" ? `${ORIGIN}/da/` : `${ORIGIN}/`],
+    ...(url.startsWith(`${ORIGIN}/docs/`) ? [["Documentation", `${ORIGIN}/docs/`]] : []),
+    [page.navTitle, url],
+  ]);
+}
+
 /* The <head> and the header, shared by the documentation and by the two
    comparison pages. A page carries its own language, its canonical URL and
    the alternates it has; a documentation page has only itself. */
@@ -1069,6 +1086,7 @@ ${alternates}
 <meta property="og:image:alt" content="bugbottle: a report card with a message, an element selector, a console error and a breadcrumb trail, sealed with a 201.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="${ORIGIN}/og.png">
+${jsonLdScript(structuredData(page, url, lang))}
 <link rel="preload" href="/fonts/sourcesans3-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/newsreader-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
@@ -1531,7 +1549,8 @@ async function main() {
   /* A checkout on Windows hands back CRLF, and a lone \r survives `.` in a
      regular expression, so every heading match would miss. Normalise once. */
   const markdown = (await readFile(join(root, REFERENCE), "utf8")).replace(/\r\n/g, "\n");
-  version = JSON.parse(await readFile(join(root, "package.json"), "utf8")).version;
+  pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+  version = pkg.version;
   const sections = sliceSections(markdown);
 
   const placed = GROUPS.flatMap((g) => g.slugs);
