@@ -71,8 +71,8 @@ export type QueuedReport = {
    */
   id: string;
   /**
-   * The address this report was queued for. Missing on a report an earlier
-   * version stored, which the first queue to open the key delivers.
+   * The address this report was queued for. Missing on a report 1.2.0 or
+   * earlier stored; see `adoptUnaddressed`.
    */
   endpoint?: string;
   /** Milliseconds since the epoch, for `maxAgeMs`. */
@@ -175,6 +175,13 @@ export type QueueOptions = {
    * survive the outage with the report.
    */
   storage?: QueueStorage;
+  /**
+   * Also deliver the reports 1.2.0 and earlier stored, which do not say which
+   * address they were for. Off by default: they are left in storage until they
+   * are too old, and the console says so. Turn it on when every queue that has
+   * used this storage sent to this endpoint, and on one queue only.
+   */
+  adoptUnaddressed?: boolean;
 };
 
 export type Queue = {
@@ -338,7 +345,9 @@ export function createQueue(options: QueueOptions): Queue {
   } catch {
     // Outside a browser a relative endpoint is kept as it was written.
   }
-  const owns = (item: QueuedReport): boolean => (item.endpoint ?? endpoint) === endpoint;
+  const adopt = options.adoptUnaddressed;
+  const owns = (item: QueuedReport): boolean => (item.endpoint ?? (adopt && endpoint)) === endpoint;
+  let warned = adopt;
   const storageKey = options.storageKey ?? DEFAULT_STORAGE_KEY;
   const maxEntries = resolveMaxEntries(options.maxEntries);
   const maxAgeMs = options.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
@@ -394,7 +403,16 @@ export function createQueue(options: QueueOptions): Queue {
     change: (stored: QueuedReport[]) => QueuedReport[],
     onRefused: () => MaybePromise<void>,
   ): MaybePromise<void> {
-    const keep = (list: QueuedReport[]): void => void (items = list.filter(owns));
+    const keep = (list: QueuedReport[]): void => {
+      items = list.filter(owns);
+      if (warned || list.every((item) => item.endpoint)) return;
+      warned = true;
+      try {
+        console.warn("bugbottle: some queued reports need adoptUnaddressed to be sent");
+      } catch {
+        // A host's logger must not turn a stored write into a refused one.
+      }
+    };
     try {
       const done = storage?.update((stored) => {
         const all = sanitise(stored);
@@ -509,13 +527,15 @@ export function createQueue(options: QueueOptions): Queue {
 
   function wakeAt(at: number): void {
     stopTimer();
+    // Capped, because a claim made by a clock that ran weeks ahead is further
+    // off than `setTimeout` can hold, and it answers that by firing at once.
     timer = setTimeout(() => {
       // The timer is the backoff. A clock that reads a millisecond behind the
       // timer would otherwise make `flush` refuse its own retry, and nothing
       // else runs it until the network or the tab changes state.
       nextAttempt = 0;
       void flush();
-    }, at - Date.now());
+    }, Math.min(at - Date.now(), MAX_BACKOFF_MS));
     // Node keeps the process alive for a pending timer; a browser does not
     // care either way. A retry must not hold a test run or a script open.
     (timer as unknown as { unref?: () => void }).unref?.();
@@ -637,8 +657,8 @@ export function createQueue(options: QueueOptions): Queue {
   // The window and the document are held rather than looked up again, so
   // `destroy` removes the listeners from the objects they were added to even
   // if the page is being torn down around it.
-  const win = typeof window === "undefined" ? null : window;
-  const doc = typeof document === "undefined" ? null : document;
+  const win = globalThis.window;
+  const doc = globalThis.document;
   const onVisible = () => {
     if (doc?.visibilityState === "visible") void flush();
   };

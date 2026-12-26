@@ -50,7 +50,7 @@ import { initConsoleBuffer, buildReport, sendReport } from "https://cdn.jsdelivr
   breadcrumbs 1.3 kB; the network log
   1.3 kB; the timings and storage snapshot 1.2 kB; the offline queue 2.2 kB;
   shake-to-report 0.7 kB;
-  the everything script tag, 27.7 kB, and the slim one 24.1 kB. `html-to-image`
+  the everything script tag, 27.9 kB, and the slim one 24.3 kB. `html-to-image`
   is only pulled in by the module that imports it, and downloaded with the first
   picture; the annotator only by the panel you handed it to, and the scrubber
   only by the code that calls it.
@@ -4220,6 +4220,7 @@ const queue = createQueue({
   maxEntries: 5,                 // the oldest is evicted first
   maxAgeMs: 7 * 24 * 60 * 60 * 1000,
   timeoutMs: 30_000,            // one attempt, then it is released and retried
+  adoptUnaddressed: false,      // reports from 1.2.0 and earlier, see below
   headers: { Authorization: `Bearer ${token}` },
   sign: createSigner({ key: SIGN_KEY }), // for a signed endpoint; see below
 });
@@ -4239,8 +4240,23 @@ endpoint, a report still queued for the old address waits for a queue with that
 address and is dropped after `maxAgeMs` or seven days, whichever is longer. Keep
 a second `createQueue` on the old address for a week if you need those reports.
 
-A report queued by 1.2 or earlier has no `endpoint`. The first queue that opens the
-key delivers it, which is what those versions did.
+A report queued by 1.2.0 or earlier has no `endpoint`, and nothing in it says which
+receiver it was meant for. The queue does not guess: it leaves the report in
+storage, sends it to nobody and writes one warning to the console. `size()`,
+`clear()` and `maxEntries` leave it alone as well, and it is dropped at the same age
+as a report for another address: `maxAgeMs` or seven days, whichever is longer. A
+page that has to empty the browser before then, on sign-out say, removes the
+storage key itself. If everything that has used this
+storage sent to one endpoint, the reports can only be for that one, and you can
+have them delivered:
+
+```ts
+const queue = createQueue({ endpoint: "/api/feedback", adoptUnaddressed: true });
+```
+
+Set it on one queue only, and take it out again a week or so after your last
+visitors have moved on from 1.2.0. With the script tag it is `data-queue="adopt"`.
+Version 1.2.1 delivered these reports from whichever queue opened the storage first.
 
 ### When the quota runs out
 
@@ -4263,6 +4279,9 @@ and leaves a line on each one it took a picture from:
 prints them above the evidence, so whoever reads the report can tell "no
 screenshot was taken" from "a screenshot was taken and would not fit". It is
 written by the library about the report, never by the reporter.
+
+Reports for another address, or without one, keep their pictures, so they can take
+up the room until they are delivered or too old.
 
 Nothing is dropped on a guess: a picture that fits is kept whole. Only when the
 second write is refused as well does the queue go memory-only for the life of
@@ -5620,7 +5639,7 @@ upgraded from 4.
 For a site with no build step — a WordPress theme, a static page, a client
 site somebody else deploys — `dist/bugbottle.js` is a self-contained bundle
 that mounts the panel from the tag itself, the annotator included. About
-27.7 kB gzipped:
+27.9 kB gzipped:
 
 ```html
 <script
@@ -5662,8 +5681,8 @@ There are two files, and they are the same panel:
 
 | File | Gzipped | What is in it |
 |---|---|---|
-| `dist/bugbottle.js` | 27.7 kB | Everything: the annotator, the timings and storage snapshot, shake-to-report and the network log, all switchable from an attribute. |
-| `dist/bugbottle.slim.js` | 24.1 kB | The same panel, the console, breadcrumbs, the element picker, the offline queue, the scrubber, the signer and all eight locales — without those four. |
+| `dist/bugbottle.js` | 27.9 kB | Everything: the annotator, the timings and storage snapshot, shake-to-report and the network log, all switchable from an attribute. |
+| `dist/bugbottle.slim.js` | 24.3 kB | The same panel, the console, breadcrumbs, the element picker, the offline queue, the scrubber, the signer and all eight locales — without those four. |
 
 ```html
 <script
@@ -5703,7 +5722,7 @@ works in the slim build; that is the trade it makes.
 | `data-network` | Present, with any value, records the failed and slow requests. The same switch as the panel's `network` option. See "What the network did". |
 | `data-perf` | Present, with any value, records the Web Vitals and lists what is in the browser's stores — names and lengths, never values. The same switch as the panel's `perf` option. See "Performance and storage". |
 | `data-sign-key` | Signs the body with this key. A key in the page source is public, so this deters spam rather than authenticating anybody; see [Signing requests](#signing-requests). |
-| `data-queue` | Present, with any value, keeps a failed report in `localStorage` and sends it when the browser is online again. With `data-sign-key` the queued reports are signed at delivery too. See "When the network is down". |
+| `data-queue` | Present, with any value, keeps a failed report in `localStorage` and sends it when the browser is online again. `adopt` also sends the reports 1.2.0 and earlier stored without an address. With `data-sign-key` the queued reports are signed at delivery too. See "When the network is down". |
 | `data-extra` | JSON object merged into every report, e.g. `data-extra='{"appVersion":"1.4.2"}'`. |
 | `data-mask="off"` | Stops masking the screenshot. Only matters once you give `mount` a renderer; see [Masking](#masking). |
 | `data-annotate="off"` | Leaves out "Edit picture" and its rectangle, arrow and blur. This build carries the annotator, so the attribute only switches it off; it does not make the file smaller. Only matters once you give `mount` a renderer; see [Marking the picture](#marking-the-picture). |
@@ -8198,7 +8217,12 @@ import { scrubReport } from "bugbottle/server";
 const clean = scrubReport(await request.json());
 ```
 
-On by default: email addresses, `Bearer <token>`, JWTs (`eyJ…`), 13 to 19 digit
+`scrubReport` runs only where you pass it, or where the script tag has `data-scrub`.
+Without it the message, the console lines and the page URL are sent as they are. The
+one thing redacted either way is sensitive query values in the URLs of the
+[network log](#what-the-network-did).
+
+What it redacts unless you say otherwise: email addresses, `Bearer <token>`, JWTs (`eyJ…`), 13 to 19 digit
 card numbers that pass the Luhn check, IBANs, and query values whose key matches
 `/token|key|secret|password|auth/i` after one percent-decoding pass. Encoded
 names such as `%74oken` are matched without rewriting keys, ordinary values
@@ -8388,7 +8412,7 @@ honest an answer you can give. A sink is a copy, and it outlives your row:
 | Mail — Resend, or your own SMTP server | Nobody | A sent mail is in your provider's log, in the recipient's inbox and in every backup either side keeps. There is no recall; the honest answer is a retraction |
 | Sentry, GlitchTip, Bugsink | The provider | Its own retention, and its own organisation's setting. `sentrySink` uploads the screenshot as an attachment, so the picture is there too |
 | GitHub, GitLab, Jira, Linear | The platform, and only partly | Close the issue, comment on it, delete the attachment. The body is a copy of your report and the tracker keeps its own history of what was edited |
-| The reporter's own browser | The reporter | The queue deletes a report as soon as it is delivered. One that never went out sits in `localStorage` until it does, and `createQueue().clear()` is a button in *your* page, not something a server can call |
+| The reporter's own browser | The reporter | The queue deletes a report as soon as it is delivered. One that never went out sits in `localStorage` until it does, and `createQueue().clear()` is a button in *your* page, not something a server can call. It clears the reports for its own `endpoint`; one from 1.2.0 or earlier has none and stays for up to seven days, or `maxAgeMs` if that is longer, unless the queue has `adoptUnaddressed` |
 | Your backups | Nobody, until they age out | A row deleted today is in yesterday's dump. Whatever you promise has to name the backup retention as well as the live one |
 
 Four decisions follow, and they are cheaper now than after the first request.

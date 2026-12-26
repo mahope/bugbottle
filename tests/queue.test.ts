@@ -119,10 +119,10 @@ for (const asynchronous of [false, true]) {
         cancel(timer);
       });
       let stored: QueuedReport[] = [
-        { id: "later", at: Date.now() - 3, claimedAt: Date.now(), body: report("later") },
-        { id: "earlier", at: Date.now() - 2, claimedAt: Date.now() - 10_000, body: report("earlier") },
+        { id: "later", endpoint: "/reports", at: Date.now() - 3, claimedAt: Date.now(), body: report("later") },
+        { id: "earlier", endpoint: "/reports", at: Date.now() - 2, claimedAt: Date.now() - 10_000, body: report("earlier") },
       ];
-      if (action === "mixed") stored.push({ id: "free", at: Date.now(), body: report("free") });
+      if (action === "mixed") stored.push({ id: "free", endpoint: "/reports", at: Date.now(), body: report("free") });
       const storage: QueueStorage | undefined = asynchronous ? {
         async update(change) {
           await Promise.resolve();
@@ -1037,17 +1037,100 @@ for (const mode of ["localStorage", "custom key", "async storage"]) {
   });
 }
 
-test("a report an earlier version stored without a destination is still delivered", async () => {
-  const legacy = { id: "legacy", at: Date.now(), body: report("queued before the upgrade") };
-  const older = { at: Date.now() - 1, body: report("from before reports had ids") };
-  const local = fakeStorage({ [KEY]: JSON.stringify([older, legacy]) });
+/** Reports as 1.2.0 and the versions before it stored them: no address, and once no id either. */
+const unaddressed = () => [
+  { at: Date.now() - 1, body: report("from before reports had ids") },
+  { id: "legacy", at: Date.now(), body: report("queued before the upgrade") },
+];
+
+for (const asynchronous of [false, true]) {
+  const where = asynchronous ? "async storage" : "localStorage";
+  const seed = () => {
+    let stored = unaddressed() as QueuedReport[];
+    const local = fakeStorage(asynchronous ? {} : { [KEY]: JSON.stringify(stored) });
+    globals["localStorage"] = local.storage;
+    const storage: QueueStorage | undefined = asynchronous
+      ? { async update(change) { return (stored = change(stored)); } }
+      : undefined;
+    const messages = () =>
+      (asynchronous ? stored : (JSON.parse(local.map.get(KEY) ?? "[]") as QueuedReport[]))
+        .map((item) => (item.body as BugReport).message);
+    return { storage, messages };
+  };
+
+  test(`a report stored without an address is kept, not sent to whoever opens the ${where}`, async (t) => {
+    const warned = t.mock.method(console, "warn", () => {});
+    const { storage, messages } = seed();
+    const receiver = fakeFetch(200);
+    for (const endpoint of ["/receiver-b", "/receiver-a"]) {
+      const queue = makeQueue({ endpoint, storage, maxEntries: 1, maxAgeMs: 0, fetch: receiver.fetch });
+      await queue.flush();
+      assert.equal(queue.size(), 0);
+      queue.clear();
+      await queue.flush();
+    }
+    assert.equal(receiver.calls.length, 0);
+    assert.deepEqual(messages(), ["from before reports had ids", "queued before the upgrade"]);
+    assert.equal(warned.mock.callCount(), 2, "each queue says so once");
+    const text = String(warned.mock.calls[0]?.arguments[0]);
+    assert.match(text, /adoptUnaddressed/);
+    assert.doesNotMatch(text, /upgrade|orders/, "the warning quotes nothing from the report");
+  });
+
+  test(`adoptUnaddressed delivers what the ${where} held without an address, once`, async (t) => {
+    const warned = t.mock.method(console, "warn", () => {});
+    const { storage, messages } = seed();
+    const receiver = fakeFetch(200);
+    const queue = makeQueue({ endpoint: "/receiver-a", storage, adoptUnaddressed: true, fetch: receiver.fetch });
+    await queue.flush();
+    await queue.flush();
+    assert.deepEqual(receiver.calls.map((call) => [call.url, (call.body as BugReport).message]), [
+      ["/receiver-a", "from before reports had ids"],
+      ["/receiver-a", "queued before the upgrade"],
+    ]);
+    assert.deepEqual(messages(), []);
+    assert.equal(warned.mock.callCount(), 0);
+  });
+}
+
+test("adoptUnaddressed takes no report that has another address", async () => {
+  const foreign = { id: "a", endpoint: "/receiver-a", at: Date.now(), body: report("a") };
+  const local = fakeStorage({ [KEY]: JSON.stringify([foreign]) });
   globals["localStorage"] = local.storage;
   const receiver = fakeFetch(200);
-  const queue = makeQueue({ endpoint: "/api/feedback", fetch: receiver.fetch });
+  await makeQueue({ endpoint: "/receiver-b", adoptUnaddressed: true, fetch: receiver.fetch }).flush();
+  assert.equal(receiver.calls.length, 0);
+  assert.deepEqual(JSON.parse(local.map.get(KEY)!), [foreign]);
+});
+
+test("a console that throws on the warning costs no report its picture", async (t) => {
+  t.mock.method(console, "warn", () => { throw new Error("Logger failed"); });
+  const own = { id: "own", endpoint: "/receiver-a", at: Date.now(), claimedAt: Date.now(),
+    body: { ...report("own"), screenshotDataUrl: "data:image/png;base64,AAAA" } };
+  const local = fakeStorage({ [KEY]: JSON.stringify([...unaddressed(), own]) });
+  globals["localStorage"] = local.storage;
+  const queue = makeQueue({ endpoint: "/receiver-a", fetch: fakeFetch(200).fetch });
   await queue.flush();
-  assert.deepEqual(receiver.calls.map((call) => (call.body as BugReport).message),
-    ["from before reports had ids", "queued before the upgrade"]);
-  assert.equal(local.map.get(KEY), undefined);
+  assert.equal(queue.size(), 1);
+  assert.deepEqual((JSON.parse(local.map.get(KEY)!) as QueuedReport[]).at(-1), own);
+});
+
+test("a claim from a clock that ran weeks ahead does not make the queue spin", async (t) => {
+  // `setTimeout` answers a delay it cannot hold, about 25 days, by firing at once.
+  const delays: number[] = [];
+  const schedule = globalThis.setTimeout;
+  t.mock.method(globalThis, "setTimeout", (callback: () => void, delay: number) => {
+    delays.push(delay);
+    return schedule(callback, 2 ** 30);
+  });
+  const month = 30 * 24 * 60 * 60 * 1000;
+  const claimed = { id: "own", endpoint: "/receiver-a", at: Date.now(), claimedAt: Date.now() + month, body: report("own") };
+  globals["localStorage"] = fakeStorage({ [KEY]: JSON.stringify([claimed]) }).storage;
+  const queue = makeQueue({ endpoint: "/receiver-a", fetch: fakeFetch(200).fetch });
+  await queue.flush();
+  queue.destroy();
+  assert.ok(delays.length > 0);
+  assert.ok(delays.every((delay) => delay > 0 && delay <= 300_000), `waits of ${delays}`);
 });
 
 test("reports for an address no queue uses any more are dropped when they are old", () => {

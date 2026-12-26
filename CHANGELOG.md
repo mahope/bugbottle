@@ -8,6 +8,24 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ## Unreleased
 
+### Upgrade notes
+
+- Reports that 1.2.0 or earlier left in the offline queue do not say which address
+  they were for, and are no longer sent on a guess. They stay in storage until they
+  are seven days old, or `maxAgeMs` if that is longer, and each queue
+  warns once in the console. If everything that has used the storage sent to one endpoint, pass
+  `adoptUnaddressed: true` to `createQueue`, or write `data-queue="adopt"` on the
+  script tag, and they are delivered. Without it `clear()` does not remove them
+  either.
+
+### Fixed
+
+- A queue no longer delivers, clears or evicts a report stored without an address,
+  which could go to the wrong receiver when two integrations shared a storage key.
+  1.2.1 gave such a report to the first queue that opened the key (#183).
+- The queue no longer retries without pause when a tab was closed in the middle of
+  a delivery while the clock was weeks ahead (#184).
+
 ## 1.2.1 — 2026-12-26
 
 ### Added
@@ -54,7 +72,8 @@ attribute needs a major version, and a new entry point needs a minor one.
   made first and validated by the browser alone (#211).
 - `scrubReport` and the network log redact a sensitive query value whose name is
   percent-encoded, such as `%74oken=`, also in a nested URL and beside a
-  malformed escape (#204).
+  malformed escape. The network log always does; the report's own page URL is
+  redacted only when you pass `scrub: scrubReport` (#204).
 - Stopping the breadcrumbs recorder leaves a wrapper a router put on
   `history.pushState` or `replaceState` afterwards in place, and a recorder
   wrapper still inside that chain records nothing (#173).

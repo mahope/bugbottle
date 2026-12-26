@@ -100,3 +100,22 @@ test("a queue without data-sign-key still POSTs unsigned", async () => {
   assert.equal(calls[0]?.headers[DEFAULT_SIGNATURE_HEADER], undefined);
   options.queue.destroy();
 });
+
+for (const [value, sent] of [["", 0], ["adopt", 1]] as const) {
+  test(`data-queue="${value}" ${sent ? "sends" : "keeps"} a report stored without an address`, async (t) => {
+    t.mock.method(console, "warn", () => {});
+    win.localStorage.clear();
+    win.localStorage.setItem("bugbottle:queue", JSON.stringify([{
+      id: "legacy",
+      at: Date.now(),
+      body: { type: "bug", message: "queued by 1.2.0", context: { url: "/", viewport: "1x1", userAgent: "test" } },
+    }]));
+    const calls = recordingFetch();
+    const options = readOptions(dataset({ endpoint: ENDPOINT, queue: value }), ENDPOINT);
+    await options.queue!.flush();
+    options.queue!.destroy();
+    assert.equal(calls.length, sent);
+    assert.equal(win.localStorage.getItem("bugbottle:queue") === null, sent === 1);
+    win.localStorage.clear();
+  });
+}

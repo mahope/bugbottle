@@ -211,7 +211,9 @@ export function createQueue(options) {
     catch {
         // Outside a browser a relative endpoint is kept as it was written.
     }
-    const owns = (item) => (item.endpoint ?? endpoint) === endpoint;
+    const adopt = options.adoptUnaddressed;
+    const owns = (item) => (item.endpoint ?? (adopt && endpoint)) === endpoint;
+    let warned = adopt;
     const storageKey = options.storageKey ?? DEFAULT_STORAGE_KEY;
     const maxEntries = resolveMaxEntries(options.maxEntries);
     const maxAgeMs = options.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
@@ -256,7 +258,18 @@ export function createQueue(options) {
     }
     /** One attempt at a stored write. A throw and a rejection mean the same thing. */
     function attempt(change, onRefused) {
-        const keep = (list) => void (items = list.filter(owns));
+        const keep = (list) => {
+            items = list.filter(owns);
+            if (warned || list.every((item) => item.endpoint))
+                return;
+            warned = true;
+            try {
+                console.warn("bugbottle: some queued reports need adoptUnaddressed to be sent");
+            }
+            catch {
+                // A host's logger must not turn a stored write into a refused one.
+            }
+        };
         try {
             const done = storage?.update((stored) => {
                 const all = sanitise(stored);
@@ -368,13 +381,15 @@ export function createQueue(options) {
     }
     function wakeAt(at) {
         stopTimer();
+        // Capped, because a claim made by a clock that ran weeks ahead is further
+        // off than `setTimeout` can hold, and it answers that by firing at once.
         timer = setTimeout(() => {
             // The timer is the backoff. A clock that reads a millisecond behind the
             // timer would otherwise make `flush` refuse its own retry, and nothing
             // else runs it until the network or the tab changes state.
             nextAttempt = 0;
             void flush();
-        }, at - Date.now());
+        }, Math.min(at - Date.now(), MAX_BACKOFF_MS));
         // Node keeps the process alive for a pending timer; a browser does not
         // care either way. A retry must not hold a test run or a script open.
         timer.unref?.();
@@ -501,8 +516,8 @@ export function createQueue(options) {
     // The window and the document are held rather than looked up again, so
     // `destroy` removes the listeners from the objects they were added to even
     // if the page is being torn down around it.
-    const win = typeof window === "undefined" ? null : window;
-    const doc = typeof document === "undefined" ? null : document;
+    const win = globalThis.window;
+    const doc = globalThis.document;
     const onVisible = () => {
         if (doc?.visibilityState === "visible")
             void flush();

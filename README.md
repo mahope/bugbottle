@@ -87,8 +87,8 @@ already own.
 - **Your backend.** There is no dashboard and no hosted service to sign up for.
 - **Small.** Zero dependencies. Recording the console and sending a report is
   about 2.3 kB gzipped, a framework adapter with the element picker 6.1 kB and
-  the panel 13.0 kB. The script tag, which carries everything, is 27.7 kB, and
-  the slim one 24.1 kB.
+  the panel 13.0 kB. The script tag, which carries everything, is 27.9 kB, and
+  the slim one 24.3 kB.
 - **Your language, your brand.** Eight bundled locales, every string
   overridable, and a panel
   [themed with a handful of CSS variables](https://bugbottle.dev/docs/languages-and-branding/).
@@ -141,8 +141,10 @@ Three things follow, and the library cannot do them for you:
    checkbox — not in a policy nobody opens.
 
 [The full section](https://bugbottle.dev/docs/please-read-this-part/) covers
-masking, scrubbing and the contact field, and
-[the privacy checklist](https://bugbottle.dev/docs/privacy-checklist/) goes
+masking, scrubbing and the contact field. Field values in a picture are masked
+unless you switch it off; the text and the page URL of a report are redacted only
+when you pass `scrub: scrubReport`.
+[The privacy checklist](https://bugbottle.dev/docs/privacy-checklist/) goes
 through a report field by field.
 
 ## Where to go next
