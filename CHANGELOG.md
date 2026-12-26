@@ -8,6 +8,8 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ## Unreleased
 
+## 1.2.1 — 2026-12-26
+
 ### Added
 
 - The Express and Fastify adapters are tested from the packed package against real
@@ -17,6 +19,12 @@ attribute needs a major version, and a new entry point needs a minor one.
 - `examples/workers` is a receiver for Cloudflare Workers without Node
   compatibility, tested from the packed package in a local runtime with
   `npm run smoke:workers` (#146).
+- `npm run smoke:engines` runs the packed panel in Firefox and WebKit: sending a
+  report, keyboard focus, and an offline report that survives a reload and is
+  delivered once, from `localStorage` and from IndexedDB (#227).
+- `npm run smoke:region` compares masked pictures pixel for pixel for fields and
+  text in an open shadow root, editable text and blocked images, canvases and
+  boxes, scrolled ones included (#226).
 - The Next.js page covers the Pages Router: what `Abort fetching component for
   route` means, a `routeChangeError` listener that skips cancelled navigations,
   and a `beforeSend` that keeps them out of reports. The generated pages carry
@@ -25,6 +33,8 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ### Fixed
 
+- The cover over a `data-bugbottle-block` box fills the box when its content is
+  scrolled, also with a renderer that keeps the scroll position (#226).
 - The annotator clears its canvas before it draws the picture and the marks
   again, so undo, clear and a mark being dragged no longer leave trails on a
   transparent or semitransparent PNG (#225).
@@ -92,7 +102,11 @@ attribute needs a major version, and a new entry point needs a minor one.
   it was queued for. Reports queued by an earlier version have none and are
   delivered by the first queue that opens the key, as before. If you move the
   endpoint, a report queued for the old address is no longer sent to the new one;
-  the documentation says how to keep it (#183).
+  the documentation says how to keep it. The whole address counts, query
+  included: with a value that changes between visits in it, such as a nonce, a
+  report left in the queue is not sent on the next visit. Put such a value in a
+  header instead. Reports for another address are still dropped once they are
+  older than seven days or `maxAgeMs`, whichever is longer (#183).
 - Area and element screenshots of a very long page stay within the canvas pixel
   limit. The scale had a floor of 0.1, which took a page of 2000 by 1 000 000
   pixels past what Safari on iOS can draw (#205).

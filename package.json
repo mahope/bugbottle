@@ -1,6 +1,6 @@
 {
   "name": "bugbottle",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Self-hosted Sentry alternative for in-app bug reporting and user feedback: console errors, page context and an optional screenshot. Your UI, your endpoint.",
   "keywords": [
     "bug-report",
@@ -137,6 +137,7 @@
     "smoke:inbox-docker": "node scripts/inbox-docker-smoke.mjs",
     "smoke:queue-idb": "node scripts/queue-idb-smoke.mjs",
     "smoke:workers": "node scripts/smoke-workers.mjs",
+    "smoke:engines": "node scripts/engines-smoke.mjs",
     "smoke:forms": "node scripts/forms-smoke.mjs",
     "smoke:frameworks": "node scripts/smoke-frameworks.mjs",
     "smoke:react": "node scripts/smoke-react-packed.mjs",
@@ -186,6 +187,7 @@
     "happy-dom": "21.0.4",
     "html-to-image": "^1.11.13",
     "marked": "18.4.2",
+    "playwright-core": "1.66.1",
     "react": "^19.3.0",
     "react-dom": "19.3.1",
     "solid-js": "1.9.21",
