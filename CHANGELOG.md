@@ -12,8 +12,9 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 - The network log keeps the method and URL of a request in flight when opening the
   same `XMLHttpRequest` again throws. It was recorded as the request that was never
-  sent. An object opened again before its `loadend` is no longer recorded as a
-  failed request (#212).
+  sent. A retry from an `error` or `load` handler is no longer recorded as a second
+  failed request, and the one that failed keeps its own status. A synchronous
+  request that fails is recorded too (#212).
 
 ## 1.2.2 — 2026-12-26
 

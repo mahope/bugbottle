@@ -644,10 +644,10 @@ function strictXhr() {
     send(): void {
       sent.push(this.request);
     }
-    finish(status: number): void {
+    finish(status: number, phase = "load"): void {
       this.status = status;
       this.readyState = 4;
-      this.dispatchEvent(new Event("load"));
+      this.dispatchEvent(new Event(phase));
       this.dispatchEvent(new Event("loadend"));
     }
   }
@@ -719,20 +719,75 @@ test("a request sent from inside open is recorded as the one being opened", asyn
   });
 });
 
-test("a loadend that arrives after a reopen is not read as the new request failing", async () => {
+for (const [phase, status] of [["load", 200], ["load", 500], ["error", 0]] as const) {
+  test(`a retry from ${phase} keeps the ${status} that ended and is recorded once itself`, async () => {
+    await withBrowser(() => {
+      const { StrictXhr } = strictXhr();
+      initNetwork({ all: true });
+      const xhr = new StrictXhr();
+      xhr.open("GET", "/one");
+      xhr.send();
+      xhr.addEventListener(phase, () => {
+        xhr.open("GET", "/two");
+        xhr.send();
+      }, { once: true });
+      xhr.finish(status, phase);
+      assert.deepEqual(recorded(), [`GET /one ${status}`], "the second request has not ended");
+      xhr.finish(200);
+      assert.deepEqual(recorded(), [`GET /one ${status}`, "GET /two 200"]);
+    });
+  });
+}
+
+test("a request aborted by its own load handler is still recorded", async () => {
   await withBrowser(() => {
     const { StrictXhr } = strictXhr();
-    initNetwork({ all: true });
+    initNetwork();
     const xhr = new StrictXhr();
     xhr.open("GET", "/one");
     xhr.send();
     xhr.addEventListener("load", () => {
-      xhr.open("GET", "/two");
-      xhr.send();
-    }, { once: true });
+      // abort() on a finished request goes back to unsent without an event.
+      xhr.readyState = 0;
+      xhr.status = 0;
+    });
+    xhr.finish(500);
+    assert.deepEqual(recorded(), ["GET /one 0"]);
+  });
+});
+
+test("a synchronous request that throws is recorded once and rethrown unchanged", async () => {
+  await withBrowser(() => {
+    const { StrictXhr } = strictXhr();
+    const failure = new Error("network error");
+    StrictXhr.prototype.send = function () {
+      this.readyState = 4;
+      throw failure;
+    };
+    initNetwork();
+    const xhr = new StrictXhr();
+    xhr.open("GET", "/sync");
+    assert.throws(() => xhr.send(), (err) => err === failure);
+    xhr.open("GET", "/next");
+    assert.deepEqual(recorded(), ["GET /sync 0"]);
+  });
+});
+
+test("a send refused while another request is in flight leaves that one alone", async () => {
+  await withBrowser(() => {
+    const { StrictXhr } = strictXhr();
+    const failure = new Error("already sent");
+    let calls = 0;
+    StrictXhr.prototype.send = () => {
+      if (++calls > 1) throw failure;
+    };
+    initNetwork({ all: true });
+    const xhr = new StrictXhr();
+    xhr.open("GET", "/one");
+    xhr.send();
+    assert.throws(() => xhr.send(), (err) => err === failure);
+    assert.deepEqual(getNetwork(), []);
     xhr.finish(200);
-    assert.deepEqual(getNetwork(), [], "the second request has not ended");
-    xhr.finish(200);
-    assert.deepEqual(recorded(), ["GET /two 200"]);
+    assert.deepEqual(recorded(), ["GET /one 200"]);
   });
 });

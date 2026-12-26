@@ -247,15 +247,27 @@ function patchXhr(): void {
   const sent = new WeakMap<XhrLike, Pending | undefined>();
   const era = generation;
 
+  /**
+   * Records the request `send` started, once, if it has ended: `readyState` is
+   * 4, or 0 when a handler aborted it afterwards. In between, the object is
+   * already on its way with the next one.
+   */
+  const settle = (xhr: XhrLike) => {
+    const request = sent.get(xhr);
+    if (!request || era !== generation || xhr.readyState! % 4) return;
+    sent.set(xhr, undefined);
+    const status = Number(xhr.status) || 0;
+    record(request.method, request.url, status, Date.now() - request.started, !status);
+  };
+
   proto.open = function (method, url, ...rest) {
+    // A retry from an `error` or `load` handler opens the object before its
+    // `loadend`, and takes the status with it.
+    settle(this);
     const previous = opened.get(this);
     // Set before the call: `readystatechange` fires inside it, and a handler
-    // may send, or open again, from there.
-    opened.set(this, {
-      method: String(method ?? "GET").toUpperCase(),
-      url: String(url ?? ""),
-      started: 0,
-    });
+    // may send from there.
+    opened.set(this, { method: String(method).toUpperCase(), url: String(url), started: 0 });
     try {
       return openOriginal.call(this, method, url, ...rest);
     } catch (err) {
@@ -271,27 +283,19 @@ function patchXhr(): void {
       request.started = Date.now();
       // An XMLHttpRequest is reusable: the same object can be opened and sent
       // again and again. One `loadend` listener per `send` meant the second
-      // request reported itself twice and the third three times, each copy
-      // timed from an older `send`. The listener is therefore registered once
-      // per instance and reads whatever `send` last recorded.
-      const listening = sent.has(this);
+      // request reported itself twice and the third three times, so it is
+      // registered once per instance. `loadend` fires for load, error, abort
+      // and timeout alike.
+      if (!sent.has(this)) this.addEventListener("loadend", () => settle(this));
       sent.set(this, request);
-      if (!listening) {
-        // `loadend` is the one event that fires for every ending — load, error,
-        // abort and timeout alike — so the duration is recorded exactly once.
-        const xhr = this;
-        xhr.addEventListener("loadend", () => {
-          const current = sent.get(xhr);
-          // A handler that ran before this one may have opened the object
-          // again. Its status now says nothing about the request that ended.
-          if (!current || era !== generation || xhr.readyState! < 4) return;
-          sent.set(xhr, undefined);
-          const status = Number(xhr.status) || 0;
-          record(current.method, current.url, status, Date.now() - current.started, status === 0);
-        });
-      }
     }
-    return sendOriginal.call(this, body);
+    try {
+      return sendOriginal.call(this, body);
+    } catch (err) {
+      // A synchronous request that fails throws instead of firing `loadend`.
+      settle(this);
+      throw err;
+    }
   };
 
   const patchedOpen = proto.open;
