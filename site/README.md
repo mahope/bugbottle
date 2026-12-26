@@ -258,8 +258,11 @@ Every generated page also carries one block of JSON-LD in its `<head>`, written
 by `scripts/json-ld.mjs`: a `BreadcrumbList` from the landing page in the page's
 own language down to the page, and on `/docs/` a `SoftwareSourceCode` read out of
 `package.json`. It is a data block the browser never runs, so it passes the
-Content-Security-Policy as it is. State nothing there that the repository does
-not say: no ratings, no reviews, no user counts.
+Content-Security-Policy as it is. The two landing pages carry a
+`SoftwareApplication` written by hand, whose description is the page's own meta
+description; `tests/docs-links.test.ts` fails when the two disagree. State
+nothing there that the repository does not say: no ratings, no reviews, no user
+counts.
 
 The sidebar is a `<details>` written **open**, so a reader without JavaScript
 gets the whole list at every width, which is what the page did before there

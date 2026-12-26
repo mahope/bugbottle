@@ -156,6 +156,27 @@ test("every generated page says where it sits, from the front page in its own la
   }
 });
 
+test("each landing page describes the application in its own language, and claims no more than the repository", () => {
+  for (const path of ["/", "/da/"]) {
+    const html = pages.get(path)!;
+    assert.deepEqual(jsonLd(html), [
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        name: "bugbottle",
+        description: /<meta name="description" content="([^"]+)">/.exec(html)?.[1],
+        url: ORIGIN + path,
+        inLanguage: language(html),
+        applicationCategory: "DeveloperApplication",
+        operatingSystem: "Web",
+        license: `${BLOB}LICENSE`,
+        offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+        author: { "@type": "Person", name: "Mads Holst Jensen", url: "https://mahoje.dk" },
+      },
+    ], path);
+  }
+});
+
 test("the documentation's front page describes the package, with nothing package.json does not say", () => {
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   assert.deepEqual(jsonLd(pages.get("/docs/")!), [

@@ -20,7 +20,8 @@ attribute needs a major version, and a new entry point needs a minor one.
 - The Next.js page covers the Pages Router: what `Abort fetching component for
   route` means, a `routeChangeError` listener that skips cancelled navigations,
   and a `beforeSend` that keeps them out of reports. The generated pages carry
-  JSON-LD: breadcrumbs, and the package itself on `/docs/` (#237).
+  JSON-LD: breadcrumbs, and the package itself on `/docs/`. The two landing
+  pages describe the application the same way (#237).
 
 ### Fixed
 
