@@ -19,6 +19,7 @@
  * the same seam as `annotate`.
  */
 import { type CaptureOptions, type ScreenshotRenderer } from "./capture.ts";
+import { pickElement } from "./element-picker.ts";
 import { type ElementRef, type RegionRect, type ScreenshotMode, type ScreenshotRegion } from "./report-core.ts";
 /** Smallest area, in CSS pixels on each side, that counts as a selection. */
 export declare const DEFAULT_MIN_AREA_SIZE = 8;
@@ -111,6 +112,13 @@ export type RegionCaptureOptions = SelectAreaOptions & {
      * being in the picture. Default false.
      */
     annotate?: boolean;
+    /**
+     * What the element mode picks with. Default `pickElement`;
+     * `pickElementWithKeyboard` from `bugbottle/keyboard-picker` also lets the
+     * reporter walk the page from the keyboard. A picker of its own says its own
+     * instructions, so the overlay's line is left out.
+     */
+    picker?: typeof pickElement;
     /** CSS pixels of page kept around the region. Default 8 for an element, 0 for an area. */
     padding?: number;
     /** Longest data URL to produce. Defaults to what the server accepts. */

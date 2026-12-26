@@ -163,7 +163,7 @@ export function createReportState(options) {
             picking = controller;
             set({ status: { kind: "picking" } });
             try {
-                const picked = await pickElementFromPage({ signal: controller.signal });
+                const picked = await (opts.picker ?? pickElementFromPage)({ signal: controller.signal });
                 if (picked)
                     set({ elements: [...state.elements, picked].slice(-MAX_ELEMENTS) });
                 return picked;

@@ -823,7 +823,7 @@ export function mountBugbottle(options) {
         // The panel is in the way of the page while picking.
         panel.hidden = true;
         try {
-            const picked = await pickElement({ signal: pickController.signal });
+            const picked = await (options.picker ?? pickElement)({ signal: pickController.signal });
             if (picked) {
                 elements = [...elements, picked].slice(-MAX_ELEMENTS);
                 renderElements();
