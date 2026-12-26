@@ -64,7 +64,7 @@ export const PAGE_TITLES = {
   hono: "Hono and Cloudflare Workers: receiving a bug report",
   install: "Install bugbottle: npm, a script tag, or a CDN import",
   nestjs: "NestJS: receiving a bug report on a 5 MB body limit",
-  nextjs: "Next.js error reporting: error.tsx and global-error",
+  nextjs: "Next.js error reporting: App Router and Pages Router",
   nuxt: "Nuxt error reporting: vue:error, error.vue and fatal",
   react: "React error reporting: createRootErrorHandlers in 19",
   "react-router": "React Router and Remix: three error boundaries",
@@ -142,7 +142,7 @@ export const PAGE_DESCRIPTIONS = {
   "every-framework-one-table":
     "Every framework in one table: the hook, the file it goes in, and the four classes of failure it misses — Vue, Next.js, Angular, SvelteKit, Astro and more.",
   nestjs: "A NestJS exception filter runs on the server, so it cannot build a report. The browser side is the panel, and the route needs a 5 MB limit.",
-  nextjs: "error.tsx, global-error.tsx and a button on the error page in Next.js: where a render error is reported without losing its console line.",
+  nextjs: "Report Next.js errors from error.tsx and global-error.tsx, and keep the Pages Router's cancelled route changes (abort fetching component) out of reports.",
   nuxt: "vue:error, app:error, error.vue and fatal errors in Nuxt, and why showError() deletes the console line the report is built from.",
   "one-script-tag":
     "dist/bugbottle.js is the whole widget in one script tag: no build step, no framework, and a data-endpoint attribute instead of a bundler.",
@@ -150,6 +150,7 @@ export const PAGE_DESCRIPTIONS = {
     "Open the report panel with a keyboard shortcut, a shake, a custom event or your own button, using bugbottle/triggers and no floating icon.",
   "performance-and-storage":
     "Web Vitals, long tasks, navigation timings, the JS heap and a storage snapshot, so a report says whether it was slow and what the browser held.",
+  privacy: "bugbottle.dev counts visits without cookies, and the library sends us nothing. What is processed, why, for how long, and your rights.",
   privatliv: "Hvad bugbottle indsamler, hvor det ender, og hvor længe du opbevarer det — plus de spørgsmål du bør have svar på.",
   "please-read-this-part":
     "A screenshot holds whatever the reporter could see. Read this before you turn screenshots on, and before bugbottle goes near personal data.",
@@ -157,6 +158,7 @@ export const PAGE_DESCRIPTIONS = {
     "pickElement() turns the cursor into a crosshair and resolves with a CSS selector, the element's text and its attributes, so the report names it.",
   "privacy-checklist":
     "What bugbottle collects, where the report goes, how long you keep it, and the questions to have answered before somebody asks them.",
+  privatlivspolitik: "bugbottle.dev tæller besøg uden cookies, og biblioteket sender os ingenting. Hvad der bliver behandlet, hvorfor, hvor længe, og dine rettigheder.",
   react: "A plain React app has no error hook of its own. createRootErrorHandlers covers the root, and in React 19 it is not a development-only path.",
   "react-router":
     "React Router v7, v8 and Remix: the declarative and the data error boundary, useRevalidator on the error page, and three modes that differ.",
@@ -195,7 +197,9 @@ export const PAGE_DESCRIPTIONS = {
   "the-form-vue": "useBugReport in Vue is refs and computeds over that state machine. type and message are writable, so v-model works on them.",
   "the-payload": "The JSON your endpoint receives, field by field: what is required, what is optional, and which limit applies to each of them.",
   "the-ready-made-panel":
-    "mountBugbottle puts a floating button and a dialog in a shadow root: a form, a screenshot, a queue and eight languages in about 12 kB.",
+    "mountBugbottle puts a floating button and a dialog in a shadow root: a form, a screenshot, a queue and eight languages in about 13.0 kB.",
+  terms: "bugbottle is free under the MIT licence, with no account and nothing to buy. What that means for the software, donations and this website.",
+  vilkaar: "bugbottle er gratis under MIT-licensen, uden konto og uden noget at købe. Hvad det betyder for softwaren, donationer og webstedet.",
   vue: "app.config.errorHandler in a plain Vue app sees nearly everything, and an onErrorCaptured hook returning false deletes the error first.",
   "what-happened-before":
     "initBreadcrumbs records the last few clicks, navigations and submits, so the report says what the reporter was doing when it broke.",
@@ -204,6 +208,6 @@ export const PAGE_DESCRIPTIONS = {
   "when-the-network-is-down":
     "createQueue keeps reports in localStorage or IndexedDB and flushes them when the browser is back online, so an outage does not lose them.",
   "who-makes-it":
-    "bugbottle is made by Mads Holst Jensen, a freelance developer in Denmark. MIT licensed, no company behind it, and no plan kept secret.",
+    "bugbottle is made by Mads Holst Jensen, a freelance developer in Denmark. MIT licensed, published by Mahope, and no plan kept secret.",
   wordpress: "The bugbottle WordPress plugin mounts the panel and adds the route that receives it. One activation, though it is not in the directory yet.",
 };

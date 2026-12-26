@@ -1,7 +1,11 @@
 node_modules/
+examples/workers/bundle.mjs
 dist/
 *.tsbuildinfo
-.claude/
+# Local tool settings, whatever the tool: every dot directory at any
+# depth but .github. One that belongs in the repository needs its own exception.
+.*/
+!/.github/
 site/docs/
 site/compare/
 site/da/sammenlign/
@@ -9,6 +13,11 @@ site/da/kom-i-gang/
 site/da/privatliv/
 site/support/
 site/self-hosted/
+site/privacy/
+site/terms/
+site/da/privatlivspolitik/
+site/da/vilkaar/
 site/sitemap.xml
 site/robots.txt
+site/llms.txt
 a11y-reports/

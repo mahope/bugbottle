@@ -13,7 +13,7 @@
  * the bytes it receives rather than on decoded entities, so it has nothing left
  * to rewrite. The sample renders and copies byte-identically.
  *
- * The README keeps a literal `@`: npm and GitHub render it themselves and show
+ * The Markdown keeps a literal `@`: npm and GitHub render it themselves and show
  * `&#64;` verbatim inside a fenced code block, which would be worse than the
  * bug. Only HTML that goes through a web server needs this.
  *

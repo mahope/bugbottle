@@ -1,32 +1,34 @@
 /*
- * Generates site/docs/, the two "Compared with" pages, sitemap.xml and
- * robots.txt.
+ * Generates site/docs/, the two "Compared with" pages, sitemap.xml, robots.txt
+ * and llms.txt.
  *
- * The README is the only copy of the documentation. Keeping a second copy
+ * docs/reference.md is the only copy of the documentation. The README is a
+ * quickstart that links here, so npm and GitHub show something a new reader can
+ * finish, and the package does not carry the reference. Keeping a second copy
  * under site/ would mean two texts that drift apart within a release, so this
- * script slices the README at its top-level headings and renders one page per
+ * script slices the reference at its top-level headings and renders one page per
  * section, with the same header and footer as the landing page. Nothing it
  * writes is committed: site/docs/ is gitignored and built inside the site
- * image, so a README edit is live the next time the site is deployed and no
+ * image, so a reference edit is live the next time the site is deployed and no
  * step can be forgotten.
  *
  *   node scripts/build-docs.mjs        # writes site/docs/ and the rest
  *
  * The grouping below is the one editorial decision the script makes. Every
- * top-level README section must appear in it exactly once; the build fails
+ * top-level reference section must appear in it exactly once; the build fails
  * when a new section is added and not placed, because a section nobody placed
  * is a page nobody can reach.
  *
- * Five pages are not README sections. site/compare.md and site/da/sammenlign.md
+ * Five pages are not reference sections. site/compare.md and site/da/sammenlign.md
  * are their own Markdown files, rendered by the same renderer into
  * site/compare/ and site/da/sammenlign/ with the landing page's header and
- * footer. They are prose that is neither the landing page nor the README,
+ * footer. They are prose that is neither the landing page nor the reference,
  * because they are about other people's products and have no business in a
  * package README. site/da/kom-i-gang.md is the third, for the same kind of
  * reason in reverse: the documentation is English and this is the one Danish
- * way in, so it belongs on the site rather than in the README.
+ * way in, so it belongs on the site rather than in the reference.
  * site/da/privatliv.md is the fourth and the one page written twice: it is the
- * Danish half of the README's privacy checklist, paired with it by hreflang
+ * Danish half of the reference's privacy checklist, paired with it by hreflang
  * because the two really are one page in two languages. The fifth is
  * CHANGELOG.md, rendered into site/docs/changelog/ so the release notes are a
  * page on the site rather than a link away to a raw file on GitHub.
@@ -45,6 +47,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { breadcrumbList, jsonLdScript, softwareSourceCode } from "./json-ld.mjs";
 import { protectAtIn } from "./protect-at.mjs";
 import { Marked } from "marked";
 import {
@@ -61,14 +64,20 @@ const outDir = join(root, "site", "docs");
 
 const REPO = "https://github.com/mahope/bugbottle";
 const BLOB = `${REPO}/blob/main`;
+
+/* The one Markdown file every page under /docs/ but the changelog is cut from,
+   as a path from the repository root. */
+const REFERENCE = "docs/reference.md";
 const ORIGIN = "https://bugbottle.dev";
 
 /* Filled in from package.json by main(), so the index page can say which
    release it describes without anyone typing the number twice. */
 let version = "";
+/* The whole of package.json, for the structured data on the index page. */
+let pkg = {};
 
 /* The intro — everything above the first `##` — is a page of its own, since
-   that is where installing lives. It has no README heading to slice at, so it
+   that is where installing lives. It has no reference heading to slice at, so it
    is named here rather than discovered. */
 const INTRO = {
   slug: "install",
@@ -76,7 +85,7 @@ const INTRO = {
   navTitle: "Install",
 };
 
-/* The pages that come from their own Markdown file instead of a README
+/* The pages that come from their own Markdown file instead of a reference
    section. The two comparison pages are a pair: the same page in the other
    language, linked from the other with `otherUrl` and hreflang, exactly like
    the two landing pages. A page without an `otherUrl` has no counterpart and
@@ -119,7 +128,7 @@ const STANDALONE = [
     eyebrow: "Dansk",
     heading: "Kom i gang med bugbottle",
     /* No `otherUrl`: /docs/install/ is the nearest English page and it is not
-       this page. It is the README's opening — what the package is and how to
+       this page. It is the reference's opening — what the package is and how to
        install it — while this one walks three routes to a first report, the
        WordPress plugin among them, and says the privacy part in Danish.
        Calling them alternates would tell a crawler they are the same page. */
@@ -136,7 +145,7 @@ const STANDALONE = [
     eyebrow: "Dansk",
     heading: "Privatliv i bugbottle",
     /* The one Danish page with an English twin. It is the same page as the
-       README's privacy checklist, field for field, so it says so with
+       reference's privacy checklist, field for field, so it says so with
        `hreflang`: an EU site owner reaching for it in Danish and a crawler
        looking at both should be told they are one page in two languages. */
     otherUrl: "/docs/privacy-checklist/",
@@ -173,9 +182,63 @@ const STANDALONE = [
        order, and a crawler told two URLs are one page in two languages would
        be told it is two pages with the same text. */
   },
+  {
+    id: "privacy",
+    lang: "en",
+    source: join("site", "privacy.md"),
+    out: join("privacy"),
+    url: "/privacy/",
+    title: "Privacy policy",
+    navTitle: "Privacy policy",
+    eyebrow: "About",
+    heading: "Privacy policy",
+    /* The site's own policy, not the checklist: that one is for somebody who
+       puts the library on their site, this one is for somebody reading ours.
+       The Danish halves of this and the terms stay out of the search index,
+       which is the English documentation's. */
+    otherUrl: "/da/privatlivspolitik/",
+  },
+  {
+    id: "privatlivspolitik",
+    lang: "da",
+    source: join("site", "da", "privatlivspolitik.md"),
+    out: join("da", "privatlivspolitik"),
+    url: "/da/privatlivspolitik/",
+    title: "Privatlivspolitik",
+    navTitle: "Privatlivspolitik",
+    eyebrow: "Om",
+    heading: "Privatlivspolitik",
+    otherUrl: "/privacy/",
+    indexed: false,
+  },
+  {
+    id: "terms",
+    lang: "en",
+    source: join("site", "terms.md"),
+    out: join("terms"),
+    url: "/terms/",
+    title: "Terms",
+    navTitle: "Terms",
+    eyebrow: "About",
+    heading: "Terms",
+    otherUrl: "/da/vilkaar/",
+  },
+  {
+    id: "vilkaar",
+    lang: "da",
+    source: join("site", "da", "vilkaar.md"),
+    out: join("da", "vilkaar"),
+    url: "/da/vilkaar/",
+    title: "Vilkår",
+    navTitle: "Vilkår",
+    eyebrow: "Om",
+    heading: "Vilkår",
+    otherUrl: "/terms/",
+    indexed: false,
+  },
 ];
 
-/* The changelog. Also its own Markdown file rather than a README section, but
+/* The changelog. Also its own Markdown file rather than a reference section, but
    unlike the comparison it exists in one language and lives under /docs/,
    because it is documentation: it is the answer to "what moved", and the
    answer should be a page with the site's typography and not a raw file on
@@ -281,7 +344,7 @@ const GROUPS = [
       "The answers a data protection question needs, who writes this, and " +
       "under which licence.",
     slugs: ["privacy-checklist", "who-makes-it", "licence"],
-    /* Not a README section, so it is listed here rather than in `slugs`: the
+    /* Not a reference section, so it is listed here rather than in `slugs`: the
        comparison lives on the site alone. */
     extras: [
       {
@@ -312,7 +375,7 @@ const GROUPS = [
 ];
 
 /* The documentation pages that also exist in Danish, slug -> the Danish URL.
-   The README is English by definition, so a `##` section normally has no
+   The reference is English by definition, so a `##` section normally has no
    counterpart and claims none. The privacy checklist is the exception: it is
    written twice, here and as site/da/privatliv.md, and the two are the same
    page in two languages. Named once, and read where the head, the language
@@ -322,15 +385,15 @@ const TRANSLATED = {
   "privacy-checklist": "/da/privatliv/",
 };
 
-/* A handful of README headings do not make good page titles on their own —
+/* A handful of reference headings do not make good page titles on their own —
    they read as a continuation of the sentence above them, which the page no
    longer has. */
-/* The one README heading whose URL is not its own slug. "A privacy checklist"
-   reads as a sentence in the README and would give /docs/a-privacy-checklist/,
+/* The one reference heading whose URL is not its own slug. "A privacy checklist"
+   reads as a sentence in the reference and would give /docs/a-privacy-checklist/,
    which is a worse URL to hand to a data protection officer than
    /docs/privacy-checklist/ — and this URL is quoted in the sitemap's hreflang
    pair, on the Danish page and in the WordPress plugin's README, so it is the
-   part that has to be short and stable. The README anchor is unchanged: it
+   part that has to be short and stable. The reference anchor is unchanged: it
    stays `#a-privacy-checklist` on GitHub, and the anchor map below points it
    at the page as well, so a link written for GitHub still lands here. */
 const SLUG_OVERRIDES = {
@@ -339,7 +402,7 @@ const SLUG_OVERRIDES = {
      `## window.onerror and unhandledrejection` would give
      `/docs/windowonerror-and-unhandledrejection/`. The short URL is the one
      somebody types after reading the title, and the heading stays as it is
-     because a README heading is a sentence in a list of them. */
+     because a reference heading is a sentence in a list of them. */
   "windowonerror-and-unhandledrejection": "global-errors",
 };
 
@@ -364,7 +427,7 @@ const PAGE_SCRIPTS = {
  * The theme playground under "Branding and theme".
  *
  * The variable names and the `theme` keys are not written here. They are read
- * out of the README's own table by `themeVariables()` below, because that table
+ * out of the reference's own table by `themeVariables()` below, because that table
  * is what the reader is looking at when they reach the playground: a second
  * copy in this script could rename `--bb-bg` on the page and leave the table
  * saying something else, and nobody would notice until a reader copied the CSS
@@ -414,7 +477,7 @@ const PLAYGROUND_CONTROLS = [
   },
 ];
 
-/* The rows of the README's `--bb-*` table, as `{ variable, key }`. The two
+/* The rows of the reference's `--bb-*` table, as `{ variable, key }`. The two
    rows that are attributes rather than custom properties carry an em dash in
    the first column and come back with `variable: null`. The header row and the
    separator both fail the `theme` key pattern and are skipped, which is why
@@ -438,7 +501,7 @@ function themeVariables(body) {
 }
 
 /* One labelled control per entry in PLAYGROUND_CONTROLS, carrying the CSS
-   variable the README's table gives its key. Every input has a <label for>;
+   variable the reference's table gives its key. Every input has a <label for>;
    the range also has an <output>, because a slider that says nothing about
    where it is is a slider nobody can set on purpose. */
 function playgroundHtml(body) {
@@ -446,7 +509,7 @@ function playgroundHtml(body) {
   const missing = PLAYGROUND_CONTROLS.filter((c) => !byKey.has(c.key)).map((c) => c.key);
   if (missing.length) {
     throw new Error(
-      `The theme playground names ${missing.join(", ")}, which the README's ` +
+      `The theme playground names ${missing.join(", ")}, which the reference's ` +
         `"Branding and theme" table does not list. Add the row or drop the control.`,
     );
   }
@@ -512,7 +575,7 @@ function withPlayground(html, body) {
   return html.slice(0, heading + 1 + next) + block + html.slice(heading + 1 + next);
 }
 
-/* GitHub's heading anchors, near enough for the headings this README has:
+/* GitHub's heading anchors, near enough for the headings this reference has:
    lowercase, punctuation dropped, spaces to hyphens. */
 function slugify(text) {
   return text
@@ -524,11 +587,9 @@ function slugify(text) {
 }
 
 /* The headings a page with its own Markdown holds, so a `#anchor` written in it
-   can stay a self-link. A README page gets that from the section it was sliced
+   can stay a self-link. A reference page gets that from the section it was sliced
    out of; a standalone page is a whole document, so its own headings are the
-   answer — and on a Danish page it is the *only* possible answer, because the
-   README it would otherwise fall back to is in English and cannot hold a
-   Danish heading at all. Same slugs the `heading` renderer above writes, read
+   only possible answer. Same slugs the `heading` renderer above writes, read
    straight out of the source so the map and the ids cannot drift. */
 function ownHeadings(body) {
   const own = new Map();
@@ -581,46 +642,20 @@ function sliceSections(markdown) {
   const lines = markdown.split("\n");
   const headings = readHeadings(lines);
   const tops = headings.filter((h) => h.depth === 2);
-  if (tops.length === 0) throw new Error("README has no `##` sections");
+  if (tops.length === 0) throw new Error("docs/reference.md has no `##` sections");
 
   const firstTop = tops[0];
-  if (!firstTop) throw new Error("README has no `##` sections");
+  if (!firstTop) throw new Error("docs/reference.md has no `##` sections");
 
-  /* The intro keeps its prose but not the H1, the badge row or the navigation
-     paragraph. The badges are images from shields.io and this site makes no
-     external request; the paragraph is the npm page's own way into the site —
-     the landing page, the Danish page and the reference — and every link in it
-     points at this site, so on `/docs/install/` all three are either where the
-     reader already is or a link from the page to itself.
-
-     It is a paragraph and not a line, because that paragraph wraps, and a drop
-     keyed on the first line would leave its continuations behind as an
-     unlinked sentence about the site's own homepage. */
-  const isNav = (line) => /^\[bugbottle\.dev\]/.test(line);
-  let inNav = false;
-  const introLines = lines.slice(0, firstTop.line).filter((line) => {
-    if (/^#\s/.test(line)) return false;
-    if (/^\[!\[/.test(line)) return false;
-    if (isNav(line)) {
-      inNav = true;
-      return false;
-    }
-    /* A blank line ends the paragraph, and the walk is over: the flag has to
-       follow the paragraph rather than the line before it, because a wrapped
-       paragraph is three or four lines and only the first starts the sentence. */
-    if (line.trim() === "") {
-      inNav = false;
-      return true;
-    }
-    return !inNav;
-  });
+  /* The intro keeps its prose but not the H1: the page has its own. */
+  const introLines = lines.slice(0, firstTop.line).filter((line) => !/^#\s/.test(line));
 
   const sections = [
     {
       slug: INTRO.slug,
       title: INTRO.title,
       navTitle: INTRO.navTitle,
-      readmeAnchor: "",
+      sourceAnchor: "",
       body: introLines.join("\n").trim(),
       headings: headings.filter((h) => h.line < firstTop.line && h.depth > 1),
     },
@@ -634,10 +669,10 @@ function sliceSections(markdown) {
     const body = lines.slice(top.line + 1, end).join("\n").trim();
     sections.push({
       slug: SLUG_OVERRIDES[top.slug] ?? top.slug,
-      readmeSlug: top.slug,
+      headingSlug: top.slug,
       title: TITLE_OVERRIDES[top.slug] ?? top.text,
       navTitle: top.text,
-      readmeAnchor: `#${top.slug}`,
+      sourceAnchor: `#${top.slug}`,
       body,
       headings: headings.filter((h) => h.line > top.line && h.line < end && h.depth > 2),
     });
@@ -772,7 +807,7 @@ function prose(lines) {
    its size costs nobody anything until somebody searches.
 
    Headings of any depth are used, so the index follows the article rather
-   than the page: a README `###` is an `<h2>` on the page it became. */
+   than the page: a reference `###` is an `<h2>` on the page it became. */
 function searchEntries(page) {
   const lines = page.body.split("\n");
   const headings = readHeadings(lines);
@@ -846,7 +881,7 @@ function renderer(page, links) {
       return `<div class="slab" data-copy>${tab}<pre tabindex="0"><code>${escapeHtml(token.text)}</code></pre></div>\n`;
     },
 
-    /* README links are written for GitHub: `#anchor` means somewhere in the
+    /* Reference links are written for GitHub: `#anchor` means somewhere in the
        one long file, and `./LICENSE` means a file in the repository. Both
        have to be pointed somewhere real from a page that is only one section
        of it.
@@ -862,7 +897,9 @@ function renderer(page, links) {
        sub-heading only one other page holds, which is what `#masking` is. And
        when two pages hold the same sub-heading there is no answer left,
        because the reader cannot see which one a writer meant, so the build
-       stops and names them rather than keeping whichever was filled in last. */
+       stops and names them rather than keeping whichever was filled in last.
+       An anchor nothing holds stops the build too: there is no longer one long
+       file on GitHub to fall back to. */
     link(token) {
       const text = this.parser.parseInline(token.tokens);
       let href = token.href ?? "";
@@ -884,7 +921,13 @@ function renderer(page, links) {
             return text;
           }
           const owner = owners[0];
-          href = owner ? `${owner.url}#${slug}` : `${BLOB}/README.md${href}`;
+          if (!owner) {
+            links.problems.push(
+              `[${(token.text ?? text).replace(/`/g, "")}](#${slug}) on ${page.url} — nothing holds that anchor`,
+            );
+            return text;
+          }
+          href = `${owner.url}#${slug}`;
         }
       } else if (!href.startsWith("/") && !/^[a-z]+:|^\/\//i.test(href)) {
         href = `${BLOB}/${href.replace(/^\.\//, "")}`;
@@ -894,13 +937,13 @@ function renderer(page, links) {
       return `<a href="${escapeHtml(href)}"${rel}>${text}</a>`;
     },
 
-    /* The footer promises no external request, and that promise is about the
+    /* A page loads no picture from another host, and that rule is about the
        *host*: a picture served from bugbottle.dev is this site asking itself
        for a file, which is what the landing page's own panel shot already
        does. So an image whose src is the site's own (or a path under it) is
        rendered, and only a genuinely foreign one becomes its alt text — which
-       is what the badge row in the intro needs, since shields.io is
-       somebody else's host.
+       is what a badge from shields.io needs, since that is somebody
+       else's host.
 
        A docs page that showed a bare sentence where a picture belongs is the
        reader's first impression of the panel, and the panel is the product.
@@ -917,7 +960,7 @@ function renderer(page, links) {
          The intrinsic `width`/`height` are read out of the file rather than
          written down here, because an `<img>` without them has no size until
          it loads and the text under it jumps when it does. The site holds a
-         performance floor (CLAUDE.md), and a picture that shifts the paragraph
+         performance floor (AGENTS.md), and a picture that shifts the paragraph
          beneath it is the cheapest way to lose it. A file that is not a PNG we
          can measure simply goes without them. */
       const size = pngSize(src);
@@ -933,11 +976,11 @@ function renderer(page, links) {
 
 /* The width and height out of a PNG's IHDR, which is the first thing after the
    eight-byte signature: a length, the word "IHDR", then the two big-endian
-   32-bit numbers. Read once per path, because a README that shows the same
+   32-bit numbers. Read once per path, because a reference that shows the same
    picture twice would otherwise be measured twice. Anything that is not a
    readable PNG answers `undefined` and the caller omits the attributes.
 
-   The README points at the picture by its absolute address, because that is
+   The reference points at the picture by its absolute address, because that is
    the one form that resolves on npmjs.com and on GitHub as well as here — a
    root-relative `/panel-narrow.png` means nothing outside this site. So the
    site's own origin is trimmed back off before the path is looked up, which
@@ -969,13 +1012,8 @@ function pngSize(src) {
    The shared renderer would give every one of those the id `added`, which is
    a page with twelve elements answering to one anchor and eleven of them
    unreachable. Nobody links to "Added"; they link to a release. */
-/* Nothing to resolve: the changelog is its own Markdown file rather than a
-   README section, and a `#anchor` in a release note is a GitHub link like
-   any other. */
-const NO_LINKS = { own: new Map(), pagesBySlug: new Map(), claims: new Map(), problems: [] };
-
-function changelogRenderer(page) {
-  const base = renderer(page, NO_LINKS);
+function changelogRenderer(page, links) {
+  const base = renderer(page, links);
   return {
     ...base,
     heading(token) {
@@ -989,6 +1027,20 @@ function changelogRenderer(page) {
       );
     },
   };
+}
+
+/* The page's structured data. The documentation's front page says what the
+   software is; every other page says where it sits, starting from the landing
+   page in its own language. */
+function structuredData(page, url, lang) {
+  if (page.slug === "index") {
+    return softwareSourceCode(pkg, { url: `${ORIGIN}/`, repository: REPO });
+  }
+  return breadcrumbList([
+    ["bugbottle", lang === "da" ? `${ORIGIN}/da/` : `${ORIGIN}/`],
+    ...(url.startsWith(`${ORIGIN}/docs/`) ? [["Documentation", `${ORIGIN}/docs/`]] : []),
+    [page.navTitle, url],
+  ]);
 }
 
 /* The <head> and the header, shared by the documentation and by the two
@@ -1034,12 +1086,13 @@ ${alternates}
 <meta property="og:image:alt" content="bugbottle: a report card with a message, an element selector, a console error and a breadcrumb trail, sealed with a 201.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="${ORIGIN}/og.png">
+${jsonLdScript(structuredData(page, url, lang))}
 <link rel="preload" href="/fonts/sourcesans3-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/newsreader-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/docs.css">
-<script src="/plausible-init.js" defer></script>
-<script async src="https://analytics.holstjensen.eu/js/pa-HQm6yfTYvkvAY6ARnXmPp.js"></script>
+<script src="/visit-counter.js" defer></script>
+<script defer src="https://stats.mahoje.dk/s.js" data-website-id="994726b3-5a5f-4774-a19f-710864b3d96e" data-domains="bugbottle.dev" data-before-send="umamiBeforeSend"></script>
 </head>
 <body class="docs">
 
@@ -1082,16 +1135,18 @@ function foot(page) {
       <a href="https://www.npmjs.com/package/bugbottle">${da ? "bugbottle på npm" : "bugbottle on npm"}</a>
       <a href="${da ? "/da/sammenlign/" : "/compare/"}">${da ? "Sammenlignet med" : "Compared with"}</a>
       <a href="${REPO}/issues">${da ? "Meld et problem" : "Report a problem"}</a>
+      <a href="${da ? "/da/privatlivspolitik/" : "/privacy/"}">${da ? "Privatlivspolitik" : "Privacy policy"}</a>
+      <a href="${da ? "/da/vilkaar/" : "/terms/"}">${da ? "Vilkår" : "Terms"}</a>
     </nav>
     <p>${
       da
-        ? `MIT-licens. Skrevet og vedligeholdt af <a href="https://mahoje.dk">Mahope</a> i Danmark.`
-        : `MIT licence. Written and maintained by <a href="https://mahoje.dk">Mahope</a> in Denmark.`
+        ? `MIT-licens. Skrevet og vedligeholdt af <a href="https://mahoje.dk">Mahope</a>, CVR 39413892, Danmark.`
+        : `MIT licence. Written and maintained by <a href="https://mahoje.dk">Mahope</a>, CVR 39413892, Denmark.`
     }</p>
     <p>${
       da
-        ? "Siden sætter ingen cookies og indsamler ingen persondata. Besøg tælles med Plausible, en cookiefri statistiktjeneste hostet i EU."
-        : "This page sets no cookies and collects no personal data. Visits are counted with Plausible, a cookieless analytics service hosted in the EU."
+        ? "Siden sætter ingen cookies. Besøg tælles med Umami, en cookiefri statistiktjeneste, som vi selv hoster i EU."
+        : "This page sets no cookies. Visits are counted with Umami, a cookieless analytics service we host ourselves in the EU."
     }</p>
     <div class="lang lang-footer">
       <a href="${enUrl}" lang="en" hreflang="en"${da ? "" : ' aria-current="page"'}>English</a>
@@ -1118,10 +1173,7 @@ function pageScripts(page) {
 
 function sidebar(pages, currentSlug) {
   const groups = GROUPS.map((group) => {
-    const items = group.slugs
-      .map((slug) => pages.find((p) => p.slug === slug))
-      .filter((page) => page !== undefined)
-      .concat(group.extras ?? [])
+    const items = pagesIn(group, pages)
       .map((page) => {
         const current = page.slug !== undefined && page.slug === currentSlug;
         const mark = current ? ' aria-current="page"' : "";
@@ -1191,7 +1243,7 @@ ${sidebar(pages, page.slug)}
     <p class="docs-eyebrow">${escapeHtml(page.groupTitle)}</p>
     <h1>${escapeHtml(page.title)}</h1>
 ${onThisPage(page)}${page.html}
-    <p class="docs-edit"><a href="${BLOB}/README.md${page.readmeAnchor}" rel="noopener">Edit this page on GitHub</a></p>
+    <p class="docs-edit"><a href="${BLOB}/${REFERENCE}${page.sourceAnchor}" rel="noopener">Edit this page on GitHub</a></p>
     <nav class="docs-pager" aria-label="Nearby pages">${previous}${next}</nav>
   </article>
 </main>
@@ -1294,7 +1346,7 @@ function sitemapXml(pages) {
   /* Each URL names the file it is generated from, so its date is the date that
      file last changed: the landing pages are their own HTML, the comparison
      pages their own Markdown, and every documentation page — the index
-     included — is a slice of the one README. */
+     included — is a slice of the one reference file. */
   const entries = [
     {
       loc: `${ORIGIN}/`,
@@ -1326,7 +1378,7 @@ function sitemapXml(pages) {
     },
     /* The privacy checklist is the one Danish page that does have one, so it
        is paired here the way the two comparison pages are. Its English half
-       is a README section, and gets its half of the pair below. */
+       is a reference section, and gets its half of the pair below. */
     {
       loc: `${ORIGIN}/da/privatliv/`,
       source: "site/da/privatliv.md",
@@ -1355,12 +1407,32 @@ function sitemapXml(pages) {
       source: "site/self-hosted.md",
       alternates: [],
     },
-    { loc: `${ORIGIN}/docs/`, source: "README.md", alternates: [] },
+    {
+      loc: `${ORIGIN}/privacy/`,
+      source: "site/privacy.md",
+      alternates: pair("/privacy/", "/da/privatlivspolitik/", "en", "da"),
+    },
+    {
+      loc: `${ORIGIN}/da/privatlivspolitik/`,
+      source: "site/da/privatlivspolitik.md",
+      alternates: pair("/da/privatlivspolitik/", "/privacy/", "da", "en"),
+    },
+    {
+      loc: `${ORIGIN}/terms/`,
+      source: "site/terms.md",
+      alternates: pair("/terms/", "/da/vilkaar/", "en", "da"),
+    },
+    {
+      loc: `${ORIGIN}/da/vilkaar/`,
+      source: "site/da/vilkaar.md",
+      alternates: pair("/da/vilkaar/", "/terms/", "da", "en"),
+    },
+    { loc: `${ORIGIN}/docs/`, source: REFERENCE, alternates: [] },
     ...pages.map((page) => {
       const daUrl = TRANSLATED[page.slug];
       return {
         loc: `${ORIGIN}${page.url}`,
-        source: "README.md",
+        source: REFERENCE,
         alternates: daUrl ? pair(page.url, daUrl, "en", "da") : [],
       };
     }),
@@ -1399,12 +1471,36 @@ Allow: /
 Sitemap: ${ORIGIN}/sitemap.xml
 `;
 
+/* What a group lists, in order. The sidebar, the index page and llms.txt all
+   ask here, so a new page is in every one of them. */
+function pagesIn(group, pages) {
+  return group.slugs
+    .map((slug) => pages.find((p) => p.slug === slug))
+    .filter((page) => page !== undefined)
+    .concat(group.extras ?? []);
+}
+
+/* The documentation as a plain list, for a reader that wants text rather than
+   pages. The groups, the order and the sentences are the index page's own. */
+function llmsTxt(pages) {
+  const groups = GROUPS.map((group) => {
+    const items = pagesIn(group, pages)
+      .map((page) => `- [${page.navTitle.replace(/`/g, "")}](${ORIGIN}${page.url}): ${page.description}`)
+      .join("\n");
+    return `## ${group.title}\n\n${items}\n`;
+  }).join("\n");
+  return `# bugbottle
+
+> Headless in-app bug reports for the browser: console errors, page context, the element pointed at and an optional screenshot, posted to an endpoint you own. MIT, no runtime dependencies, no hosted service.
+
+Install with \`npm i bugbottle\`. The source is at ${REPO}, and every documentation page is cut from one Markdown file: https://raw.githubusercontent.com/mahope/bugbottle/main/${REFERENCE}
+
+${groups}`;
+}
+
 function indexHtml(pages) {
   const groups = GROUPS.map((group) => {
-    const items = group.slugs
-      .map((slug) => pages.find((p) => p.slug === slug))
-      .filter((page) => page !== undefined)
-      .concat(group.extras ?? [])
+    const items = pagesIn(group, pages)
       .map(
         (page) =>
           `        <li><a href="${page.url}">${escapeHtml(page.navTitle)}</a>` +
@@ -1424,7 +1520,7 @@ ${items}
     slug: "index",
     title: "Documentation",
     description:
-      "Everything bugbottle does, one page per topic, generated from the README so the two can never disagree.",
+      "Everything bugbottle does, one page per topic, generated from one file in the repository.",
     canonical: `${ORIGIN}/docs/`,
   };
 
@@ -1436,7 +1532,7 @@ ${sidebar(pages, "index")}
     <p class="docs-eyebrow">Documentation</p>
     <h1>bugbottle documentation</h1>
     <p class="docs-lede">
-      One page per topic, generated from the project README, so the page you are
+      One page per topic, generated from docs/reference.md, so the page you are
       reading and the file in the repository are the same text. This is version
       ${escapeHtml(version)}; the <a href="${CHANGELOG.url}#${versionAnchor(version)}">changelog</a>
       has what moved.
@@ -1452,8 +1548,9 @@ ${foot(page)}`;
 async function main() {
   /* A checkout on Windows hands back CRLF, and a lone \r survives `.` in a
      regular expression, so every heading match would miss. Normalise once. */
-  const markdown = (await readFile(join(root, "README.md"), "utf8")).replace(/\r\n/g, "\n");
-  version = JSON.parse(await readFile(join(root, "package.json"), "utf8")).version;
+  const markdown = (await readFile(join(root, REFERENCE), "utf8")).replace(/\r\n/g, "\n");
+  pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+  version = pkg.version;
   const sections = sliceSections(markdown);
 
   const placed = GROUPS.flatMap((g) => g.slugs);
@@ -1465,15 +1562,15 @@ async function main() {
      a sitemap it is a duplicate URL in it. It is always a mistake, so it is a
      build failure like the other two. */
   const twice = [...new Set(placed.filter((slug, i) => placed.indexOf(slug) !== i))];
-  /* Two README headings that slugify the same way — "## Queue" and "## queue",
+  /* Two reference headings that slugify the same way — "## Queue" and "## queue",
      or two sections genuinely called the same thing — used to collapse
      silently in the `new Map(sections)` below, and the second one won: its
      page was written under the first one's name and the first one's text was
-     simply gone from the site, with the README still holding both. The build
-     is the only place that can notice, because the README reads perfectly
+     simply gone from the site, with the reference still holding both. The build
+     is the only place that can notice, because the reference reads perfectly
      well. */
   const duplicates = [...new Set(found.filter((slug, i) => found.indexOf(slug) !== i))];
-  /* A page-specific script is keyed on a slug, and a slug is a README heading
+  /* A page-specific script is keyed on a slug, and a slug is a reference heading
      somebody may rename. `PAGE_SCRIPTS[slug] ?? []` answers a renamed one with
      nothing at all, so the playground would simply stop being on the page —
      the build green, the section still there, the editor gone, and the theme
@@ -1489,19 +1586,19 @@ async function main() {
   ) {
     const lines = [];
     if (missing.length > 0) {
-      lines.push(`README sections with no group in scripts/build-docs.mjs: ${missing.join(", ")}`);
+      lines.push(`Reference sections with no group in scripts/build-docs.mjs: ${missing.join(", ")}`);
     }
     if (ghosts.length > 0) {
-      lines.push(`Grouped slugs with no README section: ${ghosts.join(", ")}`);
+      lines.push(`Grouped slugs with no reference section: ${ghosts.join(", ")}`);
     }
     if (twice.length > 0) {
       lines.push(`Slugs placed in more than one group slot: ${twice.join(", ")}`);
     }
     if (duplicates.length > 0) {
-      lines.push(`README \`##\` headings sharing one slug: ${duplicates.join(", ")}`);
+      lines.push(`Reference \`##\` headings sharing one slug: ${duplicates.join(", ")}`);
     }
     if (unhooked.length > 0) {
-      lines.push(`Page scripts keyed on a slug no README section has: ${unhooked.join(", ")}`);
+      lines.push(`Page scripts keyed on a slug no reference section has: ${unhooked.join(", ")}`);
     }
     throw new Error(lines.join("\n"));
   }
@@ -1542,7 +1639,7 @@ async function main() {
     page.next = pages[i + 1];
   }
 
-  /* Every anchor in the README and the page that answers it. `own` is what
+  /* Every anchor in the reference and the page that answers it. `own` is what
      this page holds — its URL slug and its own headings — `pages` is every
      page's slug, and `claims` is every sub-heading on every page, with the
      pages that hold it, so the renderer can tell an answer from a guess. */
@@ -1551,8 +1648,8 @@ async function main() {
   const claims = new Map();
   for (const page of pages) {
     /* A section whose URL was shortened is still linked to by its heading
-       anchor everywhere else in the README, so both point at the page. */
-    for (const slug of [page.slug, page.readmeSlug]) {
+       anchor everywhere else in the reference, so both point at the page. */
+    for (const slug of [page.slug, page.headingSlug]) {
       if (!slug) continue;
       pagesBySlug.set(slug, page.url);
       if (!own.has(slug)) own.set(slug, page.url);
@@ -1579,7 +1676,7 @@ async function main() {
       }),
     });
     page.html = marked.parse(page.body);
-    /* The one page with something on it that is not README prose. */
+    /* The one page with something on it that is not reference prose. */
     if (page.slug === PLAYGROUND_SLUG) {
       page.html = withPlayground(page.html, page.body);
     }
@@ -1587,7 +1684,7 @@ async function main() {
 
   if (problems.length > 0) {
     throw new Error(
-      `#anchor links in README.md that two pages could answer — name the page:\n  ${problems.join("\n  ")}`,
+      `#anchor links in ${REFERENCE} that no page, or more than one, answers — name the page:\n  ${problems.join("\n  ")}`,
     );
   }
 
@@ -1618,7 +1715,7 @@ async function main() {
   }
 
   /* The pages with their own Markdown file. It has no headings to slice at and
-     no README anchors to rewrite, so each goes through the renderer with an
+     no reference anchors to rewrite, so each goes through the renderer with an
      empty anchor map and comes out as one article. A page with an `otherUrl`
      carries alternates both ways and puts its counterpart under the language
      switch; a page without one carries only itself and leaves the switch
@@ -1628,41 +1725,20 @@ async function main() {
     const marked = new Marked({ gfm: true, breaks: false });
 
     /* Its own headings, so `[the section above](#that-section)` stays on the
-       page. Without them every `#anchor` fell through to the GitHub fallback —
-       and on a Danish page that is a link to an English file with a Danish
-       slug, which lands on nothing. The guard makes the class of bug a build
-       failure instead of a link: an anchor this page does not hold, in a
-       language the README does not speak, has no answer anyone could have
-       meant. An English page keeps the fallback, because there the README
-       genuinely may hold the heading. */
+       page. They are the only anchors a standalone page can mean, in either
+       language, so one it does not hold is a build failure rather than a link
+       that lands on nothing. */
     const problems = [];
-    const own = ownHeadings(body);
-    const base = renderer(entry, { ...NO_LINKS, own, problems });
+    const links = { own: ownHeadings(body), pagesBySlug: new Map(), claims: new Map(), problems };
 
     marked.use(TABLE_HOOK);
-    marked.use({
-      renderer:
-        entry.lang === "en"
-          ? base
-          : {
-              ...base,
-              link(token) {
-                const href = token.href ?? "";
-                if (href.startsWith("#") && !own.has(href.slice(1))) {
-                  problems.push(
-                    `[${(token.text ?? "").replace(/`/g, "")}](${href}) — ${entry.url} has no heading with that text`,
-                  );
-                }
-                return base.link.call(this, token);
-              },
-            },
-    });
+    marked.use({ renderer: renderer(entry, links) });
     const html = marked.parse(body);
 
     if (problems.length > 0) {
       throw new Error(
-        `#anchor in ${entry.source} that the page does not hold, in a language the README does not speak:\n  ${problems.join("\n  ")}\n` +
-          `  Write the heading's own text as the anchor, or give the page it lives on: ${entry.otherUrl ?? entry.url}`,
+        `#anchor in ${entry.source} that the page does not hold:\n  ${problems.join("\n  ")}\n` +
+          `  Write the heading's own text as the anchor, or the address of the page it lives on.`,
       );
     }
     const en = entry.lang === "en" ? entry.url : entry.otherUrl;
@@ -1696,7 +1772,7 @@ async function main() {
 
   /* The changelog. One long article like the comparison pages, but under
      /docs/ and with the list of releases at the top of it. Its H1 goes the way
-     the README's does — the page already has one — while the paragraph under
+     the reference's does — the page already has one — while the paragraph under
      it stays, because it says what the file is and which conventions it
      follows. */
   {
@@ -1743,9 +1819,16 @@ async function main() {
     const marked = new Marked({ gfm: true, breaks: false });
 
     marked.use(TABLE_HOOK);
-    marked.use({ renderer: changelogRenderer(CHANGELOG) });
+    /* A `#anchor` in a release note names a documentation page. */
+    const problems = [];
+    marked.use({
+      renderer: changelogRenderer(CHANGELOG, { own: new Map(), pagesBySlug, claims, problems }),
+    });
     const lede = marked.parse(lines.slice(0, first ? first.line : lines.length).join("\n").trim());
     const rest = first ? marked.parse(lines.slice(first.line).join("\n").trim()) : "";
+    if (problems.length > 0) {
+      throw new Error(`#anchor links in CHANGELOG.md with no page to go to:\n  ${problems.join("\n  ")}`);
+    }
     const page = {
       ...CHANGELOG,
       html: `${lede}${releaseToc(releases, CHANGELOG.tocTitle)}${rest}`,
@@ -1897,11 +1980,12 @@ async function main() {
 
   await writeFile(join(root, "site", "sitemap.xml"), sitemapXml(pages), "utf8");
   await writeFile(join(root, "site", "robots.txt"), ROBOTS, "utf8");
+  await writeFile(join(root, "site", "llms.txt"), llmsTxt(pages), "utf8");
 
   process.stdout.write(
-    `site/docs: ${pages.length + 1} pages from README.md; ` +
+    `site/docs: ${pages.length + 1} pages from ${REFERENCE}; ` +
       `${STANDALONE.length} pages from their own Markdown; the changelog; ` +
-      `${searchIndex.length} search entries; sitemap.xml and robots.txt\n`,
+      `${searchIndex.length} search entries; sitemap.xml, robots.txt and llms.txt\n`,
   );
 }
 

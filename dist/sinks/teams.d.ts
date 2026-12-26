@@ -63,7 +63,7 @@ export type TeamsSinkOptions = {
     /**
      * Where the screenshot can be fetched. Teams fetches the URL itself, so a
      * data URL is no use and is ignored; store the picture first and return its
-     * address. Read the privacy note in the README before that address becomes
+     * address. Read the privacy note in the documentation before that address becomes
      * a public one.
      */
     screenshotUrl?: string;

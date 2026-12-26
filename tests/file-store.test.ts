@@ -7,9 +7,10 @@
  * in, and a file half-written by a process that died still parses as nothing.
  */
 
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import crypto from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -54,6 +55,81 @@ function report(message: string, receivedAt = new Date().toISOString()): Validat
 
 /** Stamps that sort, so "oldest first" means something in a fast test. */
 const at = (minute: number) => `2026-09-08T10:${String(minute).padStart(2, "0")}:00.000Z`;
+
+test("out-of-order arrivals retain the newest reports across refresh and restart", async () => {
+  const dir = await scratch();
+  const store = fileStore({ dir, maxReports: 2 });
+  const newest = await store.store(report("Newest", at(3)));
+  const middle = await store.store(report("Middle", at(2)));
+  const oldest = await store.store(report("Oldest", at(1)), PNG);
+  const expected = [newest.id, middle.id];
+  assert.deepEqual((await store.list()).map(({ id }) => id), expected);
+  assert.deepEqual((await store.refresh()).map(({ id }) => id), expected);
+  assert.deepEqual((await fileStore({ dir }).list()).map(({ id }) => id), expected);
+  assert.equal(await store.read(oldest.id), null);
+  assert.equal((await readdir(dir)).includes(`${oldest.id}.png`), false);
+});
+
+test("an older concurrent screenshot finishing last cannot evict newer reports", async (t) => {
+  const dir = await scratch();
+  const store = fileStore({ dir, maxReports: 2 });
+  let release!: () => void;
+  let started!: () => void;
+  const blocked = new Promise<void>((resolve) => { release = resolve; });
+  const entered = new Promise<void>((resolve) => { started = resolve; });
+  const write = fs.writeFile;
+  const mocked = t.mock.method(fs, "writeFile", async (...args: Parameters<typeof write>) => {
+    if (String(args[0]).includes(".png.")) {
+      started();
+      await blocked;
+    }
+    return write(...args);
+  });
+  syncBuiltinESMExports();
+  const older = store.store(report("Oldest", at(1)), PNG);
+  try {
+    await entered;
+    const middle = await store.store(report("Middle", at(2)));
+    const newest = await store.store(report("Newest", at(3)));
+    release();
+    const oldest = await older;
+    const expected = [newest.id, middle.id];
+    assert.deepEqual((await store.list()).map(({ id }) => id), expected);
+    assert.deepEqual((await store.refresh()).map(({ id }) => id), expected);
+    assert.deepEqual((await fileStore({ dir }).list()).map(({ id }) => id), expected);
+    assert.equal(await store.read(oldest.id), null);
+    assert.equal((await readdir(dir)).includes(`${oldest.id}.png`), false);
+  } finally {
+    release();
+    await older;
+    mocked.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+test("equal timestamps use descending UUID order for listing and retention", async (t) => {
+  const dir = await scratch();
+  const store = fileStore({ dir });
+  const stored = [];
+  let next = 100;
+  const mocked = t.mock.method(crypto, "randomUUID", () =>
+    `00000000-0000-4000-8000-${String(next--).padStart(12, "0")}` as ReturnType<typeof crypto.randomUUID>);
+  syncBuiltinESMExports();
+  try {
+    for (let n = 0; n < 8; n++) stored.push(await store.store(report("Same time", at(1))));
+  } finally {
+    mocked.mock.restore();
+    syncBuiltinESMExports();
+  }
+  const expected = stored.map(({ id }) => id).sort().reverse();
+  assert.deepEqual((await store.list()).map(({ id }) => id), expected);
+  assert.deepEqual((await store.refresh()).map(({ id }) => id), expected);
+  const restarted = fileStore({ dir, maxReports: 2 });
+  assert.deepEqual((await restarted.list()).map(({ id }) => id), expected);
+  assert.equal(await restarted.prune(), 6);
+  assert.deepEqual((await restarted.list()).map(({ id }) => id), expected.slice(0, 2));
+  assert.deepEqual((await restarted.refresh()).map(({ id }) => id), expected.slice(0, 2));
+});
 
 for (const extension of ["png", "json"]) {
   for (const boundary of ["writeFile", "rename"] as const) {
@@ -260,6 +336,346 @@ test("maxReports of zero keeps everything", async () => {
   const store = fileStore({ dir, maxReports: 0 });
   for (let i = 1; i <= 5; i++) await store.store(report(`Report ${i}`, at(i)));
   assert.equal((await store.list()).length, 5);
+});
+
+/** What the reports and pictures in a directory weigh together. */
+async function bytesIn(dir: string): Promise<number> {
+  let total = 0;
+  for (const name of await readdir(dir)) total += (await stat(join(dir, name))).size;
+  return total;
+}
+
+/** A PNG signature followed by padding: a picture of exactly this many bytes. */
+const pictureOf = (bytes: number) => Buffer.concat([PNG, Buffer.alloc(bytes - PNG.length, 7)]);
+
+test("the directory is capped at maxTotalBytes, oldest deleted first", async () => {
+  const dir = await scratch();
+  const maxTotalBytes = 50_000;
+  const store = fileStore({ dir, maxTotalBytes });
+  const ids: string[] = [];
+  // Ten reports of a little over 10 kB each, so only the newest four fit. The
+  // JSON alone would never reach the cap: the picture has to be counted.
+  for (let i = 1; i <= 10; i++) {
+    ids.push((await store.store(report(`Report ${i}`, at(i)), pictureOf(10_000))).id);
+    assert.ok((await bytesIn(dir)) <= maxTotalBytes, `over the cap after report ${i}`);
+  }
+
+  assert.deepEqual(
+    (await store.list()).map((entry) => entry.title),
+    ["Report 10", "Report 9", "Report 8", "Report 7"],
+  );
+  assert.ok(await store.read(ids[9]!), "the newest report survives");
+  assert.equal((await readdir(dir)).length, 8, "each deleted report took its picture with it");
+});
+
+test("the byte cap counts the JSON, not only the pictures", async () => {
+  const dir = await scratch();
+  const store = fileStore({ dir, maxTotalBytes: 12_000 });
+  // Three bytes a character on the disk, so a count of characters is too low.
+  for (let i = 1; i <= 5; i++) await store.store(report(`${i}${"\u4e2d".repeat(1_500)}`, at(i)));
+  assert.ok((await bytesIn(dir)) <= 12_000);
+  assert.deepEqual((await store.list()).map((entry) => entry.title[0]), ["5", "4"]);
+});
+
+test("the byte cap counts what an earlier run left behind", async () => {
+  const dir = await scratch();
+  const earlier = fileStore({ dir });
+  for (let i = 1; i <= 4; i++) await earlier.store(report(`Report ${i}`, at(i)), pictureOf(10_000));
+
+  const pruned = fileStore({ dir, maxTotalBytes: 25_000 });
+  assert.equal(await pruned.prune(), 2, "prune applies the byte cap too");
+  assert.deepEqual((await pruned.list()).map((entry) => entry.title), ["Report 4", "Report 3"]);
+  assert.ok((await bytesIn(dir)) <= 25_000);
+});
+
+test("removing a report makes room for another under the byte cap", async () => {
+  const dir = await scratch();
+  const store = fileStore({ dir, maxTotalBytes: 35_000 });
+  const first = await store.store(report("Removed", at(1)), pictureOf(10_000));
+  await store.store(report("Second", at(2)), pictureOf(10_000));
+  await store.store(report("Third", at(3)), pictureOf(10_000));
+  await store.remove(first.id);
+  // Room for exactly one more: a count that forgot the removal would delete a
+  // report. No `refresh` here, because that counts afresh and would hide it.
+  await store.store(report("Fourth", at(4)), pictureOf(10_000));
+  assert.deepEqual(
+    (await store.list()).map((entry) => entry.title),
+    ["Fourth", "Third", "Second"],
+  );
+});
+
+test("refreshing does not count the same files twice", async () => {
+  const dir = await scratch();
+  const store = fileStore({ dir, maxTotalBytes: 35_000 });
+  for (let i = 1; i <= 3; i++) await store.store(report(`Report ${i}`, at(i)), pictureOf(10_000));
+  await store.refresh();
+  assert.equal(await store.prune(), 0, "the directory is still under the cap");
+  assert.equal((await store.list()).length, 3);
+});
+
+/** A promise and the function that settles it, for holding a write or a scan still. */
+function gate(): { opened: Promise<void>; open: () => void } {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  return { opened, open };
+}
+
+test("a refresh that saw the JSON before the picture keeps the full size", async (t) => {
+  const dir = await scratch();
+  const store = fileStore({ dir, maxTotalBytes: 25_000 });
+  await store.list();
+
+  const pictureReached = gate();
+  const pictureMayGo = gate();
+  const scanReached = gate();
+  const scanMayGo = gate();
+  const write = fs.writeFile;
+  const read = fs.readFile;
+  t.mock.method(fs, "writeFile", async (...args: Parameters<typeof write>) => {
+    if (String(args[0]).includes(".png.")) {
+      pictureReached.open();
+      await pictureMayGo.opened;
+    }
+    return write(...args);
+  });
+  t.mock.method(fs, "readFile", async (...args: Parameters<typeof read>) => {
+    scanReached.open();
+    await scanMayGo.opened;
+    return read(...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    // The scan lists the directory while only the JSON is in it, and finishes
+    // after the store has written the picture and recorded what both weigh.
+    const storing = store.store(report("Report 1", at(1)), pictureOf(10_000));
+    await pictureReached.opened;
+    const refreshing = store.refresh();
+    await scanReached.opened;
+    pictureMayGo.open();
+    await storing;
+    scanMayGo.open();
+    const listed = await refreshing;
+    assert.deepEqual(listed.map((entry) => [entry.title, entry.screenshot]), [["Report 1", true]]);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+
+  await store.store(report("Report 2", at(2)), pictureOf(10_000));
+  await store.store(report("Report 3", at(3)), pictureOf(10_000));
+  assert.ok((await bytesIn(dir)) <= 25_000, "the cap still counts the first picture");
+  assert.deepEqual((await store.list()).map((entry) => entry.title), ["Report 3", "Report 2"]);
+});
+
+test("a refresh that finishes in the middle of a store does not list the report twice", async (t) => {
+  const dir = await scratch();
+  const store = fileStore({ dir });
+  await store.list();
+  const pictureReached = gate();
+  const pictureMayGo = gate();
+  const write = fs.writeFile;
+  t.mock.method(fs, "writeFile", async (...args: Parameters<typeof write>) => {
+    if (String(args[0]).includes(".png.")) {
+      pictureReached.open();
+      await pictureMayGo.opened;
+    }
+    return write(...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    const storing = store.store(report("Once", at(1)), pictureOf(10_000));
+    await pictureReached.opened;
+    await store.refresh();
+    pictureMayGo.open();
+    await storing;
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+  const listed = await store.list();
+  assert.deepEqual(listed.map((entry) => [entry.title, entry.screenshot]), [["Once", true]]);
+});
+
+test("a refresh keeps what was stored and removed while it was reading", async (t) => {
+  const dir = await scratch();
+  const store = fileStore({ dir });
+  const removed = await store.store(report("Removed", at(1)), PNG);
+  await store.store(report("Kept", at(2)), PNG);
+
+  const scanReached = gate();
+  const scanMayGo = gate();
+  const read = fs.readFile;
+  // Holds the scan after it has read the older report, so it goes on to report
+  // one that is gone by then and to miss one that has arrived.
+  t.mock.method(fs, "readFile", async (...args: Parameters<typeof read>) => {
+    const data = await read(...args);
+    if (String(args[0]).includes(removed.id)) {
+      scanReached.open();
+      await scanMayGo.opened;
+    }
+    return data;
+  });
+  syncBuiltinESMExports();
+  try {
+    const refreshing = store.refresh();
+    await scanReached.opened;
+    await store.store(report("Arrived", at(3)), PNG);
+    await store.remove(removed.id);
+    scanMayGo.open();
+    assert.deepEqual((await refreshing).map((entry) => entry.title), ["Arrived", "Kept"]);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+  assert.deepEqual((await store.list()).map((entry) => entry.title), ["Arrived", "Kept"]);
+});
+
+test("the newest report is kept even when it is over the byte cap on its own", async () => {
+  const dir = await scratch();
+  const store = fileStore({ dir, maxTotalBytes: 5_000 });
+  await store.store(report("Small", at(1)));
+  const { id } = await store.store(report("Larger than the cap", at(2)), pictureOf(10_000));
+  assert.deepEqual((await store.list()).map((entry) => entry.id), [id]);
+  assert.equal((await store.read(id, { screenshot: true }))?.screenshot?.length, 10_000);
+});
+
+test("reports stored at once stay inside the byte cap", async () => {
+  const dir = await scratch();
+  const store = fileStore({ dir, maxTotalBytes: 25_000 });
+  await Promise.all(
+    Array.from({ length: 8 }, (_, i) => store.store(report(`Report ${i}`, at(i)), pictureOf(10_000))),
+  );
+  assert.ok((await bytesIn(dir)) <= 25_000);
+  assert.equal((await store.list()).length, 2, "and no more was deleted than had to be");
+});
+
+test("maxTotalBytes of zero or Infinity keeps everything", async () => {
+  for (const maxTotalBytes of [0, Infinity]) {
+    const dir = await scratch();
+    const store = fileStore({ dir, maxTotalBytes });
+    for (let i = 1; i <= 5; i++) await store.store(report(`Report ${i}`, at(i)), pictureOf(10_000));
+    assert.equal((await store.list()).length, 5);
+  }
+});
+
+test("without the option the directory is capped at 500 MB", async (t) => {
+  const dir = await scratch();
+  const store = fileStore({ dir });
+  await store.store(report("Old", at(1)), PNG);
+  await store.store(report("New", at(2)), PNG);
+  // Half a gigabyte is not something a test should write, so the filesystem is
+  // asked to say that each picture weighs 260 MB when the directory is walked.
+  const real = fs.stat;
+  t.mock.method(fs, "stat", async (path: string) =>
+    path.endsWith(".png") ? { size: 260_000_000 } : real(path),
+  );
+  syncBuiltinESMExports();
+  try {
+    await store.refresh();
+    assert.equal(await store.prune(), 1);
+    assert.deepEqual((await store.list()).map((entry) => entry.title), ["New"]);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+});
+
+/**
+ * Runs `body` with every stored picture claiming to weigh `bytes(id)` when the
+ * directory is walked, and with the warnings collected rather than printed.
+ */
+async function withPictureSizes(
+  t: TestContext,
+  bytes: (id: string) => number,
+  body: (warnings: string[]) => Promise<void>,
+): Promise<void> {
+  const warnings: string[] = [];
+  const real = fs.stat;
+  t.mock.method(console, "warn", (text: string) => void warnings.push(text));
+  t.mock.method(fs, "stat", async (path: string) =>
+    path.endsWith(".png") ? { size: bytes(path.slice(-40, -4)) } : real(path),
+  );
+  syncBuiltinESMExports();
+  try {
+    await body(warnings);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+}
+
+/** A directory an earlier run left behind: `count` reports with a picture each. */
+async function leftBehind(count: number): Promise<{ dir: string; ids: string[] }> {
+  const dir = await scratch();
+  const earlier = fileStore({ dir, maxTotalBytes: 0 });
+  const ids: string[] = [];
+  for (let i = 1; i <= count; i++) ids.push((await earlier.store(report(`Old ${i}`, at(i)), PNG)).id);
+  return { dir, ids };
+}
+
+test("a directory already over the built-in byte limit keeps every report and warns once", async (t) => {
+  const { dir } = await leftBehind(3);
+  await withPictureSizes(t, () => 260_000_000, async (warnings) => {
+    const store = fileStore({ dir });
+    assert.equal(await store.prune(), 0);
+    await store.store(report("New 1", at(4)), PNG);
+    await store.refresh();
+    await store.store(report("New 2", at(5)), PNG);
+    assert.equal(await store.prune(), 0);
+    assert.equal((await store.list()).length, 5);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0]!, /780 MB/);
+    assert.match(warnings[0]!, /500 MB/);
+    assert.match(warnings[0]!, /maxTotalBytes/);
+
+    // A restart decides again from what is on the disk, so it needs no memory
+    // of the run before it to leave the reports alone.
+    const restarted = fileStore({ dir });
+    await restarted.store(report("New 3", at(6)), PNG);
+    assert.equal((await restarted.list()).length, 6);
+    assert.equal(warnings.length, 2, "one warning per start");
+  });
+});
+
+test("refresh as the first call also leaves a directory over the built-in limit alone", async (t) => {
+  const { dir } = await leftBehind(3);
+  await withPictureSizes(t, () => 260_000_000, async (warnings) => {
+    const store = fileStore({ dir });
+    await store.refresh();
+    assert.equal(await store.prune(), 0);
+    assert.equal(warnings.length, 1);
+  });
+});
+
+test("the count limit still applies to a directory over the built-in byte limit", async (t) => {
+  const { dir } = await leftBehind(4);
+  await withPictureSizes(t, () => 260_000_000, async () => {
+    const store = fileStore({ dir, maxReports: 3 });
+    assert.equal(await store.prune(), 1);
+    assert.deepEqual((await store.list()).map((entry) => entry.title), ["Old 4", "Old 3", "Old 2"]);
+  });
+});
+
+test("an explicit maxTotalBytes applies to a directory that is already over it", async (t) => {
+  const { dir } = await leftBehind(3);
+  await withPictureSizes(t, () => 260_000_000, async (warnings) => {
+    const store = fileStore({ dir, maxTotalBytes: 500_000_000 });
+    await store.store(report("New", at(4)), PNG);
+    assert.deepEqual((await store.list()).map((entry) => entry.title), ["New", "Old 3"]);
+    assert.deepEqual(warnings, []);
+  });
+});
+
+test("a directory that grows past the built-in byte limit loses its oldest reports", async (t) => {
+  const { dir, ids } = await leftBehind(2);
+  // Together just under the limit, so one more picture of 10 kB is over it.
+  await withPictureSizes(t, (id) => (id === ids[0] ? 200_000_000 : 299_995_000), async (warnings) => {
+    const store = fileStore({ dir });
+    assert.equal(await store.prune(), 0, "below the limit nothing goes");
+    await store.store(report("New", at(3)), pictureOf(10_000));
+    assert.deepEqual((await store.list()).map((entry) => entry.title), ["New", "Old 2"]);
+    assert.deepEqual(warnings, []);
+  });
 });
 
 test("an id that is not a UUID never reaches a path", async () => {
@@ -488,6 +904,62 @@ test("an arrival time cannot walk out of the directory it names a file in", asyn
 
 /** An arrival time this many days ago, as a report carries it. */
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+
+for (const source of ["list", "read", "refresh"] as const) {
+  test(`${source} entries are independent snapshots across writes, refresh and prune`, async () => {
+    const dir = await scratch();
+    const store = fileStore({ dir, maxReports: 2, maxAgeDays: 7 });
+    const old = await store.store(report("Old", daysAgo(10)), PNG);
+    const fresh = await store.store(report("Fresh", daysAgo(1)));
+    const before = await store.list();
+    const snapshots = source === "read"
+      ? await Promise.all(before.map(async ({ id }) => (await store.read(id))!.entry))
+      : await store[source]();
+
+    for (const entry of snapshots) {
+      entry.id = "11111111-2222-3333-4444-555555555555";
+      entry.file = "changed.json";
+      entry.receivedAt = entry.title === "Old" ? daysAgo(0) : daysAgo(20);
+    }
+    const mutatedSnapshots = snapshots.map((entry) => ({ ...entry }));
+    assert.deepEqual(await store.list(), before);
+    assert.ok(await store.read(old.id), "the original id and file remain readable");
+    assert.ok(await store.read(fresh.id));
+    assert.equal(await store.prune(), 1, "age uses the original arrival times");
+    assert.equal(await store.read(old.id), null);
+    assert.ok(await store.read(fresh.id));
+
+    const retained = (await store.list())[0];
+    assert.ok(retained);
+    await store.refresh();
+    retained.receivedAt = daysAgo(30);
+    const newer = await store.store(report("Newer", daysAgo(0.5)));
+    const newest = await store.store(report("Newest", daysAgo(0)));
+    assert.equal(await store.read(fresh.id), null, "the cap evicts the original oldest");
+    assert.equal(await store.prune(), 0);
+    assert.deepEqual((await store.list()).map(({ id }) => id), [newest.id, newer.id]);
+    assert.equal(await store.remove(newer.id), true);
+    assert.equal(await store.remove(newest.id), true);
+    assert.deepEqual(await store.refresh(), []);
+    assert.deepEqual(snapshots, mutatedSnapshots, "later operations leave snapshots unchanged");
+    assert.equal(snapshots.find(({ title }) => title === "Old")!.screenshot, true,
+      "deletion does not edit earlier entries");
+  });
+}
+
+test("mutating list entries cannot prevent removal of the original report", async () => {
+  const dir = await scratch();
+  const store = fileStore({ dir });
+  const { id } = await store.store(report("Remove me"), PNG);
+  const [entry] = await store.list();
+  assert.ok(entry);
+  entry.id = "11111111-2222-3333-4444-555555555555";
+  entry.file = "changed.json";
+  entry.receivedAt = daysAgo(30);
+  assert.ok(await store.read(id));
+  assert.equal(await store.remove(id), true);
+  assert.deepEqual(await readdir(dir), []);
+});
 
 test("prune deletes what is older than maxAgeDays and keeps what is not", async () => {
   const dir = await scratch();

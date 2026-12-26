@@ -73,7 +73,8 @@ After that, in the order that helps:
 
 ## Donating
 
-Stripe handles the money, and bugbottle never sees a card number or an address:
+Stripe handles the money, and your card number never reaches us. What we can see
+is in the [privacy policy](/privacy/#if-you-donate):
 
 [**donate at bugbottle.dev**](https://donate.stripe.com/7sYeVcbn50wieFM8gDbMQ0c)
 
@@ -109,5 +110,5 @@ If that answer set is not what your process needs, the honest answer is that
 this project cannot fill it yet, and a paid team edition is a thing to build
 before it is a thing to promise. What exists today is a small MIT library with
 [the whole documentation](/docs/) public and a panel that costs
-[about 11.5 kB gzipped](/compare/) — code you can read in an afternoon and
+[about 13.0 kB gzipped](/compare/) — code you can read in an afternoon and
 run on your own infrastructure.

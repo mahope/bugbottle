@@ -69,7 +69,7 @@ function fence(text: string, lang = ""): string {
   return `${ticks}${lang}\n${text}\n${ticks}`;
 }
 
-function elementLine(el: ElementRef): string {
+export function elementLine(el: ElementRef): string {
   const bits = [`\`${el.selector}\``];
   if (el.text) bits.push(`— "${el.text}"`);
   const attrs = Object.entries(el.attributes)
@@ -81,7 +81,7 @@ function elementLine(el: ElementRef): string {
   return `- ${bits.join(" ")}`;
 }
 
-function breadcrumbLine(crumb: Breadcrumb): string {
+export function breadcrumbLine(crumb: Breadcrumb): string {
   const bits: string[] = [];
   if (crumb.ts) bits.push(crumb.ts);
   if (crumb.kind === "click" || crumb.kind === "submit") {
@@ -113,7 +113,7 @@ function requestRow(entry: NetworkEntry): string {
  * measured is left out rather than printed as a zero, which would read as
  * "instant" instead of "unknown".
  */
-function perfRows(perf: PerfSnapshot): [string, string][] {
+export function perfRows(perf: PerfSnapshot): [string, string][] {
   const rows: [string, string][] = [];
   if (perf.lcp !== undefined) rows.push(["Largest contentful paint", `${perf.lcp} ms`]);
   if (perf.cls !== undefined) rows.push(["Cumulative layout shift", String(perf.cls)]);
@@ -140,7 +140,7 @@ function perfRows(perf: PerfSnapshot): [string, string][] {
  * names, and the allow-listed values — which are the only values here, and are
  * only ever the ones an integrator named.
  */
-function storageLines(storage: StorageSnapshot): string[] {
+export function storageLines(storage: StorageSnapshot): string[] {
   const lines: string[] = [];
   const keys = (label: string, list?: { key: string; length: number }[]) => {
     if (!list || list.length === 0) return;
@@ -158,35 +158,17 @@ function storageLines(storage: StorageSnapshot): string[] {
 }
 
 /**
- * Renders a report (raw request body or validated) as Markdown. Never throws
- * on malformed input: missing sections are left out.
+ * The facts table as label and value pairs, the caller's own facts last. A
+ * path or a selector keeps its backticks, which are the reader's to render.
  */
-export function toMarkdown(raw: unknown, options: MarkdownOptions = {}): string {
+export function reportFacts(raw: unknown, options: MarkdownOptions = {}): [string, string][] {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   const type = isReportType(r.type) ? r.type : "other";
-  const message = normaliseMessage(r.message) ?? "";
   const context = normaliseContext(r.context);
-  const elements = normaliseElements(r.elements);
-  const breadcrumbs = normaliseBreadcrumbs(r.breadcrumbs);
-  const network = normaliseNetwork(r.network);
-  const perf = normalisePerf(r.perf);
-  const storage = normaliseStorage(r.storage);
   const replay = normaliseReplay(r.replay);
-  const notes = normaliseNotes(r.notes);
   const consoleEntries = normaliseConsole(r.console, {
     maxEntries: options.maxConsoleEntries,
   });
-  const headingLevel = options.headingLevel ?? 2;
-  const maxTitle = options.maxTitleLength ?? 80;
-
-  const firstLine = message.split(/\r?\n/)[0]?.trim() ?? "";
-  let title = firstLine.length > maxTitle ? `${firstLine.slice(0, maxTitle - 1).trimEnd()}…` : firstLine;
-  if (!title) title = TYPE_LABEL[type] ?? "Report";
-  if (options.typeInTitle ?? true) title = `${TYPE_LABEL[type] ?? "Report"}: ${title}`;
-
-  const out: string[] = [];
-  if (headingLevel > 0) out.push(`${"#".repeat(Math.min(headingLevel, 6))} ${title}`, "");
-  if (message) out.push(message, "");
 
   const facts: [string, string][] = [["Type", TYPE_LABEL[type] ?? type]];
   // Directly under the type, because a reader deciding what to do with a
@@ -228,6 +210,39 @@ export function toMarkdown(raw: unknown, options: MarkdownOptions = {}): string 
   for (const [k, v] of Object.entries(options.facts ?? {})) {
     if (v !== undefined && v !== "") facts.push([k, String(v)]);
   }
+  return facts;
+}
+
+/**
+ * Renders a report (raw request body or validated) as Markdown. Never throws
+ * on malformed input: missing sections are left out.
+ */
+export function toMarkdown(raw: unknown, options: MarkdownOptions = {}): string {
+  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const type = isReportType(r.type) ? r.type : "other";
+  const message = normaliseMessage(r.message) ?? "";
+  const elements = normaliseElements(r.elements);
+  const breadcrumbs = normaliseBreadcrumbs(r.breadcrumbs);
+  const network = normaliseNetwork(r.network);
+  const perf = normalisePerf(r.perf);
+  const storage = normaliseStorage(r.storage);
+  const notes = normaliseNotes(r.notes);
+  const consoleEntries = normaliseConsole(r.console, {
+    maxEntries: options.maxConsoleEntries,
+  });
+  const headingLevel = options.headingLevel ?? 2;
+  const maxTitle = options.maxTitleLength ?? 80;
+
+  const firstLine = message.split(/\r?\n/)[0]?.trim() ?? "";
+  let title = firstLine.length > maxTitle ? `${firstLine.slice(0, maxTitle - 1).trimEnd()}…` : firstLine;
+  if (!title) title = TYPE_LABEL[type] ?? "Report";
+  if (options.typeInTitle ?? true) title = `${TYPE_LABEL[type] ?? "Report"}: ${title}`;
+
+  const out: string[] = [];
+  if (headingLevel > 0) out.push(`${"#".repeat(Math.min(headingLevel, 6))} ${title}`, "");
+  if (message) out.push(message, "");
+
+  const facts = reportFacts(raw, options);
   out.push("| | |", "|---|---|");
   for (const [k, v] of facts) out.push(`| ${cell(k)} | ${cell(v)} |`);
   out.push("");

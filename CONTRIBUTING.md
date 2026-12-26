@@ -20,8 +20,8 @@ Node 22 or newer is needed to run the tests (they run the TypeScript source
 directly with `--experimental-strip-types`). Consumers of the package only
 need Node 18.
 
-The reusable `min-node-smoke.yml` workflow builds on Node 22, then packs and
-installs the tarball in a temporary consumer outside the checkout on Node 18.
+The reusable `min-node-smoke.yml` workflow takes the dist CI built on Node 22,
+then packs and installs the tarball in a temporary consumer outside the checkout on Node 18.
 It installs no peers or development dependencies and runs emitted JavaScript
 through every dependency-free public entry (including the type-only Svelte
 adapter), resolves both JSON contracts, and checks `handleReport` rejection,
@@ -30,6 +30,47 @@ peers and are outside this runtime smoke; browser behaviour still needs the
 browser audits. Both CI and the release workflow require this job before
 publishing. To reproduce: `npm run build` on Node 22+, then
 `node scripts/smoke-packed.mjs` on Node 18. No TypeScript loader is used there.
+
+## Packed Express and Fastify consumer
+
+On Node 22 or 24, run exactly:
+
+```bash
+npm ci --ignore-scripts
+npm run build
+npm run smoke:frameworks
+```
+
+`scripts/smoke-frameworks.mjs` packs the build and installs only that tarball
+in a temporary consumer outside the checkout, with optional peers and scripts
+disabled. It links the lockfile-installed development frameworks into that
+consumer; bugbottle is imported through its published exports, without source
+or a TypeScript loader. Express **5.2.1** and Fastify **5.12.6** are pinned dev
+dependencies, never runtime dependencies. CI runs this on Node 22 and 24.
+
+The fixture starts real servers on ephemeral `127.0.0.1` ports. Each request
+has a three-second deadline; child commands have a two-minute deadline.
+Listeners close in `finally`, reports are removed in `finally`, and the parent
+removes the entire consumer (including report storage) even if the child fails.
+It checks normalised UTF-8 messages on disk, exactly one write per accepted
+request, signed whitespace, replay refusal, parsed-object signature refusal
+and its once-per-handler diagnostic, malformed JSON, exact 512-byte parser
+boundaries, receiver limits, and OPTIONS/CORS.
+
+Parser ownership matters: Express `express.json({ limit })` and Fastify's
+default JSON parser reject malformed JSON and oversized bodies **before** the
+adapter runs. The Express fixture's error middleware exposes body-parser's
+`error.type`; Fastify keeps its native error codes. These framework errors do
+not acquire bugbottle's CORS headers. Raw routes use
+`express.raw({ type: "application/json", limit })` or Fastify's
+`addContentTypeParser("application/json", { parseAs: "string" }, ...)`.
+There, bugbottle owns malformed-JSON and receiver-limit errors and adds its
+CORS headers. OPTIONS must be routed to the adapter explicitly and a browser
+preflight carries no JSON content type or body.
+
+Express and Fastify are development dependencies, pinned to the versions the
+documentation names. Neither they nor what they bring along run an install
+script. Look at the advisories and release dates again when you move a pin.
 
 ## React compatibility
 
@@ -50,7 +91,54 @@ Repository development uses React/React DOM 19.3.0 and Node 22+, while the
 dependency-free runtime's Node 18 minimum is checked separately above.
 React 19's root error handlers are a React 19 API, not a React 18 capability.
 
+For the local Workers integration, run `npm run build` then
+`npm run smoke:workers` on Node 22+. It installs a locally packed tarball in an
+isolated consumer, bundles the public server export, and starts and stops
+`workerd` without Node compatibility or Cloudflare credentials. It checks
+storage, malformed JSON, origin authorization and native WebCrypto signatures.
+The [example](examples/workers/) documents the portable import boundary.
+`workerd` is a pinned development dependency. Its install script can download a
+missing binary, so install with `npm ci --ignore-scripts`, as CI does; the binary
+for your platform comes as an optional package.
+
 ## Release gate and recovery
+
+The release script pushes `main` and the version tag together with
+`git push --atomic origin main vX.Y.Z`. A rejected ref or a remote without
+atomic-push support fails the release without updating either remote ref.
+There is no non-atomic fallback. The local release commit and tag remain for
+inspection and recovery; the script does not print `Released` after failure.
+
+After a failed push, fetch and inspect `origin/main` and the remote tag with
+`git ls-remote origin refs/heads/main refs/tags/vX.Y.Z` before retrying. For a
+transient failure with unchanged refs, retry the same atomic push above;
+do not rerun the version-bumping script. If `main` advanced, keep the original
+local commit/tag as recovery state, create a fresh checkout from `origin/main`,
+reapply the intended changes, and prepare a new version with the release script.
+Do not force-push, move an existing version tag, or delete remote refs. If the
+remote lacks atomic support, stop until support is enabled or use an approved
+remote that supports it; never split the push into separate ref updates.
+
+`npm run release -- patch|minor|major|<x.y.z>` first resolves a stable version
+without changing files. It must exceed package.json, every available local
+stable version tag (`vX.Y.Z` or `X.Y.Z`), and every version returned by
+`npm view bugbottle versions --json --prefer-online`. Components are compared
+numerically, including multi-digit components. Fetch release tags before
+preparing a release when working from a shallow or outdated clone.
+Valid registry prereleases are compared by their numeric core: a stable release
+exceeds a prerelease of the same core, but must exceed any higher core first.
+Build metadata does not affect precedence. Malformed versions still stop preflight.
+
+Registry errors, timeouts (30 seconds), missing evidence and invalid responses
+stop before `npm version`, documentation edits, builds, staging or tagging.
+Check npm registry access and retry the same release command; there is no local
+preflight mutation to undo. Do not bypass the lookup or reuse an existing
+version/tag: choose an explicit version above all known releases if an ordinary
+bump is too low. These checks are a snapshot, so publication can still lose a
+race with another release; follow the recovery policy below in that case.
+Preflight fixtures mock registry responses and use temporary local Git repos:
+`node --experimental-strip-types --test tests/release.test.ts` needs no network,
+credentials or publication.
 
 Tag pushes and manual Release runs call the complete reusable `ci.yml` workflow
 at the release commit. Publication waits for all its jobs: both Node versions
@@ -77,6 +165,20 @@ release separately. Gate fixtures run with `node --experimental-strip-types
 ## Before opening a pull request
 
 - `npm run check` is green.
+- Adapter changes also pass `npm run smoke:forms` after the build. It compiles
+  Vue, Svelte and Solid forms in temporary consumers outside the checkout,
+  installs the packed tarball offline with scripts and peer installation
+  disabled, and serves an in-memory receiver on localhost. Chrome and
+  `puppeteer-core` are found through `scripts/chrome.mjs`; CI bounds the command
+  to two minutes. Browser pages, the server and temporary package storage are
+  closed in `finally` blocks, including on assertion failures.
+  The Solid form is compiled with `babel-preset-solid`, a development dependency
+  like Babel itself, both pinned and without install scripts; `overrides` lifts the
+  `parse5` it brings along past a known advisory. The fixture checks
+  that the browser runtime is the one bundled, that the form follows its accessors,
+  the sending, error and sent states, and an owner disposed during a pending send
+  and mounted again. A send already in progress may finish after disposal; the old
+  accessors must stay as they were and the replacement independent.
 - Queue storage changes also pass `npm run smoke:queue-idb` after the build.
   It uses Chrome and `puppeteer-core` through `scripts/chrome.mjs`, without
   downloading a browser, and runs in CI's browser job.
@@ -87,27 +189,30 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   dependency for everyone.
 - The client entry points stayed small. Pack, install the tarball in a scratch
   project without `html-to-image`, and bundle `bugbottle/react` with esbuild.
-  It should build, and the budgets CI enforces are: bare core 1.5 kB gzipped,
-  `bugbottle/react` 6 kB, `bugbottle/ui` 12800 bytes, `bugbottle/annotate` 2048
+  It should build, and the budgets CI enforces are: bare core 1632 bytes gzipped,
+  2560 bytes with `sendReport`, `bugbottle/html-to-image` under 300 bytes with its
+  library split off,
+  `bugbottle/react` 6400 bytes, `bugbottle/ui` 13440 bytes, `bugbottle/annotate` 2048
   bytes, `bugbottle/region` 6144 bytes, `bugbottle/breadcrumbs`
-  1.5 kB, `bugbottle/network` 1330 bytes, `bugbottle/perf` 1536 bytes,
-  `bugbottle/queue` 2112 bytes, `bugbottle/queue-idb` 1024 bytes,
+  1.5 kB, `bugbottle/network` 1408 bytes, `bugbottle/perf` 1536 bytes,
+  `bugbottle/queue` 2304 bytes, `bugbottle/queue-idb` 1024 bytes,
   `bugbottle/triggers` 1300 bytes, `bugbottle/shake` 768 bytes,
   `bugbottle/sign` 512 bytes, `bugbottle/rrweb` 1024 bytes,
   `bugbottle/locales-extra` printed but never budgeted — it is data, about
-  4.7 kB gzipped for all five languages and about 1.1 kB for one of them, and
+  5.4 kB gzipped for all five languages and 1.2 to 1.7 kB for one of them, and
   what matters is that nothing imports it,
-  `bugbottle/vue`, `bugbottle/svelte` and `bugbottle/solid` 1.5 kB each *over* a bundle of
+  `bugbottle/vue`, `bugbottle/svelte` and `bugbottle/solid` 1856 bytes each *over* a bundle of
   `buildReport`/`sendReport`/`captureScreenshot`/`pickElement` (the adapters
-  are small; the core they share is not), `dist/bugbottle.js` 26880 bytes and
-  `dist/bugbottle.slim.js` 23296 bytes (1.1's area and element modes took the
+  are small; the core they share is not), `dist/bugbottle.js` 28608 bytes and
+  `dist/bugbottle.slim.js` 25024 bytes (the current CI limit; they measure
+  28403/24756 bytes with `gzip -c` on Linux, so about 200 and 270 are left). 1.1's area and element modes took the
   panel and both script tags up by about half a kilobyte and one kilobyte
-  respectively, for three buttons and five strings in eight languages). The
+  respectively, for three buttons and five strings in eight languages. The
   panel and the script tag grew with the accessibility pass, and everything
   grew by about 0.45 kB in 0.6 when stack frames and the wider page context
   landed in code every consumer of the core runs. They grew again with the
   picture annotator, and the panel gave most of it back when `annotate` became
-  a function you hand in rather than a boolean: `src/annotate.ts` (1441 bytes)
+  a function you hand in rather than a boolean: `src/annotate.ts` (1441 bytes then, about 1.6 kB now)
   is now in the bundles that ask for it and no others, leaving the panel about
   720 bytes over what it weighed before — its own toolbar, that toolbar's CSS
   and eight English strings, none of which a bundler can drop from a static
@@ -120,7 +225,7 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   core moved 1272 → 1310 bytes for it, which is the two registry reads in
   `buildReport` and nothing else — the observers, the store walk and the cookie
   parse are only ever bundled by an application that imports `bugbottle/perf`.
-  `bugbottle/server` is budgeted at 1024 bytes and measures 583, and 584 with
+  `bugbottle/server` is budgeted at 1024 bytes and measures 654; it was 583, and 584 with
   retention on `fileStore` (#89) — a byte esbuild's choice of identifier
   letters can move on its own, since none of that code reaches this bundle: it
   is a
@@ -166,20 +271,22 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   15.9 kB, and neither shrinks by dropping a recorder. Both files are built by
   the same `scripts/build-iife.mjs` from the same settings, so anything that
   makes one smaller makes the other smaller too.
-- The docs moved with the code: README section and API list, CHANGELOG under
-  Unreleased, `docs/roadmap.md`, and the layout table in CLAUDE.md when a
+- The docs moved with the code: the section and API list in `docs/reference.md`,
+  the README when the quickstart changes, CHANGELOG under
+  Unreleased, `docs/roadmap.md`, and the layout table in AGENTS.md when a
   file is added.
 - Any string a reporter can see goes through `src/locales.ts`, in every
   bundled language. The locale test fails on a missing key. A new control in
   `src/ui/` also has an accessible name, and that name is a locale string too.
 - A change to `src/ui/` keeps `node scripts/a11y-audit.mjs` at zero axe
-  violations, over all ten states — two of which force the Windows High
+  violations, over all eleven states — two of which force the Windows High
   Contrast palette and then measure the picture, since axe cannot see a
   colour the browser threw away, and one of which asks for
   `prefers-reduced-motion: reduce` and then reads the computed durations back
-  out of the shadow root, since axe has no rule for motion — and a change to
+  out of the shadow root, since axe has no rule for motion, and one of which is a
+  phone, where fields under 16px and controls under 44px fail — and a change to
   `site/` keeps
-  `node scripts/a11y-site.mjs` at zero over its thirty page-and-scheme runs, two
+  `node scripts/a11y-site.mjs` at zero over its forty-two page-and-scheme runs, two
   of which are the same reduced-motion check on the pages —
   a console message counts there too. A change to `src/annotate.ts` also keeps
   `node scripts/annotate-smoke.mjs` green, which is the only place the blur is
@@ -188,42 +295,55 @@ release separately. Gate fixtures run with `node --experimental-strip-types
   `browser` job runs them on every push and pull request, so a violation is
   caught whether or not anybody remembered. Run them by hand to see a failure
   before CI does.
-- A new or changed sink has a row in the table at the top of the README's
+- A new or changed sink has a row in the table at the top of the reference's
   "Sending it somewhere" — what you need, whether the picture travels or is
   linked, whether a self-hosted instance works, what one report becomes, and
   what a server bundle importing only that sink weighs. `tests/exports.test.ts`
   fails when a sink has no row or a row names an export that does not exist,
-  but it cannot check that the sizes are still true: run
-  `node scripts/measure-sinks.mjs` after `npm run build` and paste the numbers,
-  moving the date on the line under the table. That script packs the package,
-  installs the tarball and bundles one entry per sink with the pinned esbuild,
-  so it wants the network and about a minute; it is not part of
-  `npm run check` for that reason.
+  and `npm run check:sizes` when the size is off.
+- A size in the README or the documentation is a claim in `scripts/sizes.mjs`,
+  so it is checked against the build. After `npm run build`,
+  `npm run check:sizes -- --write` puts the measured numbers in. It needs the
+  `gzip` program on the PATH, and so does `npm run check`; on Windows, run them
+  from Git Bash. The two landing pages are not covered.
 - `CHANGELOG.md` has a line under *Unreleased*.
 
 ## What CI runs
 
-`.github/workflows/ci.yml` requires these checks for a pull request:
+`.github/workflows/ci.yml` requires these checks for a pull request. A new push
+to the pull request cancels the run it replaces.
+
+- **Build** — `npm run build` and `npm run build:docs`, once. The other jobs that
+  need `dist/` or the generated site download them from here.
 
 - **Minimum Node consumer** — the isolated Node 18 tarball smoke described above,
   also required by the release workflow before publishing.
 
 - **Packed React 18 and 19 StrictMode consumers** — mounted forms and strict
   TypeScript consumers against isolated tarball installs, as described above.
+- **Packed Express and Fastify consumers** — `npm run smoke:frameworks` on Node
+  22 and 24, as described above.
 
-- **Node 22 / Node 24** — `npm run typecheck`, `npm test`, `npm run build`,
-  `npm run build:docs`, `npm run check:dist` (the committed `dist/` is both
-  current and complete), and `npm pack --dry-run`.
-- **Bundles without html-to-image** — packs the tarball, installs it in a
+- **Node 22 / Node 24** — `npm run typecheck` and `npm test`, with
+  `FUZZ_ITERATIONS=2000`. The fuzz test runs 200 without it.
+- **Bundles without html-to-image** — lints the OpenAPI document, runs
+  `npm run check:sizes`, `npm run check:dist` (the committed `dist/` is both
+  current and complete) and `npm pack --dry-run`, then packs the tarball,
+  installs it in a
   scratch project that has no `html-to-image`, bundles every entry point with
   esbuild and weighs each against its budget, and greps the server bundle for
   DOM globals.
-- **Browser audits** — builds, generates the site, then runs `npm run a11y`
-  (axe over the panel's ten states and the site's thirty page-and-scheme
+- **Browser audits** — five jobs, the panel, three parts of the site
+  (`node scripts/a11y-site.mjs --shard 1/3`) and the landing pages' first screen
+  (`node scripts/landing-check.mjs`), that together run `npm run a11y`
+  (axe over the panel's eleven states and the site's forty-two page-and-scheme
   runs, with the real security headers served, plus the reduced-motion duration
-  check on both) and `npm run smoke:annotate`
+  check on both, then the install command, the hero's button and the 44x44
+  targets on both landing pages) and `npm run smoke:annotate`
   (the blur destroyed the pixels it covered), plus `npm run smoke:region`
-  (scrolled area and element PNG pixels at DPR 1 and 2), in the Chrome shipped
+  (scrolled area and element PNG pixels at DPR 1 and 2) and `npm run smoke:csp`
+  (the panel and the overlay styled under a policy without `'unsafe-inline'`),
+  in the Chrome shipped
   with the runner image. `puppeteer-core` is installed globally there and downloads no browser;
   `scripts/chrome.mjs` finds the executable through `CHROME_BIN`, `CHROME_PATH`
   or the usual paths, which is the same lookup a local run uses. The axe

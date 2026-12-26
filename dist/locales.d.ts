@@ -94,6 +94,12 @@ export type UiTexts = {
     shotElement?: string;
     /** Shown on the overlay while the reporter drags an area, and read out. */
     areaInstructions?: string;
+    /** While the picture is being taken; on the send button too when Send waits for it. */
+    capturing?: string;
+    /** Added to the confirmation when the picture that was asked for is missing. */
+    withoutScreenshot?: string;
+    /** Instead of `sendFailed` when the device is offline and there is no queue. */
+    offline?: string;
     attached: string;
     remove: string;
     /** Accessible name of one remove button. `{element}` is the element itself. */

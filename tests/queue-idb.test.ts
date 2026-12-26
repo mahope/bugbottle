@@ -30,6 +30,7 @@ type FakeRequest = {
 
 function fakeIndexedDB(options: { quota?: number } = {}) {
   const stores = new Map<string, Map<unknown, unknown>>();
+  const databases = new Map<string, { version: number; stores: typeof stores }>();
   /** How many bytes the whole database may hold. Refused writes abort the tx. */
   const quota = options.quota ?? Infinity;
   /** Transactions run one at a time, in the order they were opened. */
@@ -54,7 +55,7 @@ function fakeIndexedDB(options: { quota?: number } = {}) {
     return bytes;
   };
 
-  function transaction(name: string, _mode: string) {
+  function transaction(stores: Map<string, Map<unknown, unknown>>, name: string, _mode: string) {
     transactions += 1;
     const store = stores.get(name);
     if (!store) throw new Error(`No object store named ${name}`);
@@ -127,6 +128,8 @@ function fakeIndexedDB(options: { quota?: number } = {}) {
 
   /** Every connection handed out, so a test can act on the live one. */
   type FakeDatabase = {
+    version: number;
+    databaseName: string;
     onversionchange: (() => void) | null;
     closed: boolean;
     close: () => void;
@@ -137,27 +140,53 @@ function fakeIndexedDB(options: { quota?: number } = {}) {
   const connections: FakeDatabase[] = [];
 
   const factory = {
-    open(_name: string, _version: number) {
+    open(databaseName: string, version?: number) {
+      let schema = databases.get(databaseName);
+      if (!schema) {
+        schema = { version: 0, stores: databases.size === 0 ? stores : new Map() };
+        databases.set(databaseName, schema);
+      }
+      const current = schema;
       const req = request() as FakeRequest & { result: unknown };
       const db: FakeDatabase = {
+        version: 0,
+        databaseName,
         onversionchange: null,
         closed: false,
         close() {
           db.closed = true;
         },
-        objectStoreNames: { contains: (name: string) => stores.has(name) },
-        createObjectStore: (name: string) => void stores.set(name, new Map()),
+        objectStoreNames: { contains: (name: string) => current.stores.has(name) },
+        createObjectStore: (name: string) => void current.stores.set(name, new Map()),
         transaction(name: string, mode: string) {
           // What a real connection does once it is closed, and the reason a
           // page that ignores `versionchange` goes memory-only for good.
           if (db.closed) throw new Error("InvalidStateError: the database is closed");
-          return transaction(name, mode);
+          return transaction(current.stores, name, mode);
         },
       };
       connections.push(db);
       req.result = db;
       queueMicrotask(() => {
-        req.onupgradeneeded?.();
+        const requested = version ?? (current.version || 1);
+        if (requested < current.version) {
+          req.error = new DOMException("Older version", "VersionError");
+          req.onerror?.();
+          return;
+        }
+        if (requested > current.version) {
+          for (const connection of connections) {
+            if (connection.version > 0 && connection !== db &&
+                connection.databaseName === databaseName && !connection.closed) {
+              connection.onversionchange?.();
+              assert.ok(connection.closed, "upgrade waits for existing connections to close");
+            }
+          }
+          current.version = requested;
+          db.version = requested;
+          req.onupgradeneeded?.();
+        }
+        db.version = current.version;
         req.onsuccess?.();
       });
       return req;
@@ -273,7 +302,7 @@ test("two tabs on one database do not deliver the same report twice", async () =
   globals["indexedDB"] = factory;
 
   // One report already waiting, exactly as a reload would find it.
-  stores.set(STORE, new Map([[KEY, [{ id: "r1", at: Date.now(), body: report("only once") }]]]));
+  stores.set(STORE, new Map([[KEY, [{ endpoint: "/api/feedback", id: "r1", at: Date.now(), body: report("only once") }]]]));
 
   const first = fakeFetch(200);
   const second = fakeFetch(200);
@@ -393,4 +422,58 @@ test("a connection another tab forces closed is reopened on the next write", asy
     ["before the upgrade", "after the upgrade"],
     "nothing was lost across the reopen",
   );
+});
+
+test("distinct stores upgrade one database and retain independent reports", async () => {
+  const { factory, connections } = fakeIndexedDB();
+  globals["indexedDB"] = factory;
+  const a = createIdbStorage({ storeName: "a" });
+  const b = createIdbStorage({ storeName: "b" });
+  const row = (id: string) => ({ id, at: 1, body: report(id) });
+  await a.update(() => [row("a")]);
+  await b.update(() => [row("b")]);
+  assert.equal(connections[0]?.closed, true);
+  await a.update(items => [...items, row("a2")]);
+  for (const name of ["a", "b"]) {
+    const reopened = createIdbStorage({ storeName: name });
+    assert.deepEqual((await reopened.update(items => items)).map(item => item.id),
+      name === "a" ? ["a", "a2"] : ["b"]);
+  }
+});
+
+
+test("equal store names in different databases keep separate queues", async () => {
+  const { factory } = fakeIndexedDB();
+  globals["indexedDB"] = factory;
+  const a = createIdbStorage({ databaseName: "a" });
+  const b = createIdbStorage({ databaseName: "b" });
+  await a.update(() => [{ id: "a", at: 1, body: report("a") }]);
+  assert.deepEqual(await b.update(items => items), []);
+  assert.equal((await a.update(items => items))[0]?.id, "a");
+});
+
+test("different endpoints sharing IndexedDB cannot send, clear or evict each other's reports", async () => {
+  const { factory, idle } = fakeIndexedDB();
+  globals["indexedDB"] = factory;
+  const a = makeQueue({ endpoint: "/receiver-a", storage: createIdbStorage() });
+  a.enqueue(report("a"));
+  await idle();
+  a.destroy();
+  const receiver = fakeFetch(200);
+  const b = makeQueue({ endpoint: "/receiver-b", storage: createIdbStorage(), maxEntries: 1,
+    fetch: receiver.fetch });
+  await b.flush();
+  assert.equal(receiver.calls.length, 0);
+  b.enqueue(report("b-old"));
+  b.enqueue(report("b-new"));
+  await idle();
+  await b.flush();
+  assert.deepEqual(receiver.calls.map((call) => call.body.message), ["b-new"]);
+  b.enqueue(report("clear b"));
+  b.clear();
+  await idle();
+  const recovered = fakeFetch(200);
+  const reload = makeQueue({ endpoint: "/receiver-a", storage: createIdbStorage(), fetch: recovered.fetch });
+  await reload.flush();
+  assert.deepEqual(recovered.calls.map((call) => call.body.message), ["a"]);
 });

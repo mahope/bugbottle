@@ -5,24 +5,87 @@ Short version. The reasoning is in `research-features.md` and
 
 Guiding rule, borrowed from Sentry: every addition is a tree-shakeable module
 you import, never a boolean flag in the core. CI enforces the budgets: the
-bare core under 1.5 kB gzipped, `bugbottle/react` under 6 kB, `bugbottle/ui`
-under 12.5 kB, `bugbottle/annotate` under 2 kB, `bugbottle/region` under 6 kB, `bugbottle/breadcrumbs` under
+bare core under 1.5 kB gzipped and 2.5 kB with `sendReport`, `bugbottle/html-to-image`
+under 300 bytes before its first capture, `bugbottle/react` under 6272 bytes, `bugbottle/ui`
+under 13440 bytes, `bugbottle/annotate` under 2 kB, `bugbottle/region` under 6 kB, `bugbottle/breadcrumbs` under
 1.5 kB, `bugbottle/network` under 1.3 kB, `bugbottle/queue` under 2112 bytes,
 `bugbottle/queue-idb` under 1024 bytes,
 `bugbottle/perf` under 1.5 kB, `bugbottle/triggers` under 1.3 kB,
 `bugbottle/vue`, `bugbottle/svelte` and `bugbottle/solid` under 1.5 kB each
 over the shared core, `bugbottle/sign` under 512 bytes, `bugbottle/shake` under
 768 bytes, `bugbottle/rrweb` under 1024 bytes, the script-tag build under
-26880 bytes and its slim twin under 23296. The core budget was 1 kB until 0.6, when stack
+28160 bytes and its slim twin under 24704. The core budget was 1 kB until 0.6, when stack
 frames and the wider context added about 0.45 kB that every consumer pays for.
 
 ## Already shipped
 
+**Unreleased** — a local Workers example and packed-package smoke execute the
+receiver and native WebCrypto signatures without Node compatibility (#146).
+
+**Unreleased** — packed-consumer localhost Express and Fastify adapter coverage
+for persistence, signatures, parser limits and OPTIONS/CORS (#155).
+
+**Unreleased** — queued delivery resumes automatically after abandoned claims
+expire, without blocking unclaimed reports. Clear and destroy cancel the wake-up;
+localStorage claims remain best-effort leases rather than exactly-once delivery (#184).
+
+**Unreleased** — console teardown preserves later host wrappers and keeps
+retained recorder wrappers inert across recording sessions (#193).
+
+**Unreleased** — console argument conversion tolerates throwing getters,
+conversion hooks and revoked proxies; recorder failures preserve the original
+console call (#194).
+
+**Unreleased** — stale whole-page captures cannot change a reset, opted-out or
+destroyed form, a newer attachment or submission status; a picture still rendering
+when an attempt fails is kept for the next one (#134).
+
+**Unreleased** — distinct IndexedDB queue stores can share a database (#206).
+A missing configured `storeName` upgrades the current database version without
+removing existing stores or reports. Existing queue connections close for the
+upgrade and reopen on their next write. Real Chrome smoke coverage checks open
+connections, concurrent store creators and persistence across page reloads.
+
+**Unreleased** — the landing pages put install, star, the WordPress plugin and
+the Marketplace action on the first screen, and their version, date and script
+tag are held to `package.json` and the changelog by a test (#247);
+the screenshot library is downloaded on the first capture, and
+the sizes in the README and the documentation are checked against the build (#244).
+
+**Unreleased** — the panel's Send waits for a screenshot that is still being
+taken and says when a report goes without one, says when the device is offline,
+suits a finger and iOS on a phone, and takes its dark accent from the host (#242).
+
+**Unreleased** — safe server defaults (#243). `fileStore` takes `maxTotalBytes`,
+500 MB unless told otherwise, and deletes the oldest reports over it; the
+receiving snippets set a rate limit. A directory already over 500 MB is kept and
+warned about until `maxTotalBytes` is set, and the inbox example refuses to
+start on a limit that is not a number (#253).
+
+**Unreleased** — the panel and the area overlay are styled under a
+Content-Security-Policy without `'unsafe-inline'`, checked in a real Chrome (#241).
+
+**Unreleased** — the README is a quickstart of about 8 kB and the reference
+lives in `docs/reference.md`, the source of bugbottle.dev/docs, which takes
+about 400 kB off the unpacked npm package. Every link on the site and from the
+README into it is followed by a test (#240).
+
+**Unreleased** — the project is actively maintained again after the pause in
+November, and bugbottle.dev has a privacy policy and terms in English and
+Danish.
+
+**Unreleased** — send failure observers have a separate one-second completion
+budget, retaining the original delivery error even when persistence hangs (#187).
+**Unreleased** — file-store entry snapshots isolate caller mutations from
+lookup, deletion and retention (#185).
 **Unreleased** — packed React 18.3.1 and 19.3.0 consumers check StrictMode
 forms, pending-delivery cleanup, remount and matching TypeScript types (#156).
 
 **Unreleased** — form reset and destroy detach pending submissions while
 preserving original delivery and queue ownership; Svelte adapter coverage (#133).
+
+**Unreleased** — report mails as a designed HTML layout with a text version,
+one template shared by the Resend and SMTP sinks (#246).
 
 **Unreleased** — overlapping headless form submissions share one delivery
 attempt and result, preventing duplicate sends and queue entries (#132).
@@ -120,7 +183,9 @@ rolling replay buffer over the application's own rrweb `record` — an adapter,
 not a recorder, with rrweb neither imported nor depended on. A full snapshot
 every ten seconds is what makes the buffer trimmable, since a replay can only
 be cut at a checkout; whole checkout groups are dropped, oldest first, when
-they fall outside the window and again over `maxBytes`. `maskAllInputs` is on
+they fall outside the window and again over `maxBytes`. An oversized newest
+group is released, and dependent events are discarded until a fresh full
+snapshot restores capture (#175). `maskAllInputs` is on
 by default and the screenshot markers map onto rrweb's own selectors, because
 the scrubber cannot walk somebody else's event format. `normaliseReplay` and a
 1 MB ceiling on the server, `replay: "keep" | "drop"` on `handleReport`, one
@@ -147,7 +212,8 @@ the script tag, and `ui.openedByError` in all eight locales. `BugReportBoundary`
 and React 19's `createRootErrorHandlers` in `bugbottle/react`. And the shared
 `fingerprint(report)`, which `handleReport` uses for `dedupe: { windowMs }` —
 a repeat answers 200 `{ id, duplicate: true }` without storing or delivering it
-twice.
+twice. Equal reports that arrive together in one process share one attempt since
+#164.
 
 **0.6** — `bugbottle/vue` (`useBugReport`, a composable over refs),
 `bugbottle/svelte` (`createBugReport`, a readable store plus the actions) and
@@ -226,7 +292,7 @@ so the confirmation reached sighted reporters and no screen reader.
 requests are seams rather than a `Map` in one process, and a fleet behind a
 load balancer answers as one endpoint. `hit(key, windowMs)` for the limit,
 `get`/`set(key, entry, expiresAt)` for the dedupe, sync or async, no dependency
-and nothing bundled — the README shows a Redis-shaped example of each under
+and nothing bundled — the documentation shows a Redis-shaped example of each under
 *Running more than one instance*. Both fail open, where the replay store fails
 closed: an honest report is never refused because a shared store blinked.
 
@@ -332,6 +398,8 @@ leaves a Next.js application: the `error.tsx` fallback, `global-error.tsx`, the
 React hook in a client component, the script tag for an application that does
 not bundle, and a route handler receiving it, plus the `error.digest` a Server
 Component error arrives with. Angular, Nuxt and Astro follow the same shape.
+The page also covers the Pages Router: what `Abort fetching component for route`
+means, and how a cancelled navigation is kept out of the reports (#237).
 Nothing in the package changed.
 
 **Unreleased** — `teamsSink`, the tenth sink and the third chat one, over a
@@ -351,7 +419,9 @@ HTTP API (#81). Email meant Resend, which meant an account and a verified
 domain; most self-hosters already have an SMTP account and no reason to get
 another one. So it speaks SMTP itself on `node:net` and `node:tls`: EHLO,
 STARTTLS when the server offers it, AUTH PLAIN or LOGIN, one message, QUIT,
-with a deadline on every phase. The message is RFC 5322 with folded headers,
+with a deadline on every phase. Receiver context cancellation also closes the
+transport during connect, STARTTLS and command/message waits (#166); once DATA
+is accepted, cancellation cannot recall delivery. The message is RFC 5322 with folded headers,
 dot-stuffing and a `multipart/alternative` of the report as text and as
 Markdown; the `Reply-To` comes from the `contact` line as it does for Resend.
 AUTH over an unencrypted connection is refused unless `allowInsecureAuth` says
@@ -521,7 +591,7 @@ bites. No SDK dependency.
 - ~~**The API audit and the freeze** (#62, #97).~~ Done, unreleased. The whole
   public surface is read and written up in `docs/api-audit-1.0.md` — the export
   table half of it now generated from the build by `node scripts/api-table.mjs`
-  — and the naming rules it settled are in CLAUDE.md's Conventions, where they
+  — and the naming rules it settled are in AGENTS.md's Conventions, where they
   are the API contract rather than a style preference from 1.0 on. 0.9 added
   the settled names beside the old ones; 1.0 removed the old ones:
   - #63 `SendOptions.onFailure`, #64 `QueueOptions.maxItems`, #65 the thirteen

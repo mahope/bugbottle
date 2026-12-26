@@ -48,11 +48,21 @@ export function createAnnotator(canvas, dataUrl, options = {}) {
     let image = null;
     const shapes = [];
     let drawing = null;
+    // The pointer that began `drawing`. Any other one is ignored until it is done.
+    let owner = 0;
     if (!canvas.hasAttribute("tabindex"))
         canvas.tabIndex = 0;
+    // The decode in flight, and the way to settle `ready` early. Both are cleared
+    // once they have been used, so `destroy()` only touches what is still pending.
+    let decoding = null;
+    let abandon = null;
     const ready = new Promise((resolve, reject) => {
+        abandon = reject;
         const img = new Image();
+        decoding = img;
         img.onload = () => {
+            decoding = null;
+            abandon = null;
             image = img;
             canvas.width = img.naturalWidth || img.width;
             canvas.height = img.naturalHeight || img.height;
@@ -61,9 +71,17 @@ export function createAnnotator(canvas, dataUrl, options = {}) {
         };
         // A picture that will not decode is not the reporter's problem to solve;
         // the caller decides whether to say so or to drop the editor entirely.
-        img.onerror = () => reject(new Error("the screenshot could not be loaded"));
+        img.onerror = () => {
+            decoding = null;
+            abandon = null;
+            reject(new Error("the screenshot could not be loaded"));
+        };
         img.src = dataUrl;
     });
+    // A caller that destroys the editor first may never await `ready`, and a
+    // rejection nobody handles is reported as an error. Awaiting callers still
+    // see the rejection through their own `await`.
+    ready.catch(() => { });
     /** Replaces the region with the average colour of each block in it. */
     function pixelate(x, y, w, h) {
         // Both edges are rounded outwards and then clamped, rather than the origin
@@ -135,6 +153,7 @@ export function createAnnotator(canvas, dataUrl, options = {}) {
     function redraw() {
         if (!image)
             return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
         for (const shape of shapes)
             paint(shape);
@@ -149,9 +168,19 @@ export function createAnnotator(canvas, dataUrl, options = {}) {
             y: (event.clientY - box.top) * (canvas.height / (box.height || canvas.height || 1)),
         };
     }
+    /** Ends the drag and lets its pointer go. What becomes of the shape is the caller's. */
+    function endDrag() {
+        const shape = drawing;
+        drawing = null;
+        if (shape && canvas.hasPointerCapture?.(owner))
+            canvas.releasePointerCapture(owner);
+        return shape;
+    }
     const onDown = (event) => {
-        if (drawing)
+        // Button 0 is a finger, a pen tip and the main mouse button alike.
+        if (drawing || event.button)
             return;
+        owner = event.pointerId;
         const p = at(event);
         drawing = { tool, x: p.x, y: p.y, w: 0, h: 0 };
         // A drag on a canvas is otherwise a text selection or a scroll gesture.
@@ -160,16 +189,17 @@ export function createAnnotator(canvas, dataUrl, options = {}) {
         canvas.focus();
     };
     const onMove = (event) => {
-        if (!drawing)
+        if (!drawing || event.pointerId !== owner)
             return;
         const p = at(event);
         drawing.w = p.x - drawing.x;
         drawing.h = p.y - drawing.y;
         redraw();
     };
-    const onUp = () => {
-        const shape = drawing;
-        drawing = null;
+    const onUp = (event) => {
+        if (event.pointerId !== owner)
+            return;
+        const shape = endDrag();
         if (!shape)
             return;
         if (Math.abs(shape.w) < MIN_DRAG && Math.abs(shape.h) < MIN_DRAG) {
@@ -180,14 +210,20 @@ export function createAnnotator(canvas, dataUrl, options = {}) {
         redraw();
         options.onChange?.(shapes.length);
     };
+    // The browser took the pointer away, so nobody decided where the shape ends.
+    // `lostpointercapture` also follows every ordinary release, with nothing left
+    // to drop by then.
+    const onCancel = (event) => {
+        if (event.pointerId === owner && endDrag())
+            redraw();
+    };
     const onKey = (event) => {
         if (event.key === "Escape") {
             // Only a shape in progress is cancelled here. With nothing being drawn
             // the key belongs to whatever the canvas is inside — the panel closes on
             // it — so it is left to travel.
-            if (!drawing)
+            if (!endDrag())
                 return;
-            drawing = null;
             redraw();
             event.stopPropagation();
             event.preventDefault();
@@ -209,7 +245,8 @@ export function createAnnotator(canvas, dataUrl, options = {}) {
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointermove", onMove);
     canvas.addEventListener("pointerup", onUp);
-    canvas.addEventListener("pointercancel", onUp);
+    canvas.addEventListener("pointercancel", onCancel);
+    canvas.addEventListener("lostpointercapture", onCancel);
     canvas.addEventListener("keydown", onKey);
     return {
         ready,
@@ -220,7 +257,7 @@ export function createAnnotator(canvas, dataUrl, options = {}) {
         undo,
         clear() {
             shapes.length = 0;
-            drawing = null;
+            endDrag();
             redraw();
             options.onChange?.(0);
         },
@@ -230,8 +267,20 @@ export function createAnnotator(canvas, dataUrl, options = {}) {
             canvas.removeEventListener("pointerdown", onDown);
             canvas.removeEventListener("pointermove", onMove);
             canvas.removeEventListener("pointerup", onUp);
-            canvas.removeEventListener("pointercancel", onUp);
+            canvas.removeEventListener("pointercancel", onCancel);
+            canvas.removeEventListener("lostpointercapture", onCancel);
             canvas.removeEventListener("keydown", onKey);
+            if (endDrag())
+                redraw();
+            // A decode still in flight would otherwise resize the canvas and paint
+            // over whatever is on it by then — possibly another annotator's picture.
+            if (decoding) {
+                decoding.onload = null;
+                decoding.onerror = null;
+                decoding = null;
+            }
+            abandon?.(new Error("the annotator was destroyed before the screenshot loaded"));
+            abandon = null;
         },
     };
 }

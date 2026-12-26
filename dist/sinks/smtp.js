@@ -27,8 +27,8 @@
 import { connect as netConnect } from "node:net";
 import { connect as tlsConnect } from "node:tls";
 import { looksLikeEmail, normaliseContact } from "../report-core.js";
-import { toMarkdown } from "../markdown.js";
 import { en } from "../locales.js";
+import { renderReportEmail } from "./email.js";
 import { SinkError } from "./error.js";
 import { resolveUrl } from "./chat.js";
 /** How long any single phase may take before the connection is given up on. */
@@ -293,29 +293,21 @@ function bareAddress(address) {
     const angled = /<([^>]*)>/.exec(address);
     return headerSafe(angled?.[1] ?? address);
 }
-/** The first heading of a rendered report, without the type prefix. */
-function titleOf(report, options) {
-    const heading = toMarkdown(report, {
-        ...options,
-        typeInTitle: false,
-        headingLevel: 2,
-        screenshotUrl: undefined,
-    }).split(/\r?\n/)[0] ?? "";
-    return heading.replace(/^#{1,6}\s*/, "").trim();
-}
 /**
  * The RFC 5322 message: headers, then a `multipart/alternative` of the report
- * as text and the same report labelled as Markdown.
+ * as text, the same report labelled as Markdown, and the HTML when there is one.
  *
- * The two parts carry nearly the same bytes, which is the point — a mail
- * client shows the plain one and a tool that fetches the mail back out gets
- * the Markdown with its table syntax intact and no intro line in front of it.
+ * The first two carry nearly the same bytes, which is the point — a client
+ * without HTML shows the plain one and a tool that fetches the mail back out
+ * gets the Markdown with its table syntax intact and no intro line in front of
+ * it. The HTML is last because RFC 2046 §5.1.4 puts the preferred part there.
  */
 export function buildMessage(input) {
     const id = input.id ?? messageId(domainOf(bareAddress(input.from)));
     const boundary = `=_bugbottle_${id.replace(/[^a-z0-9]/gi, "").slice(0, 24)}`;
     const plain = encodePart(`${input.intro}\n\n${input.markdown}`);
     const markdown = encodePart(input.markdown);
+    const html = input.html === undefined ? undefined : encodePart(input.html);
     const headers = [
         foldHeader("From", input.from),
         foldHeader("To", input.to.join(", ")),
@@ -340,6 +332,15 @@ export function buildMessage(input) {
         `Content-Transfer-Encoding: ${markdown.encoding}`,
         "",
         markdown.body,
+        ...(html
+            ? [
+                `--${boundary}`,
+                'Content-Type: text/html; charset="utf-8"',
+                `Content-Transfer-Encoding: ${html.encoding}`,
+                "",
+                html.body,
+            ]
+            : []),
         `--${boundary}--`,
         "",
     ].join("\r\n");
@@ -389,10 +390,11 @@ function takeReply(buffer) {
  * it — the raw connection becomes the transport under a `TLSSocket`, and every
  * listener has to move across with it or the first encrypted byte is lost.
  */
-function createSession(socket, timeoutMs) {
+function createSession(socket, timeoutMs, signal) {
     let current = socket;
     let buffer = "";
     let failure;
+    let interrupt;
     let waiting;
     const onData = (chunk) => {
         buffer += chunk.toString("utf8");
@@ -423,6 +425,7 @@ function createSession(socket, timeoutMs) {
         const settle = waiting;
         waiting = undefined;
         settle?.reject(error);
+        interrupt?.(error);
     }
     function listen(next) {
         next.on("data", onData);
@@ -434,7 +437,15 @@ function createSession(socket, timeoutMs) {
         previous.off("error", onError);
         previous.off("close", onClose);
     }
+    const onAbort = () => {
+        fail(localError("The SMTP delivery was aborted"));
+        current.destroy();
+        socket.destroy();
+    };
     listen(current);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    if (signal?.aborted)
+        onAbort();
     /** Waits for one reply, on this phase's deadline. */
     function read(phase) {
         if (failure)
@@ -468,17 +479,19 @@ function createSession(socket, timeoutMs) {
         if (failure)
             return Promise.reject(failure);
         return new Promise((resolve, reject) => {
-            const timer = setTimeout(() => {
-                fail(localError(`The SMTP server did not read ${phase} within ${timeoutMs} ms`));
-                reject(failure);
-            }, timeoutMs);
-            current.write(text, (error) => {
+            const finish = (error) => {
                 clearTimeout(timer);
+                interrupt = undefined;
                 if (error)
                     reject(error);
                 else
                     resolve();
-            });
+            };
+            const timer = setTimeout(() => {
+                fail(localError(`The SMTP server did not read ${phase} within ${timeoutMs} ms`));
+            }, timeoutMs);
+            interrupt = finish;
+            current.write(text, (error) => finish(failure ?? error));
         });
     }
     /** Sends a command and reads the reply it is answered with. */
@@ -488,55 +501,90 @@ function createSession(socket, timeoutMs) {
     }
     /** Puts TLS over the connection, keeping the reply reader attached. */
     async function upgrade(host, options) {
+        if (failure)
+            throw failure;
         unlisten(current);
-        const upgraded = await new Promise((resolve, reject) => {
+        const tlsSocket = tlsConnect({ servername: host, ...options, socket: current });
+        current = tlsSocket;
+        listen(current);
+        await new Promise((resolve, reject) => {
+            const finish = (error) => {
+                clearTimeout(timer);
+                tlsSocket.off("secureConnect", onSecure);
+                interrupt = undefined;
+                if (error)
+                    reject(error);
+                else
+                    resolve();
+            };
+            const onSecure = () => finish();
             const timer = setTimeout(() => {
-                reject(localError(`The TLS handshake did not finish within ${timeoutMs} ms`));
+                fail(localError(`The TLS handshake did not finish within ${timeoutMs} ms`));
             }, timeoutMs);
-            const tlsSocket = tlsConnect({ servername: host, ...options, socket: current }, () => {
-                clearTimeout(timer);
-                resolve(tlsSocket);
-            });
-            tlsSocket.once("error", (error) => {
-                clearTimeout(timer);
-                reject(localError(`The TLS handshake failed: ${error.message}`));
-            });
+            interrupt = finish;
+            tlsSocket.once("secureConnect", onSecure);
         });
-        current = upgraded;
         session.secure = true;
         // Whatever the server said before the handshake is not part of the
         // encrypted session, and RFC 3207 says to discard it.
         buffer = "";
-        listen(current);
     }
     function close() {
-        unlisten(current);
+        signal?.removeEventListener("abort", onAbort);
+        current.off("data", onData);
+        // Keep the error handler until destroy has finished emitting socket events.
+        if (current.closed)
+            unlisten(current);
+        else
+            current.once("close", () => unlisten(current));
         current.destroy();
+        socket.destroy();
     }
     /** Whether AUTH may travel: true once the transport is encrypted. */
     const session = { secure: false, read, write, command, upgrade, close };
     return session;
 }
 /** Opens the socket, with the same deadline every other phase gets. */
-function open(host, port, secure, timeoutMs, tlsOptions) {
+function open(host, port, secure, timeoutMs, tlsOptions, signal) {
+    if (signal?.aborted)
+        return Promise.reject(localError("The SMTP delivery was aborted"));
     return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
+        const cleanup = () => {
+            clearTimeout(timer);
+            signal?.removeEventListener("abort", onAbort);
+            socket.off(secure ? "secureConnect" : "connect", done);
+        };
+        const fail = (error) => {
+            cleanup();
             socket.destroy();
-            reject(localError(`The SMTP connection to ${host}:${port} timed out after ${timeoutMs} ms`));
+            reject(error);
+        };
+        const timer = setTimeout(() => {
+            fail(localError(`The SMTP connection to ${host}:${port} timed out after ${timeoutMs} ms`));
         }, timeoutMs);
         const done = () => {
-            clearTimeout(timer);
+            cleanup();
             socket.off("error", onError);
+            socket.off("close", onClose);
             resolve(socket);
         };
         const onError = (error) => {
-            clearTimeout(timer);
-            reject(localError(`The SMTP connection to ${host}:${port} failed: ${error.message}`));
+            fail(localError(`The SMTP connection to ${host}:${port} failed: ${error.message}`));
         };
+        const onClose = () => {
+            cleanup();
+            socket.off("error", onError);
+            reject(localError("The SMTP server closed the connection"));
+        };
+        const onAbort = () => fail(localError("The SMTP delivery was aborted"));
         const socket = secure
             ? tlsConnect({ host, port, servername: host, ...tlsOptions }, done)
             : netConnect({ host, port }, done);
-        socket.once("error", onError);
+        socket.on("error", onError);
+        socket.once("close", onClose);
+        signal?.addEventListener("abort", onAbort, { once: true });
+        if (signal?.aborted)
+            onAbort();
     });
 }
 /** The capability names an EHLO reply advertised, upper-cased. */
@@ -593,7 +641,8 @@ async function authenticate(session, user, pass, offered) {
  * connection that is not encrypted.
  */
 export async function sendReportSmtp(report, options, ctx = {}) {
-    const locale = options.locale ?? en;
+    if (ctx.signal?.aborted)
+        throw localError("The SMTP delivery was aborted");
     const secure = options.secure ?? (options.port ?? DEFAULT_SMTP_PORT) === SMTP_TLS_PORT;
     const port = options.port ?? (secure ? SMTP_TLS_PORT : DEFAULT_SMTP_PORT);
     const timeoutMs = options.timeoutMs ?? DEFAULT_SMTP_TIMEOUT_MS;
@@ -609,9 +658,11 @@ export async function sendReportSmtp(report, options, ctx = {}) {
         ...options.markdown,
         ...(screenshotUrl ? { screenshotUrl } : {}),
     };
-    const markdown = toMarkdown(report, markdownOptions);
-    const subject = options.subject ??
-        locale.email.subject.replace("{title}", () => titleOf(report, markdownOptions));
+    const mail = renderReportEmail(report, {
+        locale: options.locale ?? en,
+        markdown: markdownOptions,
+        subject: options.subject,
+    });
     // The same rule as the Resend sink: a contact line that is an address is
     // what somebody replies to, and one that says "call me on 12345678" is left
     // in the body as a fact row.
@@ -624,14 +675,15 @@ export async function sendReportSmtp(report, options, ctx = {}) {
     const message = buildMessage({
         from: options.from,
         to: recipients,
-        subject,
-        intro: locale.email.intro,
-        markdown,
+        subject: mail.subject,
+        intro: mail.intro,
+        markdown: mail.markdown,
+        html: mail.html,
         replyTo,
         id,
     });
-    const socket = await open(options.host, port, secure, timeoutMs, options.tls);
-    const session = createSession(socket, timeoutMs);
+    const socket = await open(options.host, port, secure, timeoutMs, options.tls, ctx.signal);
+    const session = createSession(socket, timeoutMs, ctx.signal);
     session.secure = secure;
     try {
         const greeting = await session.read("the greeting");
@@ -696,6 +748,8 @@ export async function sendReportSmtp(report, options, ctx = {}) {
         catch {
             // Nothing to do about it, and nothing worth telling the caller.
         }
+        if (ctx.signal?.aborted)
+            throw localError("The SMTP delivery was aborted");
         return { messageId: id, response: accepted.text };
     }
     finally {

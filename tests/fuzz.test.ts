@@ -14,8 +14,8 @@
  * The generator is hand-rolled and seeded so a failure is reproducible: the
  * seed and the iteration are printed with the failure, and re-running with
  * `FUZZ_SEED=<seed> FUZZ_ITERATIONS=<n>` replays exactly the same values.
- * `FUZZ_ITERATIONS` defaults to 2000, which is a little over two seconds; CI
- * leaves it at the default and a longer soak is one env away.
+ * `FUZZ_ITERATIONS` defaults to 200, a few seconds, so that `npm test` stays
+ * quick to run; CI sets it to 2000, and a longer soak is one env away.
  *
  * When this file finds something, the fix belongs in the module and the case
  * belongs beside it as a named regression test at the bottom — a fuzz failure
@@ -62,6 +62,8 @@ import {
 } from "../src/report-core.ts";
 import { scrubReport } from "../src/scrub.ts";
 import { toMarkdown } from "../src/markdown.ts";
+import { en } from "../src/locales.ts";
+import { renderReportEmail } from "../src/sinks/email.ts";
 import {
   MAX_EXTRA_KEYS,
   MAX_EXTRA_STRING_LENGTH,
@@ -70,7 +72,7 @@ import {
   validateReport,
 } from "../src/server/handle.ts";
 
-const ITERATIONS = Number(process.env.FUZZ_ITERATIONS ?? 2000);
+const ITERATIONS = Number(process.env.FUZZ_ITERATIONS ?? 200);
 const SEED = Number(process.env.FUZZ_SEED ?? 0x5eed_1379);
 
 /** A literal NUL breaks tooling, so it is built rather than typed. */
@@ -603,7 +605,7 @@ function post(body: string): Request {
   });
 }
 
-test("thousands of hostile reports pass every validator without throwing", () => {
+test("hostile reports pass every validator without throwing", () => {
   const random = rng(SEED);
   for (let i = 0; i < ITERATIONS; i += 1) {
     const payload = report(random);
@@ -613,6 +615,7 @@ test("thousands of hostile reports pass every validator without throwing", () =>
       const validated = validateReport(payload);
       if (validated) {
         assert.equal(typeof toMarkdown(validated), "string");
+        assert.equal(typeof renderReportEmail(validated, { locale: en, markdown: {} }).html, "string");
         assert.equal(typeof toMarkdown(scrubReport(validated, { contact: true })), "string");
       }
       assert.equal(typeof toMarkdown(scrubReport(payload)), "string");
@@ -623,7 +626,7 @@ test("thousands of hostile reports pass every validator without throwing", () =>
   }
 });
 
-test("thousands of hostile bodies reach handleReport without a 500", async () => {
+test("hostile bodies reach handleReport without a 500", async () => {
   const random = rng(SEED ^ 0x9e37_79b9);
   // A tenth of the iterations: each one is a Request, a parse and a render,
   // and the validators above have already seen the same generator.

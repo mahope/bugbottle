@@ -814,7 +814,7 @@ er ikke en regel, det er en halv sandhed der ville have kostet en ny fejltagelse
 den anden vej. Node's `zlib` svarer 11 749 — altså endnu et tredje tal for de
 samme bytes, som ingen af de to.
 
-**Derfor er den skrevet ned som en regel** i `CLAUDE.md`s "Rules that are not
+**Derfor er den skrevet ned som en regel** i `AGENTS.md`s "Rules that are not
 obvious from the code", fordi det er **andet** gang i denne uge et budget er
 skrevet op efter en lokal måling og gået rødt (#36, og nu denne) — og fordi
 planen selv sagde det to gange i samme note (*"en bundle over ca. 10 kB
@@ -824,7 +824,7 @@ minificeret måles i CI; et lokalt tal er et gæt i begge retninger; og den
 minificerede byte-tælling er den eneste der er præcis overalt.**
 
 **Hvad der er ændret:** budgetten 11 776 → **12 288** i `ci.yml` med målingen
-ved siden af, samme tal i `CLAUDE.md` og `CONTRIBUTING.md`, og en `### Changed`
+ved siden af, samme tal i `AGENTS.md` og `CONTRIBUTING.md`, og en `### Changed`
 -post i `CHANGELOG.md`. Ingen kode, ingen ny konstant, ingen ny test — der er
 ikke en adfærd at teste, og en test der gentog gzip-afstanden ville kun bevise
 gzip-afstanden. **Der er ingen ny URL** (hverken sitemap eller søgeindeks røres
@@ -834,7 +834,7 @@ af en budget), så intet at verificere på sitet ud over at siden stadig bygger.
   afvigelse var målt lokalt som 27 bytes *under* budgetten.** Datagrund: CI's
   egen røde kørsel på `main` (36503676394), og tabellen ovenfor. **Accept:**
   `main` grøn, budgetten løftet til den CI-målte værdi med den komprimerende
-  forskel noteret i `ci.yml` og som regel i `CLAUDE.md`, ingen kodeændring.
+  forskel noteret i `ci.yml` og som regel i `AGENTS.md`, ingen kodeændring.
   Mål: ingen trafikbaseline ændres — effekten er at CI igen er et sandt svar
   på "er der rødt", hvilket de tre sidste iterationers målinger alle byggede på.
   29/9, `ceo/ui-budget-keepalive`. ✅
@@ -868,7 +868,7 @@ samme dokumentation, modsat betydning** — og en læser, der lærte reglen af
 `bugbottle/network`, fik præcis den modsatte i `bugbottle/queue` og i kernen.
 Hjælpen er skrevet ud i hver fil for sig selv, som de andre to gør det: hver
 buffer er sit eget entry point, og ingen må vokse en andens bundle. Den er nu
-også en regel i `CLAUDE.md`s "Rules that are not obvious from the code", så en
+også en regel i `AGENTS.md`s "Rules that are not obvious from the code", så en
 femte buffer skal kopiere den og ikke finde på en tredje.
 
 **Bevis, at testene ikke er vakuum — alle fire røde mod den gamle kode:**
@@ -982,7 +982,7 @@ rettelsen er den grøn på 21 ms.
 
 **Kostnad målt før den blev skrevet ned:** `bugbottle/queue` 1565 → 1645
 gzipped, budgetten 1600 → 1728. Samme afvejning som #85 én lag ned, og
-den er skrevet ind i `ci.yml` og CLAUDE.md med målingen.
+den er skrevet ind i `ci.yml` og AGENTS.md med målingen.
 
 - [x] **49. Ét ubesvaret svar klemte hele offline-køen.** Ny `timeoutMs`
   på `createQueue`, standard 30 sekunder = claimets længde. **Accept:**
@@ -1067,7 +1067,7 @@ på den.
 **Rettelsen** er `utf8Length(serialised) < KEEPALIVE_MAX_BYTES` — den hjælper,
 `report-core` allerede havde til replay-loftet, i det modul `send.ts` allerede
 importerer. **Ingen ny konstant, ingen ny export, ingen ny test-fil.** Den er
-også skrevet ned som en regel i `CLAUDE.md`s "Rules that are not obvious from
+også skrevet ned som en regel i `AGENTS.md`s "Rules that are not obvious from
 the code", fordi det er den tredje gang i denne uge en grænse er blevet håndhæft
 i den forkerte enhed, og fordi en fjerde `maxBytes` er lige så let at lave om.
 
@@ -1080,7 +1080,7 @@ form-core 4413 → 4428, `dist/bugbottle.js` 24 979 → **24 997** (+18, budget
 25 088), `dist/bugbottle.slim.js` 21 408 → **21 434** (+26, budget 21 504).
 **Ingen budget flyttet.** *Merkant:* det er én funktionsdefinition + ét kald;
 resten af de 18–26 bytes er esbuilds identifikator-renaming i hele grafen, som
-`CLAUDE.md` siger to gange. **`bugbottle/ui` har nu 27 bytes af luft** — mål
+`AGENTS.md` siger to gange. **`bugbottle/ui` har nu 27 bytes af luft** — mål
 før næste tilføjelse til panelen.
 
 Gaten grøn med **946 tests** (fra 944, to nye), `check-dist` grøn på 208
@@ -1101,7 +1101,7 @@ fortsat tælle **61** `<loc>` og `/docs/search.json` **249** poster.
 - **Ud over gaten, når site/ eller README ændres:** `npm run a11y` (kræver
   `npm run build:docs` først) og `npm run smoke:annotate`.
   Kræver Chrome. Ikke en del af `check`, men CI's `browser`-job kører dem.
-- **Bundle-budgeter** må ikke flyttes uden at måle først (CLAUDE.md).
+- **Bundle-budgeter** må ikke flyttes uden at måle først (AGENTS.md).
 - Bemærk: `npm run check` kører `build:docs`, som **fejler** på en `##`-sektion
   i README der ikke står i `scripts/build-docs.mjs` `GROUPS`. Det er den
   billigste måde at opdage en glemt docs-side.
@@ -1426,7 +1426,7 @@ så dette er ikke et nyt screenshot, det er et der var ubrugt.
 
 **Fund undervejs, i min egen ændring:** det første `<img>` havde ingen
 `width`/`height`, hvilket betyder at det ingen størrelse har før det er
-indlæst, og teksten under det hopper. CLAUDE.md har en Lighthouse-gulv, og et
+indlæst, og teksten under det hopper. AGENTS.md har en Lighthouse-gulv, og et
 billede der flytter afsnittet under sig er den billigste måde at miste det på.
 Bredde og højde læses nu ud af **PNG'ens IHDR** frem for at stå i rendereren,
 og testen sammenligner dem med filen, så en ny optagelse ikke kan få den til at
@@ -1966,7 +1966,7 @@ de 61 sider må miste en post.
   README'en for de billeder den peger på og fejler når Dockerfile'en ikke
   nævner dem, og vagten er **bevist rød** mod den oprindelige Dockerfile.
   Mål: ingen trafikbaseline ændres (den er 0/1 pr. 28/9); effekten er
-  layout-shift på `/docs/install/`, som Lighthouse-gulvet i CLAUDE.md er om.
+  layout-shift på `/docs/install/`, som Lighthouse-gulvet i AGENTS.md er om.
 - [x] **43. `CHANGELOG.md` har holdt **hver release to gange** siden 8/9 — så
   `/docs/changelog/` er den tungeste side på sitet og har 19 dublet-`id`.**
   28/9 19:5x, `ceo/changelog-halved`. Datagrund: ikke trafik — den kom af at
@@ -2164,7 +2164,7 @@ Det er den tredje familie i `tests/site-image.test.ts` — efter `STANDALONE`s
 `source:`/`out:` og `scripts/*.mjs`-importerne — og den er den **quieteste af
 de tre**. De to første fejler *buildet*. Denne fejler intet: den leverer en
 side, der ligner rigtig, og eneste forskel er at teksten under billedet hopper
-når filen lander. Det er præcis layout-shiftet CLAUDE.md's Lighthouse-gulv
+når filen lander. Det er præcis layout-shiftet AGENTS.md's Lighthouse-gulv
 handler om.
 
 **Bevis, at det er årsagen — målt, ikke forklaret.** Jeg byggede docs-trinnet
@@ -2890,14 +2890,14 @@ nextjs.org, angular.dev, nuxt.com.
 - [x] **24. `typescript` 5.9.3 → 7.0.2 — den én major der ligger. 28/9,
   `ceo/pin-typescript`. LUKKET SOM BEVIDST FRAVALG (vej A).**
   **Vej A er gennemført 28/9:** TypeScript står på **5.9.3**, og hele
-  undersøgelsen er nu skrevet ind i **`CLAUDE.md`** som en egen sektion
+  undersøgelsen er nu skrevet ind i **`AGENTS.md`** som en egen sektion
   ("TypeScript is pinned at 5.9.3, and that is a decision (28/9)") med de tre
   steder der bruger compiler-API'et, de to ting den native generator taber
   (`maxLength: 200` og `properties`-rækkefølgen), og hvad der skal til for at
   åbne opgaven igen. Det er pointen med valget: **den næste agent (eller
   Dependabot) skal kunne se grunden uden at læse 172 KB plan**, og uden at
   bruge en time på at finde ud af det samme. Ingen kode, ingen `package.json`-
-  ændring, ingen `dist/`-ændring — kun `CLAUDE.md`. Beslutningen er Mads' at
+  ændring, ingen `dist/`-ændring — kun `AGENTS.md`. Beslutningen er Mads' at
   vende (vej B, se ❓); indtil da står den, fordi den er den forsvarlige.
   **BLOCKED (28/9, `ceo/typescript-7`, rullet tilbage efter 55 min): tre
   forhindringer, en af dem reel. Se "Fund fra TypeScript 7-iterationen" —
@@ -2995,7 +2995,7 @@ ned eksplicit. IIFE'erne: 24 691 / 21 110 gzipped mod 24 691 / 21 109 før
 **Beslutning for næste iteration — tre veje, og kun en af dem er gratis:**
 
 - **A (anbefalet, én lille iteration):** behold TypeScript på **5.9.3**, og skriv
-  fundene her ind i `CLAUDE.md` som grunden til at den *står* der. Det er den
+  fundene her ind i `AGENTS.md` som grunden til at den *står* der. Det er den
   ærlige version af beskedens "opgradér alt": TypeScript 7 er ikke en
   afhængighedsopgradering her, det er en **migration af værktøjskæden**, fordi
   vi — mods de fleste — bruger compiler-API'et i *builden* og ikke kun
@@ -3554,7 +3554,7 @@ indhold købes først som en søgning, der fanges, ikke som en side der besøges
   framework-integrationer i én tabel.** 28/9, `ceo/which-framework`.
   **Lukket.** Datagrund: elleve sider der ligner hinanden, hver med sin egen
   "hvor mange kroge"-inddeling. En læser der *vil* vide hvilken de har,
-  har i dag ingen side at finde det på. Advarsel fra CLAUDE.md: må ikke blive
+  har i dag ingen side at finde det på. Advarsel fra AGENTS.md: må ikke blive
   en tynd opslagsside — den skal have den fulde krog-tabel, ellers er den
   værre end ingen. **MÅL: `/docs/every-framework-one-table/` baseline 0
   (siden findes ikke) pr. 2026-09-28.** Se fundene nedenfor. 51 docs-sider
@@ -4055,7 +4055,7 @@ læse vores egen kode for at se, hvad en modtager overhovedet kan svare på.
 `StoredReport` er `id`, `file`, `title`, `type`, `url`, `receivedAt`,
 `screenshot`: alt en oversigtsside har brug for, intet der identificerer et
 menneske. Så det eneste greb en rapport har på en person er `contact` — som er
-**slået fra som standard overalt** (CLAUDE.md's regel, og den er rigtig), og som
+**slået fra som standard overalt** (AGENTS.md's regel, og den er rigtig), og som
 altså forsvinder i den kolonne, du ville lede i. Konsekvensen er skarpere end
 privatliv: hvis du lover at slette en persons rapporter, er løftet ikke opfyldeligt
 uden et index, og det er ikke en funktion i pakken. Sektionen siger det, og siger
@@ -4670,12 +4670,12 @@ ny måling — det er samme tilstand. `DEPLOY-MISSING` står, og se ❓.
   uden en omskrivning mod et `unstable/*`-API, og den tabel er den **frosne
   1.0-API-kontrakt** — en forkert af den er værre end en gammel. **Min
   anbefaling: lad den stå på 5.9.3**, og at vi så skriver fundene ind i
-  `CLAUDE.md` som *grunden* til at den ikke røres, så ingen efter os prøver igen
+  `AGENTS.md` som *grunden* til at den ikke røres, så ingen efter os prøver igen
   uden at læse hvorfor. Hvis du vil have hastigheden, er det to iterationer, og
   `api-table.mjs`-skrivningen skal diffes mod en ** kopi** af den nuværende
   tabel, ikke mod den frosne — ellers ser en fejl ud som en kæmpe diff. Sig til
   hvilken vej, så gør jeg den; ellers er opgaven lukket som bevidst fravalgt.
-  **Vej A er lavet 28/9** (opgave 24): fundene står nu i `CLAUDE.md` som
+  **Vej A er lavet 28/9** (opgave 24): fundene står nu i `AGENTS.md` som
   grunden til at versionen står fast, så opgaven er lukket som bevidst fravalgt
   og genåbnes kun ved et "vej B" fra dig.
 
@@ -4697,7 +4697,7 @@ ny måling — det er samme tilstand. `DEPLOY-MISSING` står, og se ❓.
   README, der sagde det højt. **Besvaret, og det er `message` og ikke
   `prefill`:** de to ord betyder ikke det samme her. `openOnError.prefill` er et
   flag ("fyld kassen med vinduesfejlens besked"), `open().prefill` ville være
-  indholdet, og CLAUDE.md's navneregler forbyder en nøgle der betyder to ting.
+  indholdet, og AGENTS.md's navneregler forbyder en nøgle der betyder to ting.
   `message` er feltet i rapporten, så nøglen siger hvad den rummer. Det eneste
   åbne spørgsmål er **releaseformen**: næste version er nu en minor (1.1.0) for
   den her og ikke en patch (1.0.2) for de to patches i *Unreleased* — se
@@ -5192,7 +5192,7 @@ i planen, og det er derfor næste iteration *skal* starte med at spørge om den.
     igen efter 12:30; er `/self-hosted/` stadig 404, skrives den, og så
     merges til `main` stopper.
   - **Opgave 24 lukket som bevidst fravalg, ikke som opgave.** Vej A er
-    ikke "gør intet": den skriver undersøgelsen ind i `CLAUDE.md`, så
+    ikke "gør intet": den skriver undersøgelsen ind i `AGENTS.md`, så
     grunden til at TypeScript står på 5.9.3 ligger i det repo en efterfølgende
     agent læser *før* den rører `package.json`. Det er forskellen på en
     beslutning og en udvikling, der ikke sker.
@@ -5203,7 +5203,7 @@ i planen, og det er derfor næste iteration *skal* starte med at spørge om den.
     opgave 25, og igen et sted hvor koden så rigtig ud. Se "Fund fra
     anchor-iterationen".
   - **Ingen kode, ingen `dist/`, ingen budget.** Iterationen rørte to filer
-    ud over planen: `CLAUDE.md` og `scripts/build-docs.mjs`.
+    ud over planen: `AGENTS.md` og `scripts/build-docs.mjs`.
 
 - **2026-09-28, iteration 20** (`ceo/script-tag-once`). Opgave 25. Se opgaven.
   - **Fundet ved at læse den byggede HTML, ikke koden.** Jeg ville skrive
@@ -5250,7 +5250,7 @@ i planen, og det er derfor næste iteration *skal* starte med at spørge om den.
     kald (HTTP + indhold på de nye sider, `lastmod` i sitemap'en, sidebarens
     rækkefølge). Ellers: opgave 24's veje A–C — og **A kræver intet svar
     fra Mads** (skriv fundene fra TypeScript 7-undersøgelsen ind i
-    `CLAUDE.md` som grunden til at den står på 5.9.3), så den kan laves
+    `AGENTS.md` som grunden til at den står på 5.9.3), så den kan laves
     uden at vente.
 
 - **2026-09-28, iteration 19** (`ceo/global-error-events`). Opgave 23. Se opgaven
@@ -5335,7 +5335,7 @@ i planen, og det er derfor næste iteration *skal* starte med at spørge om den.
     kørt i samme ændring, og var ikke):** den frosne export-tabel i
     `docs/api-audit-1.0.md` manglede **tre** navn fra Fastify-iterationen
     (`fastifyHandler`, `FastifyReplyLike`, `FastifyRequestLike`) — altså den
-    opgave, der lagde adapteren i, kørte ikke regeringeringen, som CLAUDE.md siger
+    opgave, der lagde adapteren i, kørte ikke regeringeringen, som AGENTS.md siger
     er forskellen på at vedligeholde en API-tabel og at tro man gør det.
     Regenereret her, så tabellen igen er sand; `bugbottle/ui` er uændret, fordi
     `open` stadig hedder `open` (kun signaturen har fået et valgfrit argument,
@@ -5357,7 +5357,7 @@ i planen, og det er derfor næste iteration *skal* starte med at spørge om den.
     opgave 20: et `git archive HEAD dist` ud i en tom mappe kaster
     `ERR_MODULE_NOT_FOUND` på `import "bugbottle/server"`. Det er den
     installationvej, `npm install github:mahope/bugbottle` og jsDelivr, der er
-    dokumenteret i README og i CLAUDE.md som grunden til at `dist/` er
+    dokumenteret i README og i AGENTS.md som grunden til at `dist/` er
     committet overhovedet — og den har været brudt siden Fastify-iterationen i
     nat. **Mønstret er værd at huske:** en gitignore'et mappe der holdes oppe af
     `git add -f` er den eneste slags "committed" kode, hvor *tilføjelse* kan
@@ -5634,7 +5634,7 @@ i planen, og det er derfor næste iteration *skal* starte med at spørge om den.
     (IIFE 24 645 / 21 063 mod budgetterne 25 088 / 21 504) — ingen kode i
     biblioteket rørte sig, så intet at `git add -f dist`.
   - `npm run check` grøn: 880 tests, 0 fejl, 0 advarsler. CHANGELOG skrevet
-    **inden** commit, plus CLAUDE.md-layouttabellen, README's "Who makes it" og
+    **inden** commit, plus AGENTS.md-layouttabellen, README's "Who makes it" og
     `.gitignore` (den nye genererede mappe skal ignoreres, ellers lander den i
     git).
   - **`npm run a11y` kunne ikke køre** (fjerde iteration i træk — `findChrome()`
@@ -5764,7 +5764,7 @@ i planen, og det er derfor næste iteration *skal* starte med at spørge om den.
   Sentry-SDK-rækken".
   - **En reel mangel fundet og rettet:** Astro-guiden (iteration 4) var
     landet **uden CHANGELOG-entry**, så den ville have været væk i
-    udgivelsesnoterne for 1.0.1→1.1.0. CLAUDE.md's "definition of done" siger
+    udgivelsesnoterne for 1.0.1→1.1.0. AGENTS.md's "definition of done" siger
     at kode, tests *og* dokumentation lander samlet, og en frameworkside er
     dokumentation. Rettet her, fordi det er samme slags dokumentation og det
     var billigere end en ren plan-commit. **Til næste iteration: kør
@@ -5840,7 +5840,7 @@ i planen, og det er derfor næste iteration *skal* starte med at spørge om den.
   `/docs/nextjs/` (ikke `next-js`) — samme skrivemåde som nextjs.dev.
 
 - **Ingen deploy-note for `ceo/pin-typescript`** (65bf51a, merge 971653c
-  ~08:0x, 2026-09-28). `CLAUDE.md` og denne plan er ikke en del af sitet, så
+  ~08:0x, 2026-09-28). `AGENTS.md` og denne plan er ikke en del af sitet, så
   intet på bugbottle.dev kan se forskel. Skrevet her, fordi kontrakten siger
   "tilføj en VERIFICÉR-note efter merge+push", og fordi en manglende note ellers
   ligner en glemt. Samme for `ceo/standalone-anchors` (opgave 26) under: den

@@ -7,7 +7,7 @@
  * again with the demo's panel open and the picture editor over it, the index
  * again with the search field open on results, the theme playground with a
  * control moved, the two comparison pages, the Danish getting-started page,
- * both halves of the privacy checklist, the changelog, and the landing and
+ * both halves of the privacy checklist, the changelog, the 404 page, and the landing and
  * documentation pages once more under `prefers-reduced-motion: reduce`, in both
  * colour schemes, with the pinned `axe-core`. Contrast, heading
  * order, landmarks and accessible names are all questions only a layout engine
@@ -30,6 +30,7 @@
  *     npm run build        # the demo on the landing page runs the real dist/
  *     npm run build:docs   # /docs/, /compare/ and /da/sammenlign/ are generated
  *     node scripts/a11y-site.mjs --out <directory>
+ *     node scripts/a11y-site.mjs --shard 1/3   # a third of the runs, as in CI
  *
  * Chrome and `puppeteer-core` are both found by `scripts/chrome.mjs`:
  * CHROME_BIN or CHROME_PATH, then the usual Linux, macOS and Windows
@@ -42,6 +43,7 @@ import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findChrome, loadPuppeteer } from "./chrome.mjs";
 import { movingElements, reportMotion } from "./motionless.mjs";
+import { shard } from "./shard.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const site = join(root, "site");
@@ -59,6 +61,7 @@ const TYPES = {
   ".map": "application/json",
   ".png": "image/png",
   ".svg": "image/svg+xml",
+  ".webp": "image/webp",
   ".xml": "application/xml",
   ".txt": "text/plain; charset=utf-8",
   ".woff2": "font/woff2",
@@ -146,6 +149,12 @@ const PAGES = [
   /* The support page, because it is the one with an external link in the
      middle of an article and a list of links in the middle of a paragraph. */
   ["support", "/support/"],
+  ["privacy", "/privacy/"],
+  ["privatlivspolitik", "/da/privatlivspolitik/"],
+  ["terms", "/terms/"],
+  ["vilkaar", "/da/vilkaar/"],
+  /* What nginx answers a missing address with. */
+  ["not-found", "/404.html"],
   /* The landing page and a documentation page under
      `prefers-reduced-motion: reduce`. The landing page is the one with the
      reveal, the demo's panel and a scroll a script asks for; the documentation
@@ -154,6 +163,14 @@ const PAGES = [
   ["landing-still", "/", "reduced"],
   ["docs-still", "/docs/the-ready-made-panel/", "reduced"],
 ];
+
+/* Every page in both schemes, or the part of them `--shard` asks for. */
+const RUNS = shard(
+  PAGES.flatMap(([name, path, state]) =>
+    ["light", "dark"].map((scheme) => [name, path, state, scheme]),
+  ),
+  process.argv,
+);
 
 let failures = 0;
 
@@ -172,13 +189,13 @@ async function audit(name, path, scheme, state) {
   tab.on("pageerror", (error) => noise.push(`pageerror: ${error.message}`));
   tab.on("requestfailed", (request) => noise.push(`request failed: ${request.url()}`));
 
-  /* The Plausible script is answered with an empty one. The request still has
+  /* The Umami script is answered with an empty one. The request still has
      to pass the Content-Security-Policy, which is what this audit is for, but
-     the real script would count a visit from CI and warn that it ignores
-     127.0.0.1 — a console warning this audit rightly treats as a failure. */
+     the real script would reach the stats host from CI (its data-domains
+     switches it off on 127.0.0.1, yet the request still goes out). */
   await tab.setRequestInterception(true);
   tab.on("request", (request) => {
-    if (new URL(request.url()).hostname === "analytics.holstjensen.eu") {
+    if (new URL(request.url()).hostname === "stats.mahoje.dk") {
       void request.respond({ status: 200, contentType: "text/javascript", body: "" });
     } else {
       void request.continue();
@@ -321,11 +338,7 @@ async function audit(name, path, scheme, state) {
   await tab.close();
 }
 
-for (const [name, path, state] of PAGES) {
-  for (const scheme of ["light", "dark"]) {
-    await audit(name, path, scheme, state);
-  }
-}
+for (const [name, path, state, scheme] of RUNS) await audit(name, path, scheme, state);
 
 await browser.close();
 server.close();

@@ -42,6 +42,7 @@ for (const key of Object.getOwnPropertyNames(win)) {
 }
 
 const context = {
+  clearRect() {},
   drawImage() {},
   strokeRect() {},
   fillRect() {},
@@ -60,10 +61,15 @@ const context = {
 };
 const canvasProto = win.HTMLCanvasElement.prototype as unknown as Record<string, unknown>;
 canvasProto.getContext = (kind: string) => (kind === "2d" ? context : null);
-canvasProto.toDataURL = () => MARKED;
+// A canvas nothing has been drawn on yet still has the browser's default size,
+// and exporting it is how a picture is lost rather than marked.
+canvasProto.toDataURL = function (this: HTMLCanvasElement) {
+  return this.width === 64 ? MARKED : BLANK;
+};
 
 const SHOT = "data:image/png;base64,AAAA";
 const MARKED = "data:image/png;base64,MARKED";
+const BLANK = "data:image/png;base64,BLANK";
 
 class FakeImage {
   onload: (() => void) | null = null;
@@ -314,6 +320,73 @@ test("closing the panel keeps the marks; clearing the picture drops the editor",
   p.shotBox.dispatchEvent(new win.Event("change", { bubbles: true }) as unknown as Event);
   assert.equal(p.editBtn.hidden, true, "no picture, no button");
   assert.equal(p.editor.hidden, true);
+
+  widget.destroy();
+});
+
+test("leaving the editor before the picture has decoded is not a failed screenshot", async () => {
+  const errors: unknown[] = [];
+  const widget = mount({ onError: (err: unknown) => errors.push(err) });
+  const p = await withPicture(widget);
+  const status = p.root.querySelector(".status") as HTMLElement;
+  const before = status.textContent;
+
+  // No settle in between: the decode is still under way when Escape is pressed.
+  p.editBtn.click();
+  press(p.canvas, "Escape");
+  await settle();
+
+  assert.equal(p.editor.hidden, true);
+  assert.equal(p.preview.getAttribute("src"), SHOT, "the picture is still attached");
+  assert.equal(status.textContent, before, "nothing is announced as failed");
+  assert.deepEqual(errors, []);
+  widget.destroy();
+});
+
+test("Done before the picture has decoded keeps the picture as it was", async () => {
+  const errors: unknown[] = [];
+  const widget = mount({ onError: (err: unknown) => errors.push(err) });
+  const p = await withPicture(widget);
+
+  p.editBtn.click();
+  p.doneBtn.click();
+  await settle();
+
+  assert.equal(p.editor.hidden, true);
+  assert.equal(p.preview.getAttribute("src"), SHOT, "not an export of the empty canvas");
+  assert.deepEqual(errors, []);
+
+  // Once it has decoded, the same button exports the marked picture.
+  p.editBtn.click();
+  await settle();
+  p.doneBtn.click();
+  assert.equal(p.preview.getAttribute("src"), MARKED);
+  // The second editor is on a canvas that still holds the first one's picture.
+  p.editBtn.click();
+  p.canvas.width = 300;
+  p.doneBtn.click();
+  assert.equal(p.preview.getAttribute("src"), MARKED, "an earlier decode does not count");
+
+  widget.destroy();
+});
+
+test("sending before the picture has decoded sends the picture as it was", async () => {
+  const bodies: string[] = [];
+  const widget = mount({
+    fetch: (async (_url: string, init: { body: string }) => {
+      bodies.push(init.body);
+      return new Response(JSON.stringify({ id: "rep_1" }), { status: 201 });
+    }) as unknown as typeof globalThis.fetch,
+  });
+  const p = await withPicture(widget);
+  (p.root.querySelector("textarea") as HTMLTextAreaElement).value = "The total is wrong";
+
+  p.editBtn.click();
+  (p.root.querySelector(".send") as HTMLButtonElement).click();
+  await settle();
+
+  assert.equal(bodies.length, 1);
+  assert.equal(JSON.parse(bodies[0] ?? "{}").screenshotDataUrl, SHOT);
 
   widget.destroy();
 });

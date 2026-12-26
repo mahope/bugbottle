@@ -61,38 +61,42 @@ export function createReportState(options) {
     };
     // Delivery belongs to its original payload; only the current draft may be updated.
     let draft = 0;
-    let capturing = false;
-    // Bumped by every picture that lands, so a capture that finishes or fails
-    // after `attachScreenshot` does not put the whole page back over the area,
-    // or turn it off.
+    let capturing = null;
+    // Only the current generation may change the form when a render settles.
     let shots = 0;
     let picking = null;
+    const invalidateCapture = () => {
+        shots++;
+        capturing = null;
+    };
+    const afterCapture = () => state.status.kind === "capturing" ? { kind: "idle" } : state.status;
     let submitting = null;
     const capture = async () => {
         const renderer = opts.screenshot;
-        if (!renderer || capturing)
+        if (!renderer || capturing !== null)
             return;
-        capturing = true;
         const mine = ++shots;
+        capturing = mine;
         set({ status: { kind: "capturing" } });
         try {
             const dataUrl = await captureScreenshot(renderer, { mask: opts.mask });
             if (mine !== shots)
-                return set({ status: { kind: "idle" } });
-            set({ screenshot: dataUrl, screenshotRegion: null, status: { kind: "idle" } });
+                return;
+            set({ screenshot: dataUrl, screenshotRegion: null, status: afterCapture() });
         }
         catch (err) {
             // A picture that was overtaken has failed nobody, and turning the
             // attachment off here would take the newer one off the report.
             if (mine !== shots)
-                return set({ status: { kind: "idle" } });
+                return;
             // A failed picture must never block the report, so this only turns the
-            // attachment off and says why.
+            // attachment off and says why — except under a delivery, whose own outcome
+            // is the next thing the reporter has to hear.
             const tooLarge = err instanceof ScreenshotTooLargeError;
             const m = messages();
             set({
                 includeScreenshot: false,
-                status: {
+                status: state.status.kind === "sending" ? state.status : {
                     kind: "error",
                     reason: tooLarge ? "screenshot-too-large" : "screenshot-failed",
                     message: tooLarge ? m.screenshotTooLarge : m.screenshotFailed,
@@ -100,7 +104,8 @@ export function createReportState(options) {
             });
         }
         finally {
-            capturing = false;
+            if (capturing === mine)
+                capturing = null;
         }
     };
     const actions = {
@@ -123,15 +128,22 @@ export function createReportState(options) {
             set({ includeScreenshot: checked });
             if (checked && !state.screenshot)
                 void capture();
-            if (!checked)
-                set({ screenshot: null, screenshotRegion: null });
+            if (!checked) {
+                invalidateCapture();
+                set({
+                    screenshot: null,
+                    screenshotRegion: null,
+                    status: afterCapture(),
+                });
+            }
         },
         recapture: capture,
         attachScreenshot(shot) {
             if (!shot)
                 return;
-            shots++;
+            invalidateCapture();
             set({
+                status: afterCapture(),
                 screenshot: shot.dataUrl,
                 screenshotRegion: shot.region ?? null,
                 includeScreenshot: true,
@@ -179,6 +191,7 @@ export function createReportState(options) {
         },
         /** Clears the form and any status, ready for a new report. */
         reset() {
+            invalidateCapture();
             draft++;
             submitting = null;
             picking?.abort();
@@ -257,11 +270,25 @@ export function createReportState(options) {
                         sign: opts.sign,
                     });
                     if (ownsDraft()) {
+                        // A render still under way belonged to the draft that just left. Not
+                        // before: an attempt that fails keeps its draft, picture included.
+                        invalidateCapture();
                         set({ status: { kind: "sent", id } });
                         if (ownsDraft())
                             clearForm();
-                        if (ownsDraft())
-                            submissionOptions.onSent?.(id);
+                        try {
+                            if (ownsDraft())
+                                submissionOptions.onSent?.(id);
+                        }
+                        catch (err) {
+                            // Host code must not turn an already delivered report into a retry.
+                            try {
+                                console.error(err);
+                            }
+                            catch {
+                                // A host-provided logger must not change the delivery result either.
+                            }
+                        }
                     }
                     return true;
                 }
@@ -272,6 +299,7 @@ export function createReportState(options) {
                     if (queue && report && !rejected) {
                         queue.enqueue(report);
                         if (ownsDraft()) {
+                            invalidateCapture();
                             set({ status: { kind: "queued" } });
                             if (ownsDraft())
                                 clearForm();
@@ -309,6 +337,7 @@ export function createReportState(options) {
         // clicks. If the form goes away mid-pick — a modal closed, a route change —
         // they must go with it, or every click on the page is eaten until Escape.
         destroy() {
+            invalidateCapture();
             draft++;
             submitting = null;
             picking?.abort();

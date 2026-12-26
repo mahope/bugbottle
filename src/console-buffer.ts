@@ -40,23 +40,24 @@ const DEFAULTS: Limits = {
 
 let buffer: ConsoleEntry[] = [];
 let initialised = false;
-let limits: Limits = { ...DEFAULTS };
-let originalError: typeof console.error | null = null;
-let originalWarn: typeof console.warn | null = null;
+let limits: Limits = DEFAULTS;
+let undoConsole: (() => void) | null = null;
 let onError: ((e: ErrorEvent) => void) | null = null;
 let onRejection: ((e: PromiseRejectionEvent) => void) | null = null;
 
 function serialise(args: unknown[], maxLength: number): string {
   return args
     .map((a) => {
-      if (typeof a === "string") return a;
-      if (a instanceof Error) return `${a.name}: ${a.message}`;
       try {
-        return JSON.stringify(a);
+        if (typeof a === "string") return a;
+        if (a instanceof Error) return `${a.name}: ${a.message}`;
+        try {
+          return JSON.stringify(a);
+        } catch {
+          return String(a);
+        }
       } catch {
-        // Circular structures and the like — a readable stand-in beats throwing
-        // from inside a console call.
-        return String(a);
+        return "[Unserialisable]";
       }
     })
     .join(" ")
@@ -118,16 +119,26 @@ export function initConsoleBuffer(options: ConsoleBufferOptions = {}): () => voi
     maxMessageLength: options.maxMessageLength ?? DEFAULTS.maxMessageLength,
   };
 
-  originalError = console.error;
-  originalWarn = console.warn;
+  const originalError = console.error;
+  const originalWarn = console.warn;
+  let active = true;
 
-  console.error = (...args: unknown[]) => {
-    push("error", args);
-    originalError?.(...args);
+  const patchedError = console.error = (...args: unknown[]) => {
+    try {
+      if (active) push("error", args);
+    } catch { /* Recording must never suppress the host console call. */ }
+    originalError(...args);
   };
-  console.warn = (...args: unknown[]) => {
-    push("warn", args);
-    originalWarn?.(...args);
+  const patchedWarn = console.warn = (...args: unknown[]) => {
+    try {
+      if (active) push("warn", args);
+    } catch { /* Recording must never suppress the host console call. */ }
+    originalWarn(...args);
+  };
+  undoConsole = () => {
+    active = false;
+    if (console.error === patchedError) console.error = originalError;
+    if (console.warn === patchedWarn) console.warn = originalWarn;
   };
 
   if (typeof window !== "undefined") {
@@ -157,15 +168,19 @@ export function initConsoleBuffer(options: ConsoleBufferOptions = {}): () => voi
 
 /** A copy of what has been recorded so far. */
 export function getConsoleBuffer(): ConsoleEntry[] {
-  return [...buffer];
+  return buffer.map((entry) => {
+    const copy = { ...entry };
+    if (copy.stack) copy.stack = copy.stack.map((frame) => ({ ...frame }));
+    return copy;
+  });
 }
 
-/** Empties the buffer and restores the real console functions. */
+/** Empties the buffer and restores console functions still owned by this recorder. */
 export function resetConsoleBuffer(): void {
   buffer = [];
   if (!initialised) return;
-  if (originalError) console.error = originalError;
-  if (originalWarn) console.warn = originalWarn;
+  undoConsole?.();
+  undoConsole = null;
   if (typeof window !== "undefined") {
     if (onError) window.removeEventListener("error", onError);
     if (onRejection) window.removeEventListener("unhandledrejection", onRejection);
@@ -173,5 +188,5 @@ export function resetConsoleBuffer(): void {
   onError = null;
   onRejection = null;
   initialised = false;
-  limits = { ...DEFAULTS };
+  limits = DEFAULTS;
 }

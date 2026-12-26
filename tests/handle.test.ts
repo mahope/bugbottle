@@ -52,6 +52,31 @@ test("a valid report is stored and answered with 201 and the id", async () => {
   assert.ok(!Number.isNaN(Date.parse(stored?.receivedAt ?? "")));
 });
 
+test("scrubbed navigation and stack URLs reach the receiver store and sinks", async () => {
+  const url = "/app.js?page=2&next=/login?token=synthetic-171&auth=synthetic-172";
+  const clean = "/app.js?page=2&next=/login?token=[redacted]&auth=[redacted]";
+  let stored: ValidatedReport | undefined;
+  let delivered: ValidatedReport | undefined;
+  const response = await handleReport(post({
+    ...body,
+    breadcrumbs: [{ ts: body.console[0]!.ts, kind: "navigation", from: url, to: url }],
+    console: [{ ...body.console[0], stack: [{ file: url, line: 42, col: 7, fn: "save" }] }],
+  }), {
+    scrub: true,
+    store: (report) => { stored = report; return { id: "rep_171" }; },
+    sinks: [async (report) => { delivered = report; }],
+  });
+  assert.equal(response.status, 201);
+  assert.ok(stored);
+  assert.equal(stored.breadcrumbs[0]?.kind, "navigation");
+  assert.deepEqual(stored.breadcrumbs[0], {
+    ts: body.console[0]!.ts, kind: "navigation", from: clean, to: clean,
+  });
+  assert.deepEqual(stored.console[0]?.stack, [{ file: clean, line: 42, col: 7, fn: "save" }]);
+  assert.doesNotMatch(JSON.stringify(stored), /synthetic-17[12]/);
+  assert.deepEqual(delivered, stored);
+});
+
 test("without a store there is nothing to identify, so the answer is 202", async () => {
   const response = await handleReport(post(body), {});
   assert.equal(response.status, 202);
@@ -666,6 +691,132 @@ test("a duplicate is answered 200 without storing or delivering it again", async
   assert.deepEqual(await second.json(), { id: "rep_7", duplicate: true });
   assert.deepEqual(stored, ["row"], "the second copy is not written");
   assert.deepEqual(delivered, ["sink"], "and nobody is emailed about it twice");
+  resetDedupe();
+});
+
+function gate() {
+  let release!: () => void;
+  const promise = new Promise<void>((resolve) => { release = resolve; });
+  return { promise, release };
+}
+
+for (const keying of ["fingerprint", "custom", "scrub"] as const) {
+  test(`overlapping receiver requests coalesce by ${keying}`, async () => {
+    resetDedupe();
+    const entered = gate();
+    const pending = gate();
+    let writes = 0;
+    let deliveries = 0;
+    const options = {
+      dedupe: {
+        windowMs: 60_000,
+        ...(keying === "custom" ? { key: (report: ValidatedReport) => report.type } : {}),
+      },
+      scrub: keying === "scrub",
+      store: async () => {
+        writes += 1;
+        entered.release();
+        await pending.promise;
+        return { id: "rep_overlap" };
+      },
+      sinks: [async () => { deliveries += 1; }],
+    };
+    const firstBody = keying === "scrub" ? { ...body, message: "Failure a@example.com" } : body;
+    const nextBody = keying === "scrub" ? { ...body, message: "Failure b@example.com" }
+      : keying === "custom" ? { ...body, message: "Different message" } : body;
+    const first = handleReport(post(firstBody), options);
+    await entered.promise;
+    const second = handleReport(post(nextBody), options);
+    await new Promise((resolve) => setImmediate(resolve));
+    const writesWhilePending = writes;
+    pending.release();
+    const [created, duplicate] = await Promise.all([first, second]);
+    assert.equal(writesWhilePending, 1);
+    assert.equal(created.status, 201);
+    assert.equal(duplicate.status, 200);
+    assert.deepEqual(await created.json(), { id: "rep_overlap" });
+    assert.deepEqual(await duplicate.json(), { id: "rep_overlap", duplicate: true });
+    assert.equal(deliveries, 1);
+    resetDedupe();
+  });
+}
+
+test("overlapping failed stores return errors and release the key for retry", async () => {
+  resetDedupe();
+  const entered = gate();
+  const pending = gate();
+  let writes = 0;
+  const options = {
+    dedupe: { windowMs: 60_000 },
+    store: async () => {
+      writes += 1;
+      if (writes === 1) {
+        entered.release();
+        await pending.promise;
+        throw new Error("Storage unavailable");
+      }
+      return { id: "rep_retry" };
+    },
+  };
+  const first = handleReport(post(body), options);
+  await entered.promise;
+  const second = handleReport(post(body), options);
+  await new Promise((resolve) => setImmediate(resolve));
+  pending.release();
+  const responses = await Promise.all([first, second]);
+  assert.deepEqual(responses.map((response) => response.status), [500, 500]);
+  assert.equal(writes, 1);
+  const retry = await handleReport(post(body), options);
+  assert.equal(retry.status, 201);
+  assert.deepEqual(await retry.json(), { id: "rep_retry" });
+  resetDedupe();
+});
+
+test("dedupe expiry starts after storage and releases completed in-flight entries", async () => {
+  resetDedupe();
+  const entered = gate();
+  const pending = gate();
+  let writes = 0;
+  const options = {
+    dedupe: { windowMs: 20 },
+    store: async () => {
+      writes += 1;
+      if (writes === 1) { entered.release(); await pending.promise; }
+      return { id: "rep_expiry" };
+    },
+  };
+  const first = handleReport(post(body), options);
+  await entered.promise;
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  pending.release();
+  await first;
+  assert.equal((await handleReport(post(body), options)).status, 200);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal((await handleReport(post(body), options)).status, 201);
+  assert.equal(writes, 2);
+  resetDedupe();
+});
+
+test("different dedupe keys store concurrently", async () => {
+  resetDedupe();
+  const entered = gate();
+  const pending = gate();
+  let writes = 0;
+  const options = {
+    dedupe: { windowMs: 60_000 },
+    store: async () => {
+      writes += 1;
+      if (writes === 1) { entered.release(); await pending.promise; }
+      return { id: "rep_concurrent" };
+    },
+  };
+  const first = handleReport(post(body), options);
+  await entered.promise;
+  const second = await handleReport(post({ ...body, message: "Independent report" }), options);
+  assert.equal(second.status, 201);
+  assert.equal(writes, 2);
+  pending.release();
+  await first;
   resetDedupe();
 });
 
@@ -2082,6 +2233,74 @@ for (const adapter of ["Express", "Fastify"] as const) {
         assert.deepEqual(JSON.parse(state.body), { error: "Could not store the report" });
       }
       assert.equal(observed.length, 1);
+    });
+  }
+}
+
+
+const legacyHttpSinks = [
+  ["Resend", (fetch: typeof globalThis.fetch) => toResend({ apiKey: "test", from: "a@example.com", to: "b@example.com", fetch })],
+  ["webhook", (fetch: typeof globalThis.fetch) => toWebhook({ endpoint: "https://hooks.example.com", fetch })],
+  ["GitHub", (fetch: typeof globalThis.fetch) => toGithub({ token: "test", owner: "example", repo: "app", fetch })],
+  ["Linear", (fetch: typeof globalThis.fetch) => toLinear({ apiKey: "test", teamId: "team", fetch })],
+] as const;
+
+for (const [name, makeSink] of legacyHttpSinks) {
+  test(`${name} forwards the exact context signal and refuses pre-aborted delivery`, async () => {
+    const controller = new AbortController();
+    let calls = 0;
+    const sink = makeSink(async (_url, init) => {
+      calls++;
+      assert.equal(init?.signal, controller.signal);
+      return new Response(JSON.stringify({ data: { issueCreate: { success: true } } }));
+    });
+    const report = { ...body, receivedAt: new Date().toISOString() } as ValidatedReport;
+    const ctx = { markdown: "report", signal: controller.signal };
+    await sink(report, ctx);
+    controller.abort();
+    await assert.rejects(() => Promise.resolve(sink(report, ctx)), { name: "AbortError" });
+    assert.equal(calls, 1);
+  });
+
+  test(`${name} propagates cancellation while reading a provider response`, async () => {
+    const controller = new AbortController();
+    const sink = makeSink(async (_url, init) => new Response(new ReadableStream({
+      start(stream) {
+        init?.signal?.addEventListener("abort", () => stream.error(init.signal?.reason), { once: true });
+        queueMicrotask(() => controller.abort());
+      },
+    }), { status: name === "webhook" ? 400 : 200 }));
+    const report = { ...body, receivedAt: new Date().toISOString() } as ValidatedReport;
+    await assert.rejects(() => Promise.resolve(sink(report, {
+      markdown: "report", signal: controller.signal,
+    })), { name: "AbortError" });
+  });
+
+  for (const status of name === "webhook" ? [200, 400] : [400]) {
+    test(`${name} cancels a stalled ${status} response body at the receiver deadline and continues`, async () => {
+      let cancelled = false;
+      let continued = false;
+      const errors: unknown[] = [];
+      const response = await handleReport(post(body), {
+        sinkTimeoutMs: 20,
+        sinks: [makeSink(async (_url, init) => {
+          const stream = new ReadableStream({
+            start(controller) {
+              init?.signal?.addEventListener("abort", () => {
+                cancelled = true;
+                controller.error(init.signal?.reason);
+              }, { once: true });
+            },
+          });
+          return new Response(stream, { status });
+        }), async () => { continued = true; }],
+        onSinkError: (error) => errors.push(error),
+      });
+      assert.equal(response.status, 202);
+      assert.equal(cancelled, true);
+      assert.equal(continued, true);
+      assert.equal(errors.length, 1);
+      assert.equal((errors[0] as Error).name, "SinkTimeoutError");
     });
   }
 }

@@ -6,37 +6,115 @@ on:
     branches: [main]
   pull_request:
 
+# A new push to a pull request cancels the run it replaces. Every other run, a
+# push to main or a release calling this file, is a group of its own, because
+# those commits each need an answer.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  react-consumer:
-    name: Packed React 18 and 19 StrictMode consumers
+  # The one build. The jobs that read dist/ or the generated site download this
+  # artifact, and `bundle` checks that it is the committed dist.
+  build:
+    name: Build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          # `npm run build:docs` dates every generated page from the last commit
+          # that touched its source, and the sitemap's <lastmod> comes from those
+          # dates. A shallow clone carries one commit, so every page would be
+          # dated from the checkout; the whole history is cheap on this
+          # repository and keeps the generated site identical to a local build.
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run build
+      - run: npm run build:docs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build
+          path: |
+            dist/
+            site/
+          if-no-files-found: error
+          retention-days: 7
+
+  react-consumer:
+    name: Packed React 18 and 19 StrictMode consumers
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
       - run: npm run smoke:react
+
+  frameworks:
+    name: Packed Express and Fastify consumers (Node ${{ matrix.node }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run smoke:frameworks
 
   inbox-docker:
     name: Inbox Docker persistence
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm run smoke:inbox-docker
+
+  min-node-smoke:
+    needs: build
+    uses: ./.github/workflows/min-node-smoke.yml
+
+  workers-smoke:
+    name: Local Workers receiver
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm run smoke:inbox-docker
-
-  min-node-smoke:
-    uses: ./.github/workflows/min-node-smoke.yml
+      - run: npm ci --ignore-scripts
+      - run: npm run smoke:workers
 
   action-smoke:
     runs-on: ubuntu-latest
@@ -72,17 +150,35 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
+        env:
+          # The default is a tenth of this, to keep a local `npm test` quick.
+          FUZZ_ITERATIONS: 2000
+
+  bundle:
+    name: Bundles without html-to-image
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
       # The generated document is what other people's tooling reads, so it has
       # to satisfy a real OpenAPI linter and not only our own tests. Pinned,
       # because a new rule in a later release would fail a build that changed
       # nothing.
       - name: The OpenAPI document lints clean
         run: npx --yes @redocly/cli@2.51.2 lint dist/openapi.json
-      - run: npm run build:docs
+      - name: The published sizes agree with the build
+        run: npm run check:sizes
       # The committed dist is what a GitHub or jsDelivr install gets, with no
       # build step of its own, so it has to be both current and complete. The
       # script asks both questions: a diff catches what the build changed, and
@@ -91,18 +187,6 @@ jobs:
       - name: dist is committed and current
         run: npm run check:dist
       - run: npm pack --dry-run
-
-  bundle:
-    name: Bundles without html-to-image
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
       # The IIFE is already in dist/ after the build — esbuild made it there —
       # so it only has to be weighed, not bundled again.
       - name: The one-script-tag bundle stays under its budget
@@ -163,8 +247,19 @@ jobs:
           # page that passes one can import the module from jsDelivr too. The
           # budget goes to 26624.
           # #116 adds bounded Retry-After parsing and retains HTTP 429 reports.
-          if [ "$iife" -gt 26880 ]; then
-            echo "dist/bugbottle.js is $iife bytes gzipped; the budget is 26880" >&2
+          # #187 and #171 together measure 26897 bytes on Linux.
+          # #241's constructed stylesheet and its fallback add 58 (26891 -> 26949).
+          # #242 adds 883 (26949 -> 27832): Send waiting for the picture, the
+          # touch sizes, the accent derived from the host's, and three strings
+          # in eight languages, which are most of it. The budget goes to 27904.
+          # #244 loads a renderer before the page is masked, 5 bytes, and takes
+          # the budget to 28160. That is room rather than cost: at 67 bytes of
+          # headroom every change to the panel was also a change to this line.
+          # Keep about 300 free, and argue a rise that is a feature's own.
+          # The fixes to the recorders, the queue and the form state since 1.2.0
+          # add 443 (27840 -> 28283), and the budget keeps its 300 bytes of room.
+          if [ "$iife" -gt 28608 ]; then
+            echo "dist/bugbottle.js is $iife bytes gzipped; the budget is 28608" >&2
             exit 1
           fi
       - name: The slim script-tag bundle stays under its budget
@@ -196,8 +291,14 @@ jobs:
           # #115 bounds signing as well as fetching and ignores late signer
           # completion. The deadline promise and guard add about 50 bytes;
           # the queue entry itself remains within its unchanged 2112 budget.
-          if [ "$slim" -gt 23360 ]; then
-            echo "dist/bugbottle.slim.js is $slim bytes gzipped; the budget is 23360" >&2
+          # #187 and #171 together measure 23393 bytes on Linux.
+          # #241's constructed stylesheet and its fallback add 56 (23393 -> 23449).
+          # #242's same panel and strings add 932 (23449 -> 24381); the budget
+          # goes to 24448.
+          # #244 takes it to 24704 for the same 300 bytes of room.
+          # The same fixes add 338 here (24387 -> 24725).
+          if [ "$slim" -gt 25024 ]; then
+            echo "dist/bugbottle.slim.js is $slim bytes gzipped; the budget is 25024" >&2
             exit 1
           fi
       - run: npm pack --pack-destination /tmp
@@ -207,6 +308,7 @@ jobs:
           npm init -y >/dev/null
           npm i --silent /tmp/bugbottle-*.tgz esbuild@0.24.0
           echo 'import { initConsoleBuffer, buildReport } from "bugbottle"; initConsoleBuffer(); buildReport({ type: "bug", message: "x" });' > core.js
+          echo 'import { initConsoleBuffer, buildReport, sendReport } from "bugbottle"; initConsoleBuffer(); sendReport("/api/feedback", buildReport({ type: "bug", message: "x" }));' > hello.js
           echo 'import { useBugReport } from "bugbottle/react"; export { useBugReport };' > react.js
           echo 'import { useBugReport } from "bugbottle/vue"; export { useBugReport };' > vue.js
           echo 'import { createBugReport } from "bugbottle/svelte"; export { createBugReport };' > svelte.js
@@ -231,6 +333,7 @@ jobs:
         run: |
           set -e
           npx esbuild core.js --bundle --minify --format=esm --outfile=out-core.js
+          npx esbuild hello.js --bundle --minify --format=esm --outfile=out-hello.js
           npx esbuild react.js --bundle --minify --format=esm --external:react --outfile=out-react.js
           npx esbuild vue.js --bundle --minify --format=esm --external:vue --outfile=out-vue.js
           npx esbuild svelte.js --bundle --minify --format=esm --outfile=out-svelte.js
@@ -255,7 +358,7 @@ jobs:
           # What the budgets above guard is that none of it reaches a bundle
           # that did not ask for it, which is why nothing imports this entry.
           npx esbuild locales-extra.js --bundle --minify --format=esm --outfile=out-locales-extra.js
-          for f in out-core out-react out-vue out-svelte out-solid out-form-core out-server out-ui out-annotate out-region out-breadcrumbs out-network out-perf out-queue out-queue-idb out-triggers out-shake out-sign out-rrweb out-locales-extra; do
+          for f in out-core out-hello out-react out-vue out-svelte out-solid out-form-core out-server out-ui out-annotate out-region out-breadcrumbs out-network out-perf out-queue out-queue-idb out-triggers out-shake out-sign out-rrweb out-locales-extra; do
             echo "$f: $(gzip -c $f.js | wc -c) bytes gzipped"
           done
           core=$(gzip -c out-core.js | wc -c)
@@ -282,8 +385,20 @@ jobs:
           # buffer and the byte cap are in `bugbottle/rrweb` and are bundled
           # only by an application that imports it and hands rrweb's own
           # `record` in.
-          if [ "$core" -gt 1536 ]; then
-            echo "bugbottle is $core bytes gzipped; the budget is 1536" >&2
+          # 1498 -> 1565 for a console recorder that survives an argument it
+          # cannot read, leaves later wrappers alone when it stops and hands out
+          # copies of its entries (#194, #193, #195).
+          if [ "$core" -gt 1632 ]; then
+            echo "bugbottle is $core bytes gzipped; the budget is 1632" >&2
+            exit 1
+          fi
+          # The first report in the documentation: the core above plus the
+          # `sendReport` every application needs to get it anywhere. The core
+          # budget never saw that half, so the README could say 1.5 kB for
+          # something that weighed 2.3 (#244). 2359 bytes when this landed.
+          hello=$(gzip -c out-hello.js | wc -c)
+          if [ "$hello" -gt 2560 ]; then
+            echo "buildReport and sendReport are $hello bytes gzipped; the budget is 2560" >&2
             exit 1
           fi
           breadcrumbs=$(gzip -c out-breadcrumbs.js | wc -c)
@@ -298,10 +413,12 @@ jobs:
           # The contact field (#51) and the replay registry read (#55) then took it
           # to 5647, fifteen bytes over 5632, so the budget is 6144: the hook
           # carries every core default, and two of them landed in one release.
-          # Draft ownership (#133) and submission coalescing (#132) together
-          # measure 6181 bytes; retain both guards with a 6272-byte ceiling.
-          if [ "$react" -gt 6272 ]; then
-            echo "bugbottle/react is $react bytes gzipped; the budget is 6272" >&2
+          # Preserve capture generations (#134), draft ownership (#133) and
+          # submission coalescing (#132) took the ceiling to 6272.
+          # 6228 -> 6323 with the core's three fixes, an onSent that may throw (#131)
+          # and a picture kept under a failed delivery (#134).
+          if [ "$react" -gt 6400 ]; then
+            echo "bugbottle/react is $react bytes gzipped; the budget is 6400" >&2
             exit 1
           fi
           # 8.0 kB of this is the panel as it shipped in 0.5; the kilobyte on
@@ -352,8 +469,17 @@ jobs:
           # buttons, the overlay's handover and five English strings. The
           # overlay is handed in like the annotator and is not in this number.
           # The budget goes to 12800.
-          if [ "$ui" -gt 12800 ]; then
-            echo "bugbottle/ui is $ui bytes gzipped; the budget is 12800" >&2
+          # #187's independent failure-observer deadline adds 23 bytes to the
+          # merged main build (12797 -> 12820 with esbuild 0.24.0 on Linux).
+          # #241 constructs the stylesheet so a strict policy lets it through,
+          # and keeps `<style>` as the fallback: 63 bytes (12825 -> 12888).
+          # #242 makes Send wait for a picture still being taken, says when a
+          # report goes without one and when the device is offline, sizes the
+          # panel for a finger and derives the dark accent from the host's: 466
+          # bytes (12888 -> 13354 with esbuild 0.24.0 on Linux), three of its
+          # strings included. The budget goes to 13440.
+          if [ "$ui" -gt 13440 ]; then
+            echo "bugbottle/ui is $ui bytes gzipped; the budget is 13440" >&2
             exit 1
           fi
           # The area and element modes on their own entry. Most of this number
@@ -388,8 +514,10 @@ jobs:
           # a reset stopped uninstalling other people's wrappers, which is a
           # cheap price for entries that are neither duplicated nor stolen.
           network=$(gzip -c out-network.js | wc -c)
-          if [ "$network" -gt 1330 ]; then
-            echo "bugbottle/network is $network bytes gzipped; the budget is 1330" >&2
+          # 1269 -> 1362: a fetch whose metadata cannot be read still returns what
+          # it returned (#211), and encoded query names are decoded (#204).
+          if [ "$network" -gt 1408 ]; then
+            echo "bugbottle/network is $network bytes gzipped; the budget is 1408" >&2
             exit 1
           fi
           # The timings and the storage snapshot. It imports nothing but four
@@ -436,8 +564,10 @@ jobs:
           # exemption. Strict RFC 850 and asctime support takes this to 2052
           # bytes with this job's esbuild 0.24.0 and gzip (including filename).
           # The 2112-byte budget leaves 2.9% headroom for the complete parser.
-          if [ "$queue" -gt 2112 ]; then
-            echo "bugbottle/queue is $queue bytes gzipped; the budget is 2112" >&2
+          # 2100 -> 2222: a wake-up when an abandoned claim expires (#184), and an
+          # endpoint on each report so that two queues on one key keep apart (#183).
+          if [ "$queue" -gt 2304 ]; then
+            echo "bugbottle/queue is $queue bytes gzipped; the budget is 2304" >&2
             exit 1
           fi
           # The IndexedDB storage is its own entry so that the default pays
@@ -498,7 +628,7 @@ jobs:
             exit 1
           fi
           # `bugbottle/server` here is one validator and nothing else, and
-          # this is the only guard CLAUDE.md's rule has: "a server bundle must
+          # this is the only guard AGENTS.md's rule has: "a server bundle must
           # never pull in DOM code". The size is the coarse half — a validator
           # that started dragging in the capture, the panel or the queue would
           # pass a kilobyte long before anybody noticed the import — and the
@@ -529,8 +659,9 @@ jobs:
           # they landed, and 1270 for Solid, against the same 1536-byte
           # budget the other small entries get. Region capture then gave every
           # adapter `attachScreenshot` and `screenshotRegion` in its state — 1572
-          # bytes for Vue, 1409 for Svelte, 1499 for Solid — so the adapters now
-          # share a 1792-byte budget.
+          # bytes for Vue, 1409 for Svelte, 1499 for Solid — so the adapters
+          # shared a 1792-byte budget. Keeping a picture under a failed delivery
+          # (#134) took Vue 1776 -> 1788, so the budget is 1856.
           formcore=$(gzip -c out-form-core.js | wc -c)
           vue=$(( $(gzip -c out-vue.js | wc -c) - formcore ))
           svelte=$(( $(gzip -c out-svelte.js | wc -c) - formcore ))
@@ -538,45 +669,72 @@ jobs:
           echo "bugbottle/vue adds $vue bytes gzipped over the shared core"
           echo "bugbottle/svelte adds $svelte bytes gzipped over the shared core"
           echo "bugbottle/solid adds $solid bytes gzipped over the shared core"
-          if [ "$vue" -gt 1792 ]; then
-            echo "bugbottle/vue adds $vue bytes gzipped; the budget is 1792" >&2
+          if [ "$vue" -gt 1856 ]; then
+            echo "bugbottle/vue adds $vue bytes gzipped; the budget is 1856" >&2
             exit 1
           fi
-          if [ "$svelte" -gt 1792 ]; then
-            echo "bugbottle/svelte adds $svelte bytes gzipped; the budget is 1792" >&2
+          if [ "$svelte" -gt 1856 ]; then
+            echo "bugbottle/svelte adds $svelte bytes gzipped; the budget is 1856" >&2
             exit 1
           fi
-          if [ "$solid" -gt 1792 ]; then
-            echo "bugbottle/solid adds $solid bytes gzipped; the budget is 1792" >&2
+          if [ "$solid" -gt 1856 ]; then
+            echo "bugbottle/solid adds $solid bytes gzipped; the budget is 1856" >&2
+            exit 1
+          fi
+      # Last, because it installs the library every bundle above has to manage
+      # without. `--splitting` is what an application's bundler does with a
+      # dynamic import; entry.js is then what the page pays for the import, and
+      # the library is a chunk the first capture downloads.
+      - name: The screenshot renderer does not carry its library
+        working-directory: /tmp/consumer
+        run: |
+          set -e
+          npm i --silent html-to-image@1.11.13
+          echo 'import { htmlToImage } from "bugbottle/html-to-image"; export { htmlToImage };' > entry.js
+          npx esbuild entry.js --bundle --minify --format=esm --splitting --outdir=out-renderer
+          renderer=$(gzip -c out-renderer/entry.js | wc -c)
+          echo "bugbottle/html-to-image: $renderer bytes gzipped before the first capture"
+          if [ "$renderer" -ge 300 ]; then
+            echo "bugbottle/html-to-image is $renderer bytes gzipped; the budget is under 300" >&2
             exit 1
           fi
 
+  # Five runners rather than one: the audits wait on a page far more than they
+  # compute, and one after the other they were most of the workflow's time.
   browser:
-    name: Browser audits
+    name: Browser audits (${{ matrix.part }})
+    needs: build
     runs-on: ubuntu-latest
     # The browser scripts drive Chrome through puppeteer, and a Chrome
     # that never answers is a job that never ends: GitHub's own ceiling is six
     # hours, which is a wedged runner holding a queue all afternoon rather than
-    # a red tick in ten minutes. A green run takes about three.
-    timeout-minutes: 15
+    # a red tick in ten minutes. A green run takes under two.
+    timeout-minutes: 10
+    strategy:
+      # One part's violations say nothing about the others', so all report.
+      fail-fast: false
+      matrix:
+        include:
+          - part: panel
+            audit: node scripts/a11y-audit.mjs
+          - part: site-1
+            audit: node scripts/a11y-site.mjs --shard 1/3
+          - part: site-2
+            audit: node scripts/a11y-site.mjs --shard 2/3
+          - part: site-3
+            audit: node scripts/a11y-site.mjs --shard 3/3
+          - part: landing
+            audit: node scripts/landing-check.mjs
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
-          # `npm run build:docs` dates every generated page from the last commit
-          # that touched its source, and the sitemap's <lastmod> comes from those
-          # dates. A shallow clone carries one commit, so every page would be
-          # dated from the checkout; the whole history is cheap on this
-          # repository and keeps the generated site identical to a local build.
-          fetch-depth: 0
+          name: build
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run build
-      # The site audit serves the generated pages — /docs/, /compare/ and
-      # /da/sammenlign/ — so they have to exist before Chrome asks for them.
-      - run: npm run build:docs
+      - run: npm ci --ignore-scripts
       # puppeteer-core is not a dependency of the package: nothing that ships
       # needs it, and it downloads no browser of its own. The runner image
       # already has Chrome, which `scripts/chrome.mjs` finds through CHROME_BIN
@@ -585,22 +743,30 @@ jobs:
         run: npm install -g puppeteer-core@25.3.0
       - name: Say which Chrome the audits will drive
         run: node -e "import('./scripts/chrome.mjs').then((m) => console.log(m.findChrome()))"
-      # Both audits in one job and in sequence: they share this build, and
-      # Chrome starts once per script either way. Each exits non-zero on an axe
-      # violation, and the site audit also on a console error — a resource
-      # blocked by the Content-Security-Policy it serves is exactly that.
-      - name: axe over the panel and over the site
-        run: npm run a11y
+      # Exits non-zero on an axe violation, and the site audit also on a console
+      # error: a resource blocked by the Content-Security-Policy it serves is
+      # exactly that. The landing part runs no axe: it checks the first screen,
+      # the hero's button and the size of every target on a phone.
+      - name: Audit this part
+        run: ${{ matrix.audit }}
       # The pixels rather than the accessibility tree: a blur that did not
       # destroy what it covered fails here.
       - run: npm run smoke:annotate
+        if: matrix.part == 'panel'
       - name: Region PNG pixels after scrolling at DPR 1 and 2
+        if: matrix.part == 'panel'
         timeout-minutes: 2
         run: npm run smoke:region
-      - name: Compiled Vue and Svelte packed-consumer forms
+      - name: Panel and overlay styled under a strict Content-Security-Policy
+        if: matrix.part == 'panel'
+        timeout-minutes: 2
+        run: npm run smoke:csp
+      - name: Compiled Vue, Svelte and Solid packed-consumer forms
+        if: matrix.part == 'panel'
         timeout-minutes: 2
         run: npm run smoke:forms
       - name: IndexedDB persistence and concurrent queue delivery
+        if: matrix.part == 'panel'
         timeout-minutes: 2
         run: npm run smoke:queue-idb
       # Only on failure: a green run's reports say nothing that the log did not.
@@ -608,6 +774,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: a11y-reports
+          name: a11y-reports-${{ matrix.part }}
           path: a11y-reports/
           retention-days: 7
