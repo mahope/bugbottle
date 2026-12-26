@@ -73,6 +73,10 @@
       "types": "./dist/region.d.ts",
       "default": "./dist/region.js"
     },
+    "./keyboard-picker": {
+      "types": "./dist/keyboard-picker.d.ts",
+      "default": "./dist/keyboard-picker.js"
+    },
     "./breadcrumbs": {
       "types": "./dist/breadcrumbs.d.ts",
       "default": "./dist/breadcrumbs.js"
@@ -135,6 +139,7 @@
     "smoke:csp": "node scripts/csp-smoke.mjs",
     "smoke:region": "node scripts/region-smoke.mjs",
     "smoke:inbox-docker": "node scripts/inbox-docker-smoke.mjs",
+    "smoke:keyboard-picker": "node scripts/keyboard-picker-smoke.mjs",
     "smoke:queue-idb": "node scripts/queue-idb-smoke.mjs",
     "smoke:workers": "node scripts/smoke-workers.mjs",
     "smoke:engines": "node scripts/engines-smoke.mjs",

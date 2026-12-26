@@ -642,6 +642,15 @@ needs a major version, and adding an entry point needs a minor one.
 | `selectArea` | function | `src/region.ts` |
 | `SelectAreaOptions` | type | `src/region.ts` |
 
+### `bugbottle/keyboard-picker`
+
+2 exports.
+
+| Name | Kind | Source |
+|---|---|---|
+| `KeyboardPickOptions` | type | `src/keyboard-picker.ts` |
+| `pickElementWithKeyboard` | function | `src/keyboard-picker.ts` |
+
 ### `bugbottle/breadcrumbs`
 
 7 exports.

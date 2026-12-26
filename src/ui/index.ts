@@ -132,6 +132,14 @@ export type MountOptions = {
    */
   elementPicker?: boolean;
   /**
+   * What the element picker's button starts. Default `pickElement`, which
+   * waits for a click. Hand in `pickElementWithKeyboard` from
+   * `bugbottle/keyboard-picker` and the reporter can also walk the page with
+   * Tab and the arrow keys. With `region` the picker goes there instead:
+   * `region: { on: captureRegion, picker: pickElementWithKeyboard }`.
+   */
+  picker?: typeof pickElement;
+  /**
    * Offer "Edit picture" once a screenshot has been taken: a rectangle, an
    * arrow and a blur that pixelates what it covers. Hand in `createAnnotator`
    * from `bugbottle/annotate` to get the button; leave it out and the panel
@@ -1116,7 +1124,7 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
     // The panel is in the way of the page while picking.
     panel.hidden = true;
     try {
-      const picked = await pickElement({ signal: pickController.signal });
+      const picked = await (options.picker ?? pickElement)({ signal: pickController.signal });
       if (picked) {
         elements = [...elements, picked].slice(-MAX_ELEMENTS);
         renderElements();

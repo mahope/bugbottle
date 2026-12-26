@@ -193,6 +193,7 @@ function mountOverlay(text: string, interactive: boolean): Overlay {
   const hint = document.createElement("p");
   hint.className = "hint";
   hint.textContent = text;
+  hint.hidden = !text;
   // `role="status"` so the instruction is read out when it appears, which is
   // the only way a screen reader learns the page just changed mode.
   hint.setAttribute("role", "status");
@@ -383,6 +384,13 @@ export type RegionCaptureOptions = SelectAreaOptions & {
    * being in the picture. Default false.
    */
   annotate?: boolean;
+  /**
+   * What the element mode picks with. Default `pickElement`;
+   * `pickElementWithKeyboard` from `bugbottle/keyboard-picker` also lets the
+   * reporter walk the page from the keyboard. A picker of its own says its own
+   * instructions, so the overlay's line is left out.
+   */
+  picker?: typeof pickElement;
   /** CSS pixels of page kept around the region. Default 8 for an element, 0 for an area. */
   padding?: number;
   /** Longest data URL to produce. Defaults to what the server accepts. */
@@ -554,10 +562,10 @@ export async function captureElement(
   if (typeof document === "undefined") {
     throw new Error("captureElement requires a browser environment");
   }
-  const layer = mountOverlay(options.instructions ?? ELEMENT_INSTRUCTIONS, false);
+  const layer = mountOverlay(options.picker ? "" : options.instructions ?? ELEMENT_INSTRUCTIONS, false);
   let element: ElementRef | null;
   try {
-    element = await pickElement({
+    element = await (options.picker ?? pickElement)({
       signal: options.signal,
       highlight: false,
       onHover(el) {

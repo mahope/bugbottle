@@ -382,6 +382,11 @@ To prove the pixel assertions detect a bad crop, run
 pixels in the in-memory test bundle and **must exit non-zero** on an interior
 pixel assertion. It does not change `dist/`.
 
+## Picking from the keyboard
+
+`npm run smoke:keyboard-picker`, after a build, drives the picker with real key
+events in Chrome: from the panel, on its own and through `bugbottle/region`.
+
 ## Firefox and WebKit
 
 ```bash

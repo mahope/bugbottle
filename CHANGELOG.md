@@ -8,6 +8,16 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ## Unreleased
 
+### Added
+
+- `bugbottle/keyboard-picker` lets a reporter point at an element without a
+  pointer. Tab and the arrow keys walk the visible elements, headings and images
+  included, Enter or Space attaches the outlined one without activating it, and
+  Escape stops. Hand `pickElementWithKeyboard` to the panel or a form adapter as the
+  new `picker` option, or to `region` as `region: { on: captureRegion, picker }`. The
+  instructions are in all thirteen languages (#197).
+- CI runs the packed panel in Firefox and WebKit on every change (#227).
+
 ### Fixed
 
 - The network log keeps the method and URL of a request in flight when opening the

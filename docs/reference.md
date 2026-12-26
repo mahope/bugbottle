@@ -4497,6 +4497,7 @@ it out and the canvas editor is not in your bundle at all. See
 | `annotate` | `createAnnotator` from `bugbottle/annotate` renders "Edit picture"; omitted or `false`, nothing leads to an editor and none of it is bundled. |
 | `contact` | `true` adds an optional field asking how to reach the reporter; `"required"` refuses to send without it. Off by default. What they type travels as `contact` on the report. |
 | `elementPicker` | `false` leaves the picker out. Default true. With `region` the row's Element mode stands in for the picker, so its own button is not rendered even when this is true, and `false` leaves the Element mode out of the row. |
+| `picker` | What the picker's button starts. Default `pickElement`; `pickElementWithKeyboard` from `bugbottle/keyboard-picker` also works from the keyboard. With `region`, set it there instead: `{ on: captureRegion, picker }`. See [From the keyboard](#from-the-keyboard). |
 | `region` | `captureRegion` from `bugbottle/region` replaces the screenshot box with one row, None / Whole page / Area / Element, and the separate element picker with its Element mode; `{ on: captureRegion, annotate: true }` outlines the choice on the whole page instead of cutting it out. Omitted or `false`, none of it is rendered or bundled. Needs `screenshot`. See [Choosing what the picture shows](#choosing-what-the-picture-shows). |
 | `locale`, `texts`, `messages` | The language, and per-string overrides of it. |
 | `theme`, `brand` | Colours, radius, position; the name and logo in the header. |
@@ -5951,6 +5952,52 @@ test suite.
 To attach a *picture* of the element as well, see
 [Choosing what the picture shows](#choosing-what-the-picture-shows).
 
+### From the keyboard
+
+`pickElement` waits for a click. From the keyboard it can only reach what Tab
+stops at, so a heading, an image or a paragraph is out of reach.
+`bugbottle/keyboard-picker` is the same picker with a second way in. It is an
+entry of its own, so an application that does not import it does not carry it:
+
+```ts
+import { mountBugbottle } from "bugbottle/ui";
+import { pickElementWithKeyboard } from "bugbottle/keyboard-picker";
+
+mountBugbottle({ endpoint, picker: pickElementWithKeyboard });
+```
+
+The form adapters take the same `picker` option, and with `region` it goes on
+the region: `region: { on: captureRegion, picker: pickElementWithKeyboard }`. You
+can also call `pickElementWithKeyboard()` yourself. It takes `pickElement`'s
+options and resolves with the same description.
+
+| Key | What it does |
+|---|---|
+| Tab, ↓, → | The next visible element, in document order |
+| Shift+Tab, ↑, ← | The previous one |
+| Home, End | The first and the last |
+| Enter, Space | Attaches the outlined element |
+| Escape | Stops without attaching anything |
+
+The page scrolls to the element, and its tag and name are read out by a screen
+reader. The keys do not reach the page, so attaching a link or a button does not
+activate it, and focus goes back to where it was. Clicking still works.
+
+Elements that are hidden, `inert`, `aria-hidden` or fully transparent are
+skipped, and so is anything your `ignore` refuses. An `<svg>` is one element. The
+content of a frame or a shadow root cannot be reached, but the element that hosts
+it can.
+
+A line on the screen says which keys to use, in the language of the panel or, with
+no panel on the page, of `<html lang>`. The thirteen languages of
+`bugbottle/locales` and `bugbottle/locales-extra` are built in, and English is used
+for any other. `instructions` replaces the line.
+
+The script-tag builds do not carry it. A page that calls `bugbottle.mount` from its
+own code can import it from jsDelivr
+(`https://cdn.jsdelivr.net/npm/bugbottle@1/dist/keyboard-picker.js` is plain ESM)
+and pass it as `picker`.
+
 ## What happened before
 
 `bugbottle/breadcrumbs` records the last few things the reporter did, so the
@@ -6376,7 +6423,8 @@ choose:
   8 CSS pixels a side is a stray click and is ignored.
 - **Pick element** — the element under the pointer is outlined, and a click (or
   Enter on a focused control) takes a picture of its box with 8 pixels of the
-  page around it. The element's description — selector, tag, text, rectangle —
+  page around it. `picker` makes [every element reachable from the
+  keyboard](#from-the-keyboard). The element's description — selector, tag, text, rectangle —
   comes with it, the same `ElementRef` [`pickElement`](#pointing-at-the-element)
   resolves with.
 
@@ -8646,6 +8694,9 @@ geometry under them — `normaliseDrag`, `computeCropBox`,
 `DEFAULT_ELEMENT_PADDING` and `MAX_REGION_CANVAS_PIXELS`, and the
 `RegionCaptureOptions`, `RegionCapture`, `SelectAreaOptions`, `AreaSelection`,
 `PictureGeometry` and `Point` types. See "Choosing what the picture shows".
+
+**`bugbottle/keyboard-picker`** (1.3) — `pickElementWithKeyboard`, and the
+`KeyboardPickOptions` type. See "Pointing at the element".
 
 **`bugbottle/breadcrumbs`** — `initBreadcrumbs`, `getBreadcrumbs`,
 `resetBreadcrumbs`, `isBreadcrumbsActive`, and the `BreadcrumbsOptions` type.
