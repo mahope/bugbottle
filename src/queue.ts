@@ -175,6 +175,13 @@ export type QueueOptions = {
    * survive the outage with the report.
    */
   storage?: QueueStorage;
+  /**
+   * Also deliver the reports 1.2.0 and earlier stored, which do not say which
+   * address they were for. Off by default: they are left in storage until they
+   * are too old, and the console says so. Turn it on when every queue that has
+   * used this storage sent to this endpoint, and on one queue only.
+   */
+  adoptUnaddressed?: boolean;
 };
 
 export type Queue = {
