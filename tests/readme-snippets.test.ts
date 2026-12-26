@@ -256,7 +256,14 @@ test("the Pages Router snippet keeps a cancelled navigation out of the reports, 
       type: "bug" as const,
       message,
       context: { url: "/", viewport: "1x1", userAgent: "test" },
-      console: [entry(`Unhandled rejection: Error: ${abort}`), entry("boom")],
+      console: [
+        entry(`Unhandled rejection: Error: ${abort}`),
+        entry("Error: Route Cancelled"),
+        entry(abort),
+        entry("boom"),
+        entry("Route Cancelled: recovery failed Error: boom"),
+        entry(`Saving failed after ${abort}`),
+      ],
     };
     return sendReport("/api/feedback", report, {
       beforeSend,
@@ -267,14 +274,18 @@ test("the Pages Router snippet keeps a cancelled navigation out of the reports, 
       },
     });
   };
-  for (const own of [abort, "Route Cancelled", "Loading initial props cancelled", "Cancel rendering route"]) {
+  for (const own of [abort, `Error: ${abort}`, "Route Cancelled", "Loading initial props cancelled", "Cancel rendering route"]) {
     assert.equal((await send(own)).dropped, true, own);
   }
   assert.deepEqual([bodies, failures], [[], []], "neither sent nor handed to onError, where a queue sits");
 
   await send(`I clicked twice and saw ${abort}`);
   assert.equal(bodies.length, 1, "a person's own words are sent");
-  assert.deepEqual(bodies[0]!.console?.map((line) => line.message), ["boom"]);
+  assert.deepEqual(
+    bodies[0]!.console?.map((line) => line.message),
+    ["boom", "Route Cancelled: recovery failed Error: boom", `Saving failed after ${abort}`],
+    "an error that only mentions a cancellation stays in the report",
+  );
 
   unmount();
   assert.equal(listeners.size, 0);

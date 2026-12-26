@@ -1958,12 +1958,13 @@ import Router from "next/router";
 import { initConsoleBuffer, type SendOptions } from "bugbottle";
 import { mountBugbottle } from "bugbottle/ui";
 
+// The router's own sentence and nothing else, with what the console recorder puts before it.
 const CANCELLED =
-  /Abort fetching component for route: "[^"]*"|Route Cancelled|Loading initial props cancelled|Cancel rendering route/;
+  /^(?:Unhandled rejection: )?(?:Error: )?(?:Abort fetching component for route: "[^"]*"|Route Cancelled|Loading initial props cancelled|Cancel rendering route)$/;
 
 const withoutCancelled: SendOptions["beforeSend"] = (report) => {
   // Nothing but the router's own sentence: drop the report.
-  if (report.message.replace(CANCELLED, "").trim() === "") return null;
+  if (CANCELLED.test(report.message.trim())) return null;
   // Somebody wrote this one. Keep it, and leave the noise out of its console.
   return { ...report, console: report.console?.filter((entry) => !CANCELLED.test(entry.message)) };
 };
@@ -1990,8 +1991,11 @@ export default function App({ Component, pageProps }: AppProps) {
 
 `beforeSend` is the second line of defence, for a cancellation that something
 else logged. It is given the report and not the error, so there is no
-`cancelled` to read and the message has to do. Returning `null` drops the report:
-it is neither sent nor put in the [queue](#when-the-network-is-down).
+`cancelled` to read and the message has to do. The pattern matches the whole
+message, so an error of your own that mentions one of the sentences, such as
+`Route Cancelled: recovery failed`, stays in the report. Returning `null` drops
+the report: it is neither sent nor put in the
+[queue](#when-the-network-is-down).
 
 The listener opens the panel with the message filled in, and nothing is sent
 until the person presses Send. One failure never gets that far: when the page's
