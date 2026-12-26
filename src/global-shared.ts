@@ -95,8 +95,13 @@ export function readOptions(data: DOMStringMap, endpoint: string): MountOptions 
   // The signer goes with it, because the queue POSTs with a `fetch` of its own
   // and would otherwise deliver unsigned to an endpoint that requires a
   // signature — losing precisely the reports the queue was turned on for.
+  // `"adopt"` also sends what 1.2.0 and earlier stored without an address.
   if (data.queue !== undefined) {
-    options.queue = createQueue({ endpoint, ...(options.sign ? { sign: options.sign } : {}) });
+    options.queue = createQueue({
+      endpoint,
+      adoptUnaddressed: data.queue === "adopt",
+      ...(options.sign ? { sign: options.sign } : {}),
+    });
   }
   return options;
 }

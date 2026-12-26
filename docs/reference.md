@@ -4220,6 +4220,7 @@ const queue = createQueue({
   maxEntries: 5,                 // the oldest is evicted first
   maxAgeMs: 7 * 24 * 60 * 60 * 1000,
   timeoutMs: 30_000,            // one attempt, then it is released and retried
+  adoptUnaddressed: false,      // reports from 1.2.0 and earlier, see below
   headers: { Authorization: `Bearer ${token}` },
   sign: createSigner({ key: SIGN_KEY }), // for a signed endpoint; see below
 });
@@ -4239,8 +4240,20 @@ endpoint, a report still queued for the old address waits for a queue with that
 address and is dropped after `maxAgeMs` or seven days, whichever is longer. Keep
 a second `createQueue` on the old address for a week if you need those reports.
 
-A report queued by 1.2 or earlier has no `endpoint`. The first queue that opens the
-key delivers it, which is what those versions did.
+A report queued by 1.2.0 or earlier has no `endpoint`, and nothing in it says which
+receiver it was meant for. The queue does not guess: it leaves the report in
+storage, sends it to nobody and writes one warning to the console. It is dropped
+at the same age as a report for another address. If everything that has used this
+storage sent to one endpoint, the reports can only be for that one, and you can
+have them delivered:
+
+```ts
+const queue = createQueue({ endpoint: "/api/feedback", adoptUnaddressed: true });
+```
+
+Set it on one queue only, and take it out again a week or so after your last
+visitors have moved on from 1.2.0. With the script tag it is `data-queue="adopt"`.
+Version 1.2.1 delivered these reports from whichever queue opened the storage first.
 
 ### When the quota runs out
 
@@ -5703,7 +5716,7 @@ works in the slim build; that is the trade it makes.
 | `data-network` | Present, with any value, records the failed and slow requests. The same switch as the panel's `network` option. See "What the network did". |
 | `data-perf` | Present, with any value, records the Web Vitals and lists what is in the browser's stores — names and lengths, never values. The same switch as the panel's `perf` option. See "Performance and storage". |
 | `data-sign-key` | Signs the body with this key. A key in the page source is public, so this deters spam rather than authenticating anybody; see [Signing requests](#signing-requests). |
-| `data-queue` | Present, with any value, keeps a failed report in `localStorage` and sends it when the browser is online again. With `data-sign-key` the queued reports are signed at delivery too. See "When the network is down". |
+| `data-queue` | Present, with any value, keeps a failed report in `localStorage` and sends it when the browser is online again. `adopt` also sends the reports 1.2.0 and earlier stored without an address. With `data-sign-key` the queued reports are signed at delivery too. See "When the network is down". |
 | `data-extra` | JSON object merged into every report, e.g. `data-extra='{"appVersion":"1.4.2"}'`. |
 | `data-mask="off"` | Stops masking the screenshot. Only matters once you give `mount` a renderer; see [Masking](#masking). |
 | `data-annotate="off"` | Leaves out "Edit picture" and its rectangle, arrow and blur. This build carries the annotator, so the attribute only switches it off; it does not make the file smaller. Only matters once you give `mount` a renderer; see [Marking the picture](#marking-the-picture). |
