@@ -72,7 +72,8 @@ attribute needs a major version, and a new entry point needs a minor one.
   made first and validated by the browser alone (#211).
 - `scrubReport` and the network log redact a sensitive query value whose name is
   percent-encoded, such as `%74oken=`, also in a nested URL and beside a
-  malformed escape (#204).
+  malformed escape. The network log always does; the report's own page URL is
+  redacted only when you pass `scrub: scrubReport` (#204).
 - Stopping the breadcrumbs recorder leaves a wrapper a router put on
   `history.pushState` or `replaceState` afterwards in place, and a recorder
   wrapper still inside that chain records nothing (#173).

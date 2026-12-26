@@ -141,8 +141,10 @@ Three things follow, and the library cannot do them for you:
    checkbox — not in a policy nobody opens.
 
 [The full section](https://bugbottle.dev/docs/please-read-this-part/) covers
-masking, scrubbing and the contact field, and
-[the privacy checklist](https://bugbottle.dev/docs/privacy-checklist/) goes
+masking, scrubbing and the contact field. Field values in a picture are masked
+unless you switch it off; the text and the page URL of a report are redacted only
+when you pass `scrub: scrubReport`.
+[The privacy checklist](https://bugbottle.dev/docs/privacy-checklist/) goes
 through a report field by field.
 
 ## Where to go next

@@ -8217,7 +8217,12 @@ import { scrubReport } from "bugbottle/server";
 const clean = scrubReport(await request.json());
 ```
 
-On by default: email addresses, `Bearer <token>`, JWTs (`eyJ…`), 13 to 19 digit
+`scrubReport` runs only where you pass it, or where the script tag has `data-scrub`.
+Without it the message, the console lines and the page URL are sent as they are. The
+one thing redacted either way is query values in the URLs of the
+[network log](#what-the-network-did).
+
+What it redacts unless you say otherwise: email addresses, `Bearer <token>`, JWTs (`eyJ…`), 13 to 19 digit
 card numbers that pass the Luhn check, IBANs, and query values whose key matches
 `/token|key|secret|password|auth/i` after one percent-decoding pass. Encoded
 names such as `%74oken` are matched without rewriting keys, ordinary values
