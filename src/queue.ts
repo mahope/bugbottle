@@ -408,7 +408,7 @@ export function createQueue(options: QueueOptions): Queue {
       if (warned || list.every((item) => item.endpoint)) return;
       warned = true;
       try {
-        console.warn("bugbottle: queued reports without an address were not sent; see adoptUnaddressed");
+        console.warn("bugbottle: queued reports without an address are not sent here, see adoptUnaddressed");
       } catch {
         // A host's logger must not turn a stored write into a refused one.
       }
@@ -657,8 +657,8 @@ export function createQueue(options: QueueOptions): Queue {
   // The window and the document are held rather than looked up again, so
   // `destroy` removes the listeners from the objects they were added to even
   // if the page is being torn down around it.
-  const win = typeof window === "undefined" ? null : window;
-  const doc = typeof document === "undefined" ? null : document;
+  const win = globalThis.window;
+  const doc = globalThis.document;
   const onVisible = () => {
     if (doc?.visibilityState === "visible") void flush();
   };

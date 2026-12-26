@@ -121,7 +121,7 @@ end din egen række:
 | Mail — Resend eller din egen SMTP-server | Ingen | En sendt mail ligger i din udbyders log, i modtagerens postkasse og i hver backup, nogen af parterne gemmer. Der er ingen tilbagekaldelse; det ærlige svar er en tilbagetaget |
 | Sentry, GlitchTip, Bugsink | Udbyderen | Dens egen opbevaring, og din egen organisations indstilling. `sentrySink` uploader skærmbilledet som vedhæftet fil, så billedet er med dér også |
 | GitHub, GitLab, Jira, Linear | Platformen, og kun delvist | Luk issue, skriv en kommentar, slett vedhæftningen. Brødteksten er en kopi af din rapport, og trackeren gemmer sin egen historik over, hvad der blev redigeret |
-| Brugerens egen browser | Brugeren | Køen sletter en rapport, så snart den er afsendt. En der aldrig kom ud ligger i `localStorage`, indtil den gør, og `createQueue().clear()` er en knap i *din* side, ikke noget en server kan kalde |
+| Brugerens egen browser | Brugeren | Køen sletter en rapport, så snart den er afsendt. En der aldrig kom ud ligger i `localStorage`, indtil den gør, og `createQueue().clear()` er en knap i *din* side, ikke noget en server kan kalde. Den rydder rapporterne til sit eget `endpoint`. En rapport fra 1.2.0 eller ældre har ikke noget og bliver liggende i op til syv dage, eller `maxAgeMs` hvis det er længere, medmindre køen har `adoptUnaddressed` |
 | Dine backups | Ingen, indtil de bliver for gamle | En række, der slettes i dag, lå i gårsdags dump. Uanset hvad du lover skal du nævne holdbarheden i backuppen lige så vel som den i liveversionen |
 
 Fire beslutninger følger heraf, og de er billigere nu end efter den første

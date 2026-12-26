@@ -4242,8 +4242,11 @@ a second `createQueue` on the old address for a week if you need those reports.
 
 A report queued by 1.2.0 or earlier has no `endpoint`, and nothing in it says which
 receiver it was meant for. The queue does not guess: it leaves the report in
-storage, sends it to nobody and writes one warning to the console. It is dropped
-at the same age as a report for another address. If everything that has used this
+storage, sends it to nobody and writes one warning to the console. `size()`,
+`clear()` and `maxEntries` leave it alone as well, and it is dropped at the same age
+as a report for another address: `maxAgeMs` or seven days, whichever is longer. A
+page that has to empty the browser before then, on sign-out say, removes the
+storage key itself. If everything that has used this
 storage sent to one endpoint, the reports can only be for that one, and you can
 have them delivered:
 
@@ -4276,6 +4279,9 @@ and leaves a line on each one it took a picture from:
 prints them above the evidence, so whoever reads the report can tell "no
 screenshot was taken" from "a screenshot was taken and would not fit". It is
 written by the library about the report, never by the reporter.
+
+Reports for another address, or without one, keep their pictures, so they can take
+up the room until they are delivered or too old.
 
 Nothing is dropped on a guess: a picture that fits is kept whole. Only when the
 second write is refused as well does the queue go memory-only for the life of
@@ -8401,7 +8407,7 @@ honest an answer you can give. A sink is a copy, and it outlives your row:
 | Mail — Resend, or your own SMTP server | Nobody | A sent mail is in your provider's log, in the recipient's inbox and in every backup either side keeps. There is no recall; the honest answer is a retraction |
 | Sentry, GlitchTip, Bugsink | The provider | Its own retention, and its own organisation's setting. `sentrySink` uploads the screenshot as an attachment, so the picture is there too |
 | GitHub, GitLab, Jira, Linear | The platform, and only partly | Close the issue, comment on it, delete the attachment. The body is a copy of your report and the tracker keeps its own history of what was edited |
-| The reporter's own browser | The reporter | The queue deletes a report as soon as it is delivered. One that never went out sits in `localStorage` until it does, and `createQueue().clear()` is a button in *your* page, not something a server can call |
+| The reporter's own browser | The reporter | The queue deletes a report as soon as it is delivered. One that never went out sits in `localStorage` until it does, and `createQueue().clear()` is a button in *your* page, not something a server can call. It clears the reports for its own `endpoint`; one from 1.2.0 or earlier has none and stays for up to seven days, or `maxAgeMs` if that is longer, unless the queue has `adoptUnaddressed` |
 | Your backups | Nobody, until they age out | A row deleted today is in yesterday's dump. Whatever you promise has to name the backup retention as well as the live one |
 
 Four decisions follow, and they are cheaper now than after the first request.

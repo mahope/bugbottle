@@ -15,7 +15,8 @@ attribute needs a major version, and a new entry point needs a minor one.
   are seven days old, or `maxAgeMs` if that is longer, and each queue
   warns once in the console. If everything that has used the storage sent to one endpoint, pass
   `adoptUnaddressed: true` to `createQueue`, or write `data-queue="adopt"` on the
-  script tag, and they are delivered.
+  script tag, and they are delivered. Without it `clear()` does not remove them
+  either.
 
 ### Fixed
 
