@@ -198,39 +198,49 @@ function patchXhr() {
     const proto = ctor.prototype;
     const openOriginal = proto.open;
     const sendOriginal = proto.send;
-    // A WeakMap rather than a property on the instance: the host's object is not
-    // ours to add fields to, and a request that is never sent is collected as if
-    // this module had never seen it.
-    const pending = new WeakMap();
-    // An XMLHttpRequest is reusable: the same object can be opened and sent
-    // again and again. One `loadend` listener per `send` meant the second
-    // request reported itself twice and the third three times, each copy timed
-    // from an older `send` — duplicated entries with inflated durations. The
-    // listener is therefore registered once per instance and reads the start
-    // time from whatever `send` last recorded.
-    const listening = new WeakSet();
+    const opened = new WeakMap();
+    const sent = new WeakMap();
     const era = generation;
     proto.open = function (method, url, ...rest) {
-        pending.set(this, {
+        const previous = opened.get(this);
+        // Set before the call: `readystatechange` fires inside it, and a handler
+        // may send, or open again, from there.
+        opened.set(this, {
             method: String(method ?? "GET").toUpperCase(),
             url: String(url ?? ""),
-            started: Date.now(),
+            started: 0,
         });
-        return openOriginal.call(this, method, url, ...rest);
+        try {
+            return openOriginal.call(this, method, url, ...rest);
+        }
+        catch (err) {
+            opened.set(this, previous);
+            throw err;
+        }
     };
     proto.send = function (body) {
-        const request = pending.get(this);
+        const request = opened.get(this);
         if (request) {
+            opened.delete(this);
             request.started = Date.now();
-            if (!listening.has(this)) {
-                listening.add(this);
+            // An XMLHttpRequest is reusable: the same object can be opened and sent
+            // again and again. One `loadend` listener per `send` meant the second
+            // request reported itself twice and the third three times, each copy
+            // timed from an older `send`. The listener is therefore registered once
+            // per instance and reads whatever `send` last recorded.
+            const listening = sent.has(this);
+            sent.set(this, request);
+            if (!listening) {
                 // `loadend` is the one event that fires for every ending — load, error,
                 // abort and timeout alike — so the duration is recorded exactly once.
                 const xhr = this;
                 xhr.addEventListener("loadend", () => {
-                    const current = pending.get(xhr);
-                    if (!current || era !== generation)
+                    const current = sent.get(xhr);
+                    // A handler that ran before this one may have opened the object
+                    // again. Its status now says nothing about the request that ended.
+                    if (!current || era !== generation || xhr.readyState < 4)
                         return;
+                    sent.set(xhr, undefined);
                     const status = Number(xhr.status) || 0;
                     record(current.method, current.url, status, Date.now() - current.started, status === 0);
                 });
