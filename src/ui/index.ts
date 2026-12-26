@@ -566,6 +566,8 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
   // Live only while the editor is open; the marked picture is folded back into
   // `screenshot` when it closes, so the rest of the panel never knows about it.
   let annotator: Annotator | null = null;
+  // Whether the open editor's picture is on its canvas, and so worth exporting.
+  let decoded = false;
   let tool: AnnotateTool = "rect";
   let elements: ElementRef[] = [];
   let pickController: AbortController | null = null;
@@ -869,14 +871,19 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
       },
     });
     annotator = open;
+    decoded = false;
     setTool(tool);
     toolButtons.get(tool)?.focus();
     try {
       await open.ready;
+      if (annotator === open) decoded = true;
     } catch (err) {
+      // An editor left before its picture had decoded rejects too, and that is
+      // the reporter's own choice rather than a screenshot that failed.
+      if (annotator !== open) return;
       // A picture the browser will not decode cannot be marked. Say so once
       // and put the preview back; the report still has the screenshot on it.
-      if (annotator === open) closeEditor(false);
+      closeEditor(false);
       setStatus(msg.screenshotFailed, "error");
       options.onError?.(err);
     }
@@ -885,13 +892,14 @@ export function mountBugbottle(options: MountOptions): BugbottleWidget {
   /**
    * Closes the editor. `keep` exports the marked picture over the screenshot —
    * the blur has already destroyed the pixels it covered, so there is nothing
-   * to keep on the other side of it.
+   * to keep on the other side of it. Before the picture has decoded there is
+   * only an empty canvas to export, so the screenshot is left as it was.
    */
   function closeEditor(keep: boolean) {
     const open = annotator;
     annotator = null;
     try {
-      if (open && keep) {
+      if (open && keep && decoded) {
         screenshot = open.toDataUrl();
         preview.src = screenshot;
       }

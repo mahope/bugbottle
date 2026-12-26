@@ -131,16 +131,24 @@ function freshCanvas(): HTMLCanvasElement {
 
 /**
  * A pointer event as the annotator reads it. happy-dom has no `PointerEvent`,
- * and the module only ever looks at `clientX`, `clientY` and `pointerId`.
+ * and the module only ever looks at `clientX`, `clientY`, `pointerId` and
+ * `button`.
  */
-function fire(target: HTMLElement, type: string, x: number, y: number): void {
+function fire(
+  target: HTMLElement,
+  type: string,
+  x: number,
+  y: number,
+  { pointerId = 1, button = 0 }: { pointerId?: number; button?: number } = {},
+): void {
   const event = new win.Event(type, { bubbles: true, cancelable: true }) as unknown as Record<
     string,
     unknown
   >;
   event.clientX = x;
   event.clientY = y;
-  event.pointerId = 1;
+  event.pointerId = pointerId;
+  event.button = button;
   target.dispatchEvent(event as unknown as Event);
 }
 
@@ -338,6 +346,110 @@ test("Backspace and Delete undo; Escape cancels only the mark in progress", asyn
   annotator.destroy();
 });
 
+/** Gives the canvas a pointer capture that remembers who holds it. */
+function withCapture(canvas: HTMLCanvasElement): Set<number> {
+  const held = new Set<number>();
+  canvas.setPointerCapture = (id) => void held.add(id);
+  canvas.hasPointerCapture = (id) => held.has(id);
+  canvas.releasePointerCapture = (id) => void held.delete(id);
+  return held;
+}
+
+test("a second pointer neither changes nor finishes the mark another one is drawing", async () => {
+  const canvas = freshCanvas();
+  const held = withCapture(canvas);
+  const seen: number[] = [];
+  const annotator = createAnnotator(canvas, PICTURE, { onChange: (n) => seen.push(n) });
+  await annotator.ready;
+
+  fire(canvas, "pointerdown", 10, 10);
+  fire(canvas, "pointermove", 40, 30);
+  const other = { pointerId: 2 };
+  fire(canvas, "pointerdown", 50, 5, other);
+  fire(canvas, "pointermove", 60, 45, other);
+  assert.deepEqual(lastRender().at(-1)?.args, [10, 10, 30, 20], "the preview is the owner's");
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    fire(canvas, type, 60, 45, other);
+    assert.equal(annotator.count(), 0, `${type} from another pointer finishes nothing`);
+  }
+  assert.deepEqual([...held], [1], "and the owner still holds the canvas");
+
+  fire(canvas, "pointermove", 42, 32);
+  fire(canvas, "pointerup", 42, 32);
+  assert.deepEqual(lastRender().at(-1)?.args, [10, 10, 32, 22]);
+  assert.deepEqual(seen, [1], "the owner's mark is added exactly once");
+  assert.equal(held.size, 0, "and the pointer is let go");
+  annotator.destroy();
+});
+
+for (const type of ["pointercancel", "lostpointercapture"]) {
+  test(`${type} drops the unfinished mark and nothing else`, async () => {
+    const canvas = freshCanvas();
+    const held = withCapture(canvas);
+    const seen: number[] = [];
+    const annotator = createAnnotator(canvas, PICTURE, { onChange: (n) => seen.push(n) });
+    await annotator.ready;
+    drag(canvas, 1, 1, 20, 20);
+
+    fire(canvas, "pointerdown", 10, 10);
+    fire(canvas, "pointermove", 40, 30);
+    fire(canvas, type, 0, 0);
+    assert.equal(annotator.count(), 1, "the unfinished mark is not kept");
+    assert.deepEqual(
+      lastRender().map((c) => c.args),
+      [[1, 1, 19, 19]],
+      "the preview is off the canvas and the finished mark is still on it",
+    );
+    assert.equal(held.size, 0);
+
+    fire(canvas, "pointerup", 40, 30);
+    assert.equal(annotator.count(), 1, "a late release adds nothing");
+    drag(canvas, 5, 5, 30, 30);
+    assert.deepEqual(seen, [1, 2], "and the next drag works");
+    annotator.destroy();
+  });
+}
+
+test("the right and the middle button do not start a mark", async () => {
+  const canvas = freshCanvas();
+  const held = withCapture(canvas);
+  const annotator = createAnnotator(canvas, PICTURE);
+  await annotator.ready;
+
+  for (const button of [1, 2]) {
+    fire(canvas, "pointerdown", 10, 10, { button });
+    assert.equal(held.size, 0, "the pointer is not captured");
+    fire(canvas, "pointermove", 40, 30);
+    fire(canvas, "pointerup", 40, 30, { button });
+  }
+  assert.equal(annotator.count(), 0);
+  assert.equal(made("strokeRect"), 0, "not even as a preview");
+  annotator.destroy();
+});
+
+test("Escape, clear and destroy let the pointer go without keeping the mark", async () => {
+  const canvas = freshCanvas();
+  const held = withCapture(canvas);
+  const annotator = createAnnotator(canvas, PICTURE);
+  await annotator.ready;
+
+  const ways: [string, () => void][] = [
+    ["Escape", () => press(canvas, "Escape")],
+    ["clear", () => annotator.clear()],
+    ["destroy", () => annotator.destroy()],
+  ];
+  for (const [name, leave] of ways) {
+    fire(canvas, "pointerdown", 4, 4);
+    fire(canvas, "pointermove", 40, 40);
+    assert.equal(held.size, 1);
+    leave();
+    assert.equal(held.size, 0, `${name} releases the pointer`);
+    assert.deepEqual(lastRender(), [], `${name} takes the preview off the canvas`);
+    fire(canvas, "pointerup", 40, 40);
+    assert.equal(annotator.count(), 0, `${name} keeps no mark`);
+  }
+});
+
 test("a click that barely moves is not a mark", async () => {
   const canvas = freshCanvas();
   const annotator = createAnnotator(canvas, PICTURE);
@@ -398,6 +510,19 @@ test("ready rejected by destroy, with nobody awaiting it, is not an unhandled re
   // Nothing awaits `ready`. An unhandled rejection would fail this run.
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(annotator.count(), 0);
+});
+
+test("a decode that fails after destroy changes nothing and is not reported", async () => {
+  const canvas = freshCanvas();
+  const before = canvas.width;
+  const annotator = createAnnotator(canvas, BROKEN);
+  annotator.destroy();
+
+  // Nothing awaits `ready` until the late failure has been and gone.
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await assert.rejects(annotator.ready, /destroyed before the screenshot loaded/);
+  assert.equal(canvas.width, before);
+  assert.equal(made("drawImage"), 0);
 });
 
 test("a picture that will not decode rejects rather than drawing nothing quietly", async () => {

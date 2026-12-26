@@ -58,7 +58,10 @@ export type Annotator = {
   count(): number;
   /** The marked picture as a PNG data URL. */
   toDataUrl(): string;
-  /** Removes the listeners. The canvas keeps whatever is drawn on it. */
+  /**
+   * Removes the listeners. The canvas keeps the picture and the finished marks;
+   * one still being drawn is dropped.
+   */
   destroy(): void;
 };
 
@@ -97,6 +100,8 @@ export function createAnnotator(
   let image: CanvasImageSource | null = null;
   const shapes: Shape[] = [];
   let drawing: Shape | null = null;
+  // The pointer that began `drawing`. Any other one is ignored until it is done.
+  let owner = 0;
 
   if (!canvas.hasAttribute("tabindex")) canvas.tabIndex = 0;
 
@@ -218,8 +223,18 @@ export function createAnnotator(
     };
   }
 
+  /** Ends the drag and lets its pointer go. What becomes of the shape is the caller's. */
+  function endDrag(): Shape | null {
+    const shape = drawing;
+    drawing = null;
+    if (shape && canvas.hasPointerCapture?.(owner)) canvas.releasePointerCapture(owner);
+    return shape;
+  }
+
   const onDown = (event: PointerEvent) => {
-    if (drawing) return;
+    // Button 0 is a finger, a pen tip and the main mouse button alike.
+    if (drawing || event.button) return;
+    owner = event.pointerId;
     const p = at(event);
     drawing = { tool, x: p.x, y: p.y, w: 0, h: 0 };
     // A drag on a canvas is otherwise a text selection or a scroll gesture.
@@ -229,16 +244,16 @@ export function createAnnotator(
   };
 
   const onMove = (event: PointerEvent) => {
-    if (!drawing) return;
+    if (!drawing || event.pointerId !== owner) return;
     const p = at(event);
     drawing.w = p.x - drawing.x;
     drawing.h = p.y - drawing.y;
     redraw();
   };
 
-  const onUp = () => {
-    const shape = drawing;
-    drawing = null;
+  const onUp = (event: PointerEvent) => {
+    if (event.pointerId !== owner) return;
+    const shape = endDrag();
     if (!shape) return;
     if (Math.abs(shape.w) < MIN_DRAG && Math.abs(shape.h) < MIN_DRAG) {
       redraw();
@@ -249,13 +264,19 @@ export function createAnnotator(
     options.onChange?.(shapes.length);
   };
 
+  // The browser took the pointer away, so nobody decided where the shape ends.
+  // `lostpointercapture` also follows every ordinary release, with nothing left
+  // to drop by then.
+  const onCancel = (event: PointerEvent) => {
+    if (event.pointerId === owner && endDrag()) redraw();
+  };
+
   const onKey = (event: KeyboardEvent) => {
     if (event.key === "Escape") {
       // Only a shape in progress is cancelled here. With nothing being drawn
       // the key belongs to whatever the canvas is inside — the panel closes on
       // it — so it is left to travel.
-      if (!drawing) return;
-      drawing = null;
+      if (!endDrag()) return;
       redraw();
       event.stopPropagation();
       event.preventDefault();
@@ -277,8 +298,9 @@ export function createAnnotator(
 
   canvas.addEventListener("pointerdown", onDown as EventListener);
   canvas.addEventListener("pointermove", onMove as EventListener);
-  canvas.addEventListener("pointerup", onUp);
-  canvas.addEventListener("pointercancel", onUp);
+  canvas.addEventListener("pointerup", onUp as EventListener);
+  canvas.addEventListener("pointercancel", onCancel as EventListener);
+  canvas.addEventListener("lostpointercapture", onCancel as EventListener);
   canvas.addEventListener("keydown", onKey as EventListener);
 
   return {
@@ -290,7 +312,7 @@ export function createAnnotator(
     undo,
     clear() {
       shapes.length = 0;
-      drawing = null;
+      endDrag();
       redraw();
       options.onChange?.(0);
     },
@@ -299,9 +321,11 @@ export function createAnnotator(
     destroy() {
       canvas.removeEventListener("pointerdown", onDown as EventListener);
       canvas.removeEventListener("pointermove", onMove as EventListener);
-      canvas.removeEventListener("pointerup", onUp);
-      canvas.removeEventListener("pointercancel", onUp);
+      canvas.removeEventListener("pointerup", onUp as EventListener);
+      canvas.removeEventListener("pointercancel", onCancel as EventListener);
+      canvas.removeEventListener("lostpointercapture", onCancel as EventListener);
       canvas.removeEventListener("keydown", onKey as EventListener);
+      if (endDrag()) redraw();
       // A decode still in flight would otherwise resize the canvas and paint
       // over whatever is on it by then — possibly another annotator's picture.
       if (decoding) {

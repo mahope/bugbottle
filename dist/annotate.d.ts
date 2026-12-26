@@ -55,7 +55,10 @@ export type Annotator = {
     count(): number;
     /** The marked picture as a PNG data URL. */
     toDataUrl(): string;
-    /** Removes the listeners. The canvas keeps whatever is drawn on it. */
+    /**
+     * Removes the listeners. The canvas keeps the picture and the finished marks;
+     * one still being drawn is dropped.
+     */
     destroy(): void;
 };
 /**
