@@ -69,8 +69,8 @@ export type QueuedReport = {
      */
     id: string;
     /**
-     * The address this report was queued for. Missing on a report an earlier
-     * version stored, which the first queue to open the key delivers.
+     * The address this report was queued for. Missing on a report 1.2.0 or
+     * earlier stored; see `adoptUnaddressed`.
      */
     endpoint?: string;
     /** Milliseconds since the epoch, for `maxAgeMs`. */
@@ -170,6 +170,13 @@ export type QueueOptions = {
      * survive the outage with the report.
      */
     storage?: QueueStorage;
+    /**
+     * Also deliver the reports 1.2.0 and earlier stored, which do not say which
+     * address they were for. Off by default: they are left in storage until they
+     * are too old, and the console says so. Turn it on when every queue that has
+     * used this storage sent to this endpoint, and on one queue only.
+     */
+    adoptUnaddressed?: boolean;
 };
 export type Queue = {
     /** Keeps a report for later. Nothing is sent; call `flush` for that. */
