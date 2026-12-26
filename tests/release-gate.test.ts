@@ -12,7 +12,7 @@ test("publication requires the complete reusable CI on the caller's SHA", () => 
   assert.match(release, /validation:\s+uses: \.\/\.github\/workflows\/ci.yml/);
   assert.match(release, /publish:\s+needs: validation/);
   assert.match(ci, /@redocly\/cli@.* lint dist\/openapi.json/);
-  for (const job of ["min-node-smoke", "check", "bundle", "browser"]) {
+  for (const job of ["build", "min-node-smoke", "check", "bundle", "browser"]) {
     assert.match(ci, new RegExp(`\\n  ${job}:`));
   }
   // No ref override may make a called job validate another commit.

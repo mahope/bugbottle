@@ -8,7 +8,201 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ## Unreleased
 
+## 1.2.1 — 2026-12-26
+
 ### Added
+
+- The Express and Fastify adapters are tested from the packed package against real
+  servers on Node 22 and 24, with `npm run smoke:frameworks` (#155).
+- `npm run smoke:forms` covers a compiled Solid form beside the Vue and Svelte
+  ones, with sending, failing and unmounting while a report is on its way (#167).
+- `examples/workers` is a receiver for Cloudflare Workers without Node
+  compatibility, tested from the packed package in a local runtime with
+  `npm run smoke:workers` (#146).
+- `npm run smoke:engines` runs the packed panel in Firefox and WebKit: sending a
+  report, keyboard focus, and an offline report that survives a reload and is
+  delivered once, from `localStorage` and from IndexedDB (#227).
+- `npm run smoke:region` compares masked pictures pixel for pixel for fields and
+  text in an open shadow root, editable text and blocked images, canvases and
+  boxes, scrolled ones included (#226).
+- The Next.js page covers the Pages Router: what `Abort fetching component for
+  route` means, a `routeChangeError` listener that skips cancelled navigations,
+  and a `beforeSend` that keeps them out of reports. The generated pages carry
+  JSON-LD: breadcrumbs, and the package itself on `/docs/`. The two landing
+  pages describe the application the same way (#237).
+
+### Fixed
+
+- The cover over a `data-bugbottle-block` box fills the box when its content is
+  scrolled, also with a renderer that keeps the scroll position (#226).
+- The annotator clears its canvas before it draws the picture and the marks
+  again, so undo, clear and a mark being dragged no longer leave trails on a
+  transparent or semitransparent PNG (#225).
+- A mark in the annotator belongs to the pointer that began it. A second finger
+  could change or finish it, and a cancelled drag was kept as a mark;
+  `pointercancel` and `lostpointercapture` now drop only the unfinished one. The
+  right and middle buttons no longer draw, and Escape, `clear()` and `destroy()`
+  release the pointer without keeping the mark (#223).
+- `createAnnotator`'s `destroy()` cancels a picture that is still decoding, which
+  could otherwise resize the canvas and paint over another annotator's picture.
+  `ready` rejects when `destroy()` comes first instead of staying pending, and is
+  not reported as an unhandled rejection. Leaving the panel's editor before the
+  picture has decoded is not announced as a failed screenshot, and Done or Send
+  that early keeps the picture instead of replacing it with an empty one (#224).
+- `bugbottle/network` hands back the response or the rejection of `fetch` as it
+  was, even when reading the method or the URL for the log throws. The request is
+  made first and validated by the browser alone (#211).
+- `scrubReport` and the network log redact a sensitive query value whose name is
+  percent-encoded, such as `%74oken=`, also in a nested URL and beside a
+  malformed escape (#204).
+- Stopping the breadcrumbs recorder leaves a wrapper a router put on
+  `history.pushState` or `replaceState` afterwards in place, and a recorder
+  wrapper still inside that chain records nothing (#173).
+- A field, placeholder or text the page changes while a screenshot is being
+  rendered keeps the change. Taking the masks off used to put the old value
+  back (#172).
+- `bugbottle/perf` falls back to the input delay of the first input
+  (`processingStart - startTime`) for `inp`, not to its whole duration. A usable
+  `event` entry wins in either order, and invalid timings are ignored (#207).
+- `createIdbStorage` adds a missing `storeName` to a database that already exists
+  and keeps the stores in it, so two queues can share one `databaseName`. The
+  second one used to fail on every write (#206).
+- `handleReport` with `dedupe` stores and delivers one of several equal reports
+  that arrive at the same time in one process. The others wait and get 200 with
+  `duplicate: true`, or 500 when storing failed. `dedupe.store` is unchanged
+  (#164).
+- A whole-page screenshot that finishes after the form was reset, sent, destroyed
+  or opted out of pictures no longer lands on the form or changes its
+  status. After an empty message or a failed delivery the picture is kept for the
+  next attempt, and the status stays as it was (#134).
+- An `onSent` that throws no longer turns a delivered report into a failed one
+  that is sent or queued again. The error is written to `console.error` (#131).
+- A console argument that throws when it is read, such as a revoked proxy or a
+  throwing getter, is recorded as `[Unserialisable]`. It used to stop the
+  original `console.error` or `console.warn` from being called (#194).
+- Stopping the console recorder leaves a wrapper the application put on
+  `console.error` or `console.warn` afterwards in place. A recorder wrapper still
+  inside that chain passes calls on and records nothing (#193).
+- `fileStore` lists reports and keeps the newest ones by `receivedAt`, where a
+  report with a slow screenshot could be listed as newer than it was and an
+  older one kept instead. Equal times are ordered by id, the same way after a
+  refresh or a restart (#213).
+- `getConsoleBuffer`, `getBreadcrumbs` and `getNetwork` return copies of their
+  entries, stack frames included, so changing one no longer changes the reports
+  sent afterwards (#195).
+- An open queue wakes up when another tab's abandoned claim expires, where the
+  report waited for the next `online` event, tab focus or reload (#184).
+- `npm run release` pushes the release commit and its tag atomically, so a
+  rejected push to `main` cannot start a publication through the tag (#214).
+- `npm run release` refuses a version that does not exceed `package.json`, the
+  local release tags and the versions on npm, before it changes any file, and
+  stops when npm cannot be asked (#215).
+- Two queues that share a storage key no longer deliver, clear, evict or strip the
+  pictures from each other's reports. Each report is stored with the `endpoint`
+  it was queued for. Reports queued by an earlier version have none and are
+  delivered by the first queue that opens the key, as before. If you move the
+  endpoint, a report queued for the old address is no longer sent to the new one;
+  the documentation says how to keep it. The whole address counts, query
+  included: with a value that changes between visits in it, such as a nonce, a
+  report left in the queue is not sent on the next visit. Put such a value in a
+  header instead. Reports for another address are still dropped once they are
+  older than seven days or `maxAgeMs`, whichever is longer (#183).
+- Area and element screenshots of a very long page stay within the canvas pixel
+  limit. The scale had a floor of 0.1, which took a page of 2000 by 1 000 000
+  pixels past what Safari on iOS can draw (#205).
+
+## 1.2.0 — 2026-12-23
+
+### Upgrade notes
+
+- `fileStore` has a limit of 500 MB by default. To keep everything, set
+  `maxTotalBytes: 0` and `maxReports: 0`. A directory that is already over the
+  limit when you upgrade loses nothing: the store warns and waits for you to set
+  `maxTotalBytes`.
+- `maxReports: 0` alone no longer keeps everything.
+- `examples/inbox` does not start when `MAX_REPORTS`, `MAX_TOTAL_BYTES` or
+  `RETENTION_DAYS` is empty or not a plain number. Remove the line to use the
+  default.
+
+### Changed
+
+- bugbottle.dev loads its stylesheets, scripts and fonts from names that carry a
+  content hash and are cached for a year, so a deploy no longer shows new pages
+  with an old stylesheet. Every response has `Strict-Transport-Security` and a
+  `Permissions-Policy`, a missing address gets the site's own 404 page, and
+  `/llms.txt` lists the documentation as plain text. The site only; nothing in
+  the package changed (#248).
+- The landing pages show `npm i bugbottle` with a copy button, a link to star
+  the repository, and the WordPress plugin and Marketplace action on the first
+  screen, in both languages. The hero picture is the whole panel at 28 kB
+  instead of a crop at 131 kB, and every link and button is at least 44x44
+  pixels on a phone. The site only; nothing in the package changed (#247).
+- CI builds once and shares the result, splits the browser audits over five
+  runners, and cancels a pull request's run when a new push replaces it. A run
+  takes about two minutes where it took nearly four. The fuzz test runs 200
+  reports by default and 2000 in CI, set with `FUZZ_ITERATIONS` (#245).
+- `bugbottle/html-to-image` loads the library with a dynamic `import()` on the
+  first capture. Importing it costs 147 bytes gzipped instead of about 5.3 kB
+  in a bundler that splits code, and the library is a file of its own. A bundle
+  written as one file still has the library in it. If the download fails, the
+  reports go without pictures, in Chrome until the page is reloaded (#244).
+- The published sizes are checked against the build. `npm run check:sizes`, part
+  of `npm run check`, measures every entry the README and the documentation give
+  a size for and fails when a number is off. The README now gives the size of
+  recording the console and sending a report, 2.3 kB, where it said 1.5 kB for a
+  core that could not send, and 6.1 kB for a framework adapter where it said
+  5.7 (#244).
+- CI has a budget for that path, 2560 bytes, and one of 300 for the screenshot
+  renderer before its first capture. The script-tag budgets are 28160 and 24704
+  bytes, which leaves about 300 free in each (#244).
+- Report mails from `sendReportEmail` and `smtpSink` are a designed HTML mail
+  with a text version, from one shared template: the message, the screenshot,
+  the environment and the console, readable at 360 px and in dark mode, with
+  the message as the inbox preview. Resend shows an attached screenshot inside
+  the mail, a stored one is a "View screenshot" button, and `buildMessage`
+  takes an optional `html`. Long lists are shortened until the HTML is under
+  the size Gmail cuts a mail off at, counted in bytes. A server bundle that
+  imports either sink grows by about 3 kB gzipped, to 9.4 and 12.3 kB (#246).
+
+- **`fileStore` now keeps at most 500 MB by default**, on top of the 2000
+  reports, and deletes the oldest over it, pictures included. A directory that
+  already holds more when the store first reads it loses nothing for its size:
+  the store prints one warning per start and applies no byte limit until you set
+  `maxTotalBytes` (`MAX_TOTAL_BYTES` in `examples/inbox`), which always applies;
+  `0` means no byte limit. `maxReports: 0` no longer keeps
+  everything on its own: it switches off the count, not the bytes (#243, #253).
+- `examples/inbox` refuses to start when `MAX_REPORTS`, `MAX_TOTAL_BYTES` or
+  `RETENTION_DAYS` is not a plain number, where `500MB` used to switch the limit
+  off without a word. A variable set to nothing is refused too, so remove the
+  line instead; `0` is still off. `compose.yml` passes the three on only when
+  they are set (#253).
+- The `fileStore` snippets in the README and the documentation set
+  `rateLimit: { limit: 20, windowMs: 60_000 }`, so a pasted endpoint is a limited
+  one. `handleReport` itself still has no limit unless you ask for one (#243).
+- The README is a quickstart of about 8 kB: install, the panel, the script tag
+  and the receiving route, with links into the documentation for the rest. The
+  reference it used to carry lives in `docs/reference.md`, still the one source
+  of every page under bugbottle.dev/docs, whose addresses are unchanged. The
+  unpacked npm package is about 400 kB smaller (#240).
+- The contributor guide is now `AGENTS.md` (#240).
+
+### Added
+
+- A `ScreenshotRenderer` may carry a `load` function. `captureScreenshot` awaits
+  it before masking the page, so fields are not shown as bullets while a
+  renderer downloads what it needs (#244).
+
+- `maxTotalBytes` on `fileStore`: how much the reports may weigh together, JSON
+  and pictures both. Over it the oldest are deleted, and the newest is always
+  kept (#243).
+
+- A test that follows every link on the site and from the README into it, and a
+  documentation build that fails on an `#anchor` no page holds (#240).
+
+- A privacy policy and terms for bugbottle.dev, in English and Danish, linked
+  from every footer. Clicks on the donation, GitHub and npm links are counted
+  with the campaign they came from. The site only; nothing in the package
+  changed.
 
 - Isolated packed React 18.3.1 and 19.3.0 consumers covering mounted StrictMode
   forms, pending-delivery unmount/remount and matching TypeScript types (#156).
@@ -18,6 +212,71 @@ attribute needs a major version, and a new entry point needs a minor one.
   job runs the isolated localhost smoke test with a bounded timeout (#121).
 
 ### Fixed
+
+- `refresh()` on `fileStore` no longer undoes a `store` or a `remove` that runs
+  while it reads the directory. A picture written during the walk was left out
+  of the size `maxTotalBytes` counts, and a report could be listed twice, left
+  out, or listed after it was deleted (#253).
+
+- The landing pages gave 1.1.0 the release date of 1.0 and pinned the script
+  tag to 1.0.1, and their size table carried 1.0's figures under 1.1.0's name.
+  The release script now moves the date and the pin, a test compares them with
+  `package.json` and this file, and the sizes are measured again (#247).
+- The demo on the landing page no longer blocks the main thread while the page
+  loads: its picture is drawn without the GPU, and a phone fetches the panel
+  when it is about to show it. "Open the panel" in the hero opens it (#247).
+- bugbottle's own sizes on the landing, comparison, self-hosting and support
+  pages, in the README and in the reference are one measurement of the code as it
+  is now, and agree with each other (#247).
+- The packed-consumer smoke tests, the Vue and Svelte form one included, read
+  what `npm pack --json` prints on npm 12, an object rather than an array (#245).
+- Pressing Send in the panel while the screenshot was still being taken sent the
+  report without it and said nothing. Send now waits up to five seconds, the
+  panel shows "Taking the picture…" meanwhile, and a report that has to go
+  without a picture that was asked for says so in the confirmation (#242).
+- Opening the panel while the picture taken at mount was still on its way threw
+  that one away and took another. The first is now kept (#242).
+- The panel's fields are 16px on a touch device, so iOS no longer zooms the page
+  in when one gets focus, and its controls are 44px high there (#242).
+- A send that fails because the device is offline, with no queue configured,
+  says so in the reporter's language instead of showing the generic error. The
+  draft stays in the panel (#242).
+- In the dark scheme the panel's focus ring and selected type are a lighter
+  shade of `primary` rather than a fixed blue, and the checkbox follows
+  `primary` in both schemes. The demo on bugbottle.dev hands the panel the
+  page's own accent (#242).
+- The panel and the area overlay are styled under a Content-Security-Policy
+  without `'unsafe-inline'`. Their stylesheets are constructed and adopted by
+  the shadow root instead of written as a `<style>` element, which
+  `style-src 'self'` refused. Browsers without constructable stylesheets still
+  get the element. The documentation now lists every source a policy has to
+  allow, `data:` in `img-src` for screenshots among them, where it said
+  `connect-src` was enough. `npm run smoke:csp` checks it in a real Chrome (#241).
+- Isolate throwing element-picker hover observers so clicks, Escape and abort
+  still clean up and settle the selection promise within the existing UI
+  bundle budget (#196).
+- Forward receiver deadlines through the Resend, webhook, GitHub and Linear
+  adapters to HTTP requests and response reads; their direct helpers now
+  accept an optional abort signal (#203). Successful webhook response bodies
+  are also consumed before delivery completes, keeping stalled 2xx responses
+  covered by the receiver deadline.
+
+- Release an oversized rrweb checkout group and discard its dependent events
+  until a fresh full snapshot restores capture, bounding retained replay data
+  even when the recorder delays its next checkout. Preserve the recovering
+  checkout's viewport metadata with its snapshot within the same byte cap (#175).
+- Bound send failure observers to a separate one-second cleanup budget,
+  preserving the original delivery error when observers hang or reject (#187).
+- Cancel SMTP connections, TLS negotiation and command/message waits when the
+  receiver context aborts, including signals aborted before entry (#166).
+- Redact sensitive query values in breadcrumb `from`/`to` URLs and console
+  stack frame `file` URLs, including nested queries. Scrub frame function names
+  as prose, preserve coordinates and query opt-outs, and leave the input
+  report unchanged (#171).
+- Return independent file-store entry snapshots from `list`, `read` and
+  `refresh`, preventing caller mutations from corrupting lookup or retention (#185).
+- Drop screenshot regions together with pictures when queue storage refuses a
+  write, preserving the remaining evidence and screenshot-loss note (#186).
 
 - Ignore emissions from stopped or failed rrweb recorder attachments, keeping
   replacement sessions isolated while retaining synchronous startup snapshots (#174).
@@ -1001,8 +1260,8 @@ The whole public surface — every export of all twenty entry points — is
 generated from the build into `docs/api-audit-1.0.md` by
 `node scripts/api-table.mjs`, so a rename is a diff rather than a surprise;
 `tests/exports.test.ts` writes the exports map out in full and fails when it,
-the README's API section and `CLAUDE.md` stop agreeing; and the seven naming
-rules in `CLAUDE.md` are the contract the next name is chosen by rather than a
+the README's API section and `AGENTS.md` stop agreeing; and the seven naming
+rules in `AGENTS.md` are the contract the next name is chosen by rather than a
 style preference.
 
 Every migration in one table. All of them are mechanical, and nobody has to
@@ -1996,7 +2255,7 @@ Sizes (esbuild, minified + gzipped, without `html-to-image`): core 1.4 kB,
 
 The consistency release. The whole public API was read once before 1.0 —
 412 exported names across eighteen entry points — and the seven naming rules
-that came out of it are now in CLAUDE.md. Every rename ships as an alias:
+that came out of it are now in AGENTS.md. Every rename ships as an alias:
 `onError` beside `onFailure`, `maxEntries` beside `maxItems`, `store` beside
 the three store names, `endpoint` beside the webhook `url`, `MAX_SLACK_*` and
 `MAX_DISCORD_*` beside the vendor-first spellings, and every `init*` returns
@@ -2020,11 +2279,11 @@ Sizes (esbuild, minified + gzipped, without `html-to-image`): core 1.4 kB,
 
 - `docs/api-audit-1.0.md`: the whole public API read once before 1.0 freezes it
   — 412 exported bindings under 315 names across the eighteen entry points,
-  with a verdict each, the naming rules it settled (now in CLAUDE.md's
+  with a verdict each, the naming rules it settled (now in AGENTS.md's
   Conventions) and the eight issues it opened. Nothing was removed; every
   rename below kept the old name working.
 - `tests/exports.test.ts` pins `package.json#exports` to the documentation: an
-  entry point added or dropped without the README's API section and CLAUDE.md's
+  entry point added or dropped without the README's API section and AGENTS.md's
   count following it fails the suite.
 - The thirty-five exports the README never named are named — the payload and
   option types on `bugbottle`, each sink's options and result on
@@ -3324,7 +3583,7 @@ Everything else is additive.
   es with every reporter-facing string; `resolveLocale(navigator.language)`;
   `texts` and `messages` overrides on the widget, `messages` on the hook.
 - Package metadata for npm (`author`, `main`/`types` fallbacks, keywords,
-  `./package.json` export), CLAUDE.md, CONTRIBUTING, SECURITY, this
+  `./package.json` export), AGENTS.md, CONTRIBUTING, SECURITY, this
   changelog, `docs/roadmap.md` and the research behind it.
 - CI: Node 22 and 24 matrix, `npm pack --dry-run`, and a job that bundles
   every entry without `html-to-image` and fails if `bugbottle/react` exceeds

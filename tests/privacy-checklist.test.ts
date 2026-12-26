@@ -55,17 +55,17 @@ function checklistFields(markdown: string, header: string): string[] {
   return fields;
 }
 
-/** The README section, sliced at its own heading and the next one. */
+/** The reference section, sliced at its own heading and the next one. */
 function section(markdown: string, heading: string): string {
   const from = markdown.indexOf(`\n## ${heading}\n`);
-  assert.notEqual(from, -1, `README has no "## ${heading}" section`);
+  assert.notEqual(from, -1, `docs/reference.md has no "## ${heading}" section`);
   const rest = markdown.slice(from + 1);
   const to = rest.indexOf("\n## ", 1);
   return to === -1 ? rest : rest.slice(0, to);
 }
 
 test("the English checklist lists every field of a report", () => {
-  const fields = checklistFields(section(read("README.md"), "A privacy checklist"), "Field");
+  const fields = checklistFields(section(read("docs/reference.md"), "A privacy checklist"), "Field");
   assert.deepEqual([...fields].sort(), reportFields().sort());
 });
 
@@ -75,13 +75,13 @@ test("the Danish checklist lists every field of a report", () => {
 });
 
 test("the two checklists are in the same order", () => {
-  const english = checklistFields(section(read("README.md"), "A privacy checklist"), "Field");
+  const english = checklistFields(section(read("docs/reference.md"), "A privacy checklist"), "Field");
   const danish = checklistFields(read("site/da/privatliv.md"), "Felt");
   assert.deepEqual(danish, english);
 });
 
 test("the Danish page has a section for every section of the English one", () => {
-  // The README's `##` becomes the page's title, so its subsections are the
+  // The reference's `##` becomes the page's title, so its subsections are the
   // Danish file's `##`. The two are one page with an hreflang pair, and a
   // section added in one language and forgotten in the other is the ordinary
   // way this goes quietly wrong. The two languages share no prose, so the pairs
@@ -98,7 +98,7 @@ test("the Danish page has a section for every section of the English one", () =>
     ],
     ["What to write in your privacy policy", "Hvad du kan skrive i din privatlivspolitik"],
   ];
-  const english = headings(section(read("README.md"), "A privacy checklist"), 3);
+  const english = headings(section(read("docs/reference.md"), "A privacy checklist"), 3);
   const danish = headings(read("site/da/privatliv.md"), 2);
   assert.deepEqual(english, pairs.map(([heading]) => heading));
   assert.deepEqual(danish, pairs.map(([, heading]) => heading));

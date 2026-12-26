@@ -1,8 +1,9 @@
 /**
  * The entry points are the public API, and three files have to agree about
- * them: `package.json#exports` is the truth, the README's "API" section is what
- * a reader is told, and CLAUDE.md's count is what the next contributor works
- * from. They drifted apart once — a subpath shipped that the README never
+ * them: `package.json#exports` is the truth, the "API" section of
+ * docs/reference.md is what
+ * a reader is told, and AGENTS.md's count is what the next contributor works
+ * from. They drifted apart once — a subpath shipped that the documentation never
  * named — so this test is the pin, written after the pre-1.0 audit
  * (`docs/api-audit-1.0.md`).
  *
@@ -106,9 +107,9 @@ test("every entry point points at a file that the build emits", () => {
   }
 });
 
-test("the README's API section names every entry point", () => {
-  const readme = read("README.md");
-  const api = readme.slice(readme.indexOf("\n## API"), readme.indexOf("\n## Releasing"));
+test("the reference's API section names every entry point", () => {
+  const reference = read("docs/reference.md");
+  const api = reference.slice(reference.indexOf("\n## API"), reference.indexOf("\n## Releasing"));
   assert.ok(api.length > 0, "the API section is where it was");
   for (const [name] of code) {
     const named = name === "." ? "**`bugbottle`**" : "**`bugbottle" + name.slice(1) + "`**";
@@ -147,9 +148,9 @@ function sinkExports(): string[] {
 
 /** The rows of the one table in the "Sending it somewhere" section. */
 function sinkTableRows(): string[][] {
-  const readme = read("README.md");
-  const start = readme.indexOf("\n## Sending it somewhere");
-  const section = readme.slice(start, readme.indexOf("\n## ", start + 4));
+  const reference = read("docs/reference.md");
+  const start = reference.indexOf("\n## Sending it somewhere");
+  const section = reference.slice(start, reference.indexOf("\n## ", start + 4));
   return section
     .split("\n")
     // Trimmed first, because a checkout with CRLF endings leaves a carriage
@@ -164,7 +165,7 @@ function sinkTableRows(): string[][] {
     );
 }
 
-test("the README's sinks table has a row for every sink and invents none", () => {
+test("the reference's sinks table has a row for every sink and invents none", () => {
   const rows = sinkTableRows();
   const header = rows.shift();
   assert.deepEqual(header, [
@@ -222,16 +223,16 @@ test("the core entry carries no server validator and no Markdown renderer", asyn
   }
 });
 
-test("CLAUDE.md counts the entry points it lists", () => {
-  const claude = read("CLAUDE.md");
+test("AGENTS.md counts the entry points it lists", () => {
+  const agents = read("AGENTS.md");
   const word = WORDS[code.length - 10];
   assert.ok(word, `no English word for ${code.length} entry points`);
   assert.ok(
-    claude.includes(`${word} entry points in \`package.json#exports\``),
-    `CLAUDE.md should say "${word} entry points"; there are ${code.length}`,
+    agents.includes(`${word} entry points in \`package.json#exports\``),
+    `AGENTS.md should say "${word} entry points"; there are ${code.length}`,
   );
   for (const [name] of code) {
     const listed = name === "." ? "`.`" : "`" + name + "`";
-    assert.ok(claude.includes(listed), `CLAUDE.md's list is missing ${listed}`);
+    assert.ok(agents.includes(listed), `AGENTS.md's list is missing ${listed}`);
   }
 });

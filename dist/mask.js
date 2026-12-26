@@ -32,7 +32,7 @@ export const DEFAULT_MASK_COLOUR = "#999";
  * roots on the way. `querySelectorAll` stops at a shadow boundary, but a
  * renderer clones `shadowRoot` children into the picture, so an input inside a
  * web component is photographed unless we go and find it ourselves. A closed
- * root has no `shadowRoot` to follow and cannot be masked at all; the README
+ * root has no `shadowRoot` to follow and cannot be masked at all; the documentation
  * says so.
  */
 function collect(host, selector, out) {
@@ -93,9 +93,11 @@ function bulletText(el, undo) {
             const original = text.data;
             if (!original.trim())
                 continue;
-            text.data = original.replace(/\S/g, BULLET);
+            const masked = original.replace(/\S/g, BULLET);
+            text.data = masked;
             undo.push(() => {
-                text.data = original;
+                if (text.data === masked)
+                    text.data = original;
             });
         }
         else if (child.nodeType === 1) {
@@ -116,9 +118,16 @@ function bulletValue(el, undo) {
     // is exactly what the masked picture is meant not to say.
     if (placeholder)
         el.placeholder = "";
+    // Read back the applied value: some input types sanitise bullets to empty.
+    // Restore each property only while we still own what it contains, so a host
+    // update during an asynchronous render is not replaced with stale data.
+    const maskedValue = el.value;
+    const maskedPlaceholder = el.placeholder;
     undo.push(() => {
-        el.value = value;
-        el.placeholder = placeholder;
+        if (el.value === maskedValue)
+            el.value = value;
+        if (el.placeholder === maskedPlaceholder)
+            el.placeholder = placeholder;
     });
 }
 /**
@@ -176,9 +185,9 @@ function coverReplaced(el, overlay, fill) {
 }
 /**
  * Covers `el` with a child of its own size rather than a positioned rectangle
- * in page coordinates: no geometry to compute, nothing to get wrong when the
- * page scrolls between the measurement and the render. A replaced element has
- * no children to cover with, so it takes the other route.
+ * in page coordinates: nothing to get wrong when the page scrolls between the
+ * measurement and the render. A replaced element has no children to cover with,
+ * so it takes the other route.
  */
 function cover(el, colour, undo) {
     const view = el.ownerDocument.defaultView;
@@ -193,7 +202,13 @@ function cover(el, colour, undo) {
             undo.push(step);
         return;
     }
-    paint(overlay, fill, "left:0;top:0;right:0;bottom:0;");
+    // An overlay scrolls away with the content it covers, so in a scrolled box it
+    // reaches from the start of the content to the far edge of what is showing.
+    // Both ends, because some renderers draw the box scrolled back to the start.
+    const x = el.scrollLeft || 0;
+    const y = el.scrollTop || 0;
+    paint(overlay, fill, `left:${Math.min(0, x)}px;top:${Math.min(0, y)}px;` +
+        `right:${-Math.max(0, x)}px;bottom:${-Math.max(0, y)}px;`);
     const position = el.style.position;
     const overflow = el.style.overflow;
     if (!computed || computed.position === "static")

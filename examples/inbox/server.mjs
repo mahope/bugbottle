@@ -53,6 +53,31 @@ if (!password) {
   process.exit(1);
 }
 
+/**
+ * A limit from the environment, or `undefined` when the variable is not set.
+ *
+ * Anything but a plain number stops the start. `Number("500MB")` is `NaN`,
+ * which switches a limit off without a word, and falling back to the default
+ * could delete reports the operator meant to keep. An empty value is refused as
+ * well: it is a line somebody wrote and did not finish. `0` switches the limit
+ * off.
+ */
+function readLimit(name, { decimals = false, example }) {
+  const raw = process.env[name];
+  if (raw === undefined) return undefined;
+  const plain = decimals ? /^\d+(\.\d+)?$/ : /^\d+$/;
+  if (plain.test(raw) && Number.isFinite(Number(raw))) return Number(raw);
+  console.error(
+    `Refusing to start: ${name} is ${JSON.stringify(raw)}, which is not a plain number.\n` +
+      `  Write digits only, such as ${name}=${example}, use 0 for no limit, or remove the variable.`,
+  );
+  process.exit(1);
+}
+
+const maxReports = readLimit("MAX_REPORTS", { example: "2000" });
+const maxTotalBytes = readLimit("MAX_TOTAL_BYTES", { example: "500000000" });
+const retentionDays = readLimit("RETENTION_DAYS", { decimals: true, example: "90" });
+
 /** How much of a body is read before it is refused. The picture dominates it. */
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
@@ -100,7 +125,7 @@ const auditLog = (process.env.AUDIT_LOG ?? "").trim() === "1";
  * across a restart: `rate()` over a series whose first sample is the first
  * refusal reads that refusal as no change at all. Naming the whole set here
  * costs eleven lines in a scrape and makes every one of them a series from the
- * first request onwards. The order is the order the main README lists them in.
+ * first request onwards. The order is the order the documentation lists them in.
  */
 const DECISION_REASONS = [
   "stored",
@@ -374,13 +399,20 @@ const PAGE = (title, body) => `<!doctype html>
 const reports = fileStore({
   dir: reportsDir,
   /** How many reports the directory holds before the oldest are deleted. */
-  maxReports: Number(process.env.MAX_REPORTS ?? 2000),
+  maxReports,
+  /**
+   * How many bytes they may take up together, pictures included. Left
+   * undefined when unset rather than filled in here, because `fileStore` only
+   * spares a directory that is already over its own 500 MB when nobody has
+   * named a number.
+   */
+  maxTotalBytes,
   /**
    * How long a report is kept, in days. Off by default: how long you may hold
    * somebody's screenshot is your obligation to work out, not this example's
    * to guess. Set it and the schedule below deletes what is older.
    */
-  maxAgeDays: Number(process.env.RETENTION_DAYS ?? 0),
+  maxAgeDays: retentionDays,
 });
 
 /** How often retention runs after the pass at start. */
@@ -388,9 +420,9 @@ const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
  * Retention: everything past `RETENTION_DAYS`, then everything past
- * `MAX_REPORTS`, JSON and picture together.
+ * `MAX_REPORTS` or `MAX_TOTAL_BYTES`, JSON and picture together.
  *
- * The cap already runs on every write, so what the schedule adds is the age:
+ * The caps already run on every write, so what the schedule adds is the age:
  * an inbox nobody has posted to for a month must still be empty at the end of
  * it, and that only happens if something runs with no request to trigger it.
  * Once at start, because a process that keeps restarting would otherwise never
@@ -1055,8 +1087,7 @@ server.listen(port, host, () => {
   // The kinds, never the addresses: a webhook URL is the credential, and this
   // line ends up in a platform's log where a password does not belong.
   if (sinks.length) console.log(`Announcing every report through ${sinks.length} sink(s)`);
-  const days = Number(process.env.RETENTION_DAYS ?? 0);
-  if (days > 0) console.log(`Keeping reports for ${days} day(s)`);
+  if (retentionDays) console.log(`Keeping reports for ${retentionDays} day(s)`);
   void prune();
   // `unref`, so the interval is never the reason this process stays up: the
   // server is what holds it open, and when that closes the inbox should end.

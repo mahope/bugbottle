@@ -58,7 +58,8 @@ test("the email goes to Resend with a bearer key and the report as Markdown", as
   assert.equal(body.subject, "New report: The save button does nothing");
   assert.match(String(body.text), /## Bug: The save button does nothing/);
   assert.match(String(body.text), /A new report arrived/);
-  assert.match(String(body.html), /^<p>A new report arrived/);
+  assert.match(String(body.html), /^<!DOCTYPE html>/);
+  assert.match(String(body.html), /A new report arrived/);
   assert.equal("attachments" in body, false, "no attachment key without a screenshot");
 });
 
@@ -140,7 +141,16 @@ test("a screenshot is attached as base64 PNG bytes", async () => {
     fetch,
   });
 
-  const attachments = sentBody(calls).attachments as { filename: string; content: string }[];
+  const body = sentBody(calls);
+  const attachments = body.attachments as {
+    filename: string;
+    content: string;
+    content_id: string;
+  }[];
+  assert.ok(
+    String(body.html).includes(`src="cid:${attachments[0]?.content_id}"`),
+    "the mail shows the picture it carries",
+  );
   assert.equal(attachments.length, 1);
   assert.equal(attachments[0]?.filename, "screenshot.png");
   assert.deepEqual(

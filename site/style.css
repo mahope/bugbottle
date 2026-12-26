@@ -4,7 +4,7 @@
  *
  * Two faces, and they are served from this host. The files came from Google
  * Fonts; they are copied into site/fonts/ rather than linked, because the
- * footer promises that the page makes no external request and a stylesheet
+ * visit counter is the only other host a page may contact and a stylesheet
  * from fonts.googleapis.com would hand every reader's address to a third
  * party on a page whose whole argument is that nothing sits in the middle.
  * See site/README.md for the recipe that fetched them.
@@ -480,25 +480,13 @@ main > section:first-child {
   .hero-grid {
     grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
     gap: var(--s-7);
-    /* The two columns end together. Left to itself the frame keeps its 16/11
-       and stops level with the second paragraph, leaving a quarter of the
-       hero empty under it; stretched, the crop simply takes a little more off
-       the left, where there is nothing to read. */
-    align-items: stretch;
   }
 
   /* The picture starts a little below the headline rather than level with it:
      the two columns are not a matched pair. */
   .shot {
     margin-top: 0.6rem;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .shot-frame {
-    flex: 1 1 auto;
-    aspect-ratio: auto;
-    min-height: 21rem;
+    justify-self: end;
   }
 }
 
@@ -513,24 +501,56 @@ main > section:first-child {
   max-width: var(--measure-narrow);
 }
 
+/* The one command, above the fold. The dark slab is what code looks like on
+   this page, so it needs no label to say what it is. The height is fixed
+   because demo.js adds the copy button after the first paint. */
+.install {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  max-width: var(--measure-narrow);
+  min-height: 3.375rem;
+  padding-right: var(--s-2);
+}
+
+.install pre {
+  padding: 0 0 0 var(--s-4);
+  font-size: var(--t-sm);
+}
+
+.install .copy {
+  min-width: 4.25rem;
+  min-height: 2.25rem;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-3);
-  margin-top: var(--s-6);
+}
+
+.star svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  margin-right: 0.45rem;
+}
+
+.hero .elsewhere {
+  font-size: var(--t-sm);
+  color: var(--muted);
+  margin: var(--s-3) 0 var(--s-5);
 }
 
 /* Three buttons on a 390-pixel screen wrap two and one, which looks like a
    button that fell off the row. Two columns with the primary across the top
-   is the same three choices, arranged on purpose. */
+   is the same three choices, arranged on purpose. The columns share the row by
+   what they say, because the star is the longer of the two. */
 @media (max-width: 34rem) {
   .actions {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .actions .button {
-    text-align: center;
+    grid-template-columns: auto auto;
   }
 
   .actions .primary {
@@ -539,7 +559,10 @@ main > section:first-child {
 }
 
 .button {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
   font-family: var(--sans);
   font-weight: 550;
   font-size: var(--t-sm);
@@ -608,8 +631,8 @@ button.button {
 
 /* --------------------------------------------------------- the screenshot */
 
-/* A real capture of the panel, taken from this page with headless Chrome.
-   width/height are on the <img> and the frame carries the same ratio, so
+/* A real capture of the panel, taken from this page with headless Chrome and
+   shown whole: a crop cuts words in half. width/height are on the <img>, so
    nothing moves while it loads.
 
    The frame is the point: a bare light screenshot dropped on a dark page
@@ -620,6 +643,7 @@ button.button {
 
 .shot {
   margin: 0;
+  width: min(25.5rem, 100%);
 }
 
 .shot-frame {
@@ -628,24 +652,12 @@ button.button {
   border: 1px solid var(--rule);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow);
-  aspect-ratio: 16 / 11;
-}
-
-/* The capture is wider than the frame, and the panel sits at its right edge,
-   so the crop comes off the left — where the page behind it is only a texture
-   of type too small to read anyway. */
-.shot picture {
-  display: block;
-  width: 100%;
-  height: 100%;
 }
 
 .shot img {
   display: block;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 100% 0;
+  height: auto;
   border-radius: var(--radius);
   background: var(--surface);
 }
@@ -653,17 +665,6 @@ button.button {
 @media (prefers-color-scheme: dark) {
   .shot img {
     filter: brightness(0.84) contrast(1.02) saturate(0.94);
-  }
-}
-
-/* On a phone the panel is what matters, and cropping the wide capture harder
-   does not help: at 342 points across, the whole of it scaled down leaves the
-   panel too small to read. So the phone gets a second picture — the same
-   capture, clipped to the panel alone — and the frame takes that picture's
-   own proportions, which is a taller box than the desktop one. */
-@media (max-width: 48rem) {
-  .shot-frame {
-    aspect-ratio: 394 / 475;
   }
 }
 
@@ -1173,6 +1174,75 @@ footer a {
 footer a:hover {
   color: var(--ink);
   text-decoration-color: currentColor;
+}
+
+/* ---------------------------------------------------------------- touch */
+
+/* A finger needs 44 pixels each way. Standing links and buttons grow to it;
+   a link inside a sentence grows by padding, which a line box ignores, so the
+   text keeps its leading. scripts/landing-check.mjs measures every one. */
+@media (max-width: 48rem) {
+  .brand,
+  .site-nav a,
+  .lang a,
+  .signature a,
+  footer nav a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .lang a {
+    justify-content: center;
+  }
+
+  .site-header .wrap {
+    row-gap: 0;
+    padding-top: var(--s-1);
+    padding-bottom: var(--s-1);
+  }
+
+  /* The width comes from padding rather than a minimum, so three words of
+     three lengths stay evenly spaced; the margin keeps the first one on the
+     page's left edge. */
+  .site-nav {
+    gap: 0;
+    margin-left: -0.55rem;
+  }
+
+  .site-nav a {
+    padding: 0 0.55rem;
+  }
+
+  .copy,
+  .install .copy {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  main > section p a,
+  main > section dd a,
+  footer p a {
+    padding-block: 0.8rem;
+  }
+
+  footer nav {
+    row-gap: 0;
+  }
+
+  .hero {
+    padding-top: var(--s-5);
+  }
+
+  [data-bugbottle="ui"]::part(trigger) {
+    min-height: 2.75rem;
+  }
+
+  /* See demo.js: the hero has an "Open the panel" button of its own. */
+  .hero-actions-in-view:not(.panel-open) [data-bugbottle="ui"]::part(trigger) {
+    visibility: hidden;
+  }
 }
 
 /* --------------------------------------------------------- scroll reveal */

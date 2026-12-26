@@ -16,7 +16,7 @@
  * That is the whole reason the schema is generated in that dialect.
  *
  * What this document cannot tell you is *where* your endpoint lives: it is
- * your route, in your application, and the path below is the one the README's
+ * your route, in your application, and the path below is the one the documentation's
  * examples use. Change it after importing if yours differs; nothing in the
  * library reads it.
  *
@@ -46,7 +46,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
  */
 export const OPENAPI_ID = "https://bugbottle.dev/schema/openapi.json";
 
-/** The route the README's examples mount the handler on. */
+/** The route the documentation's examples mount the handler on. */
 export const REPORT_PATH = "/api/bug-report";
 
 /** The name the signature header is referred to by inside the document. */
@@ -174,7 +174,7 @@ export function buildOpenApiDocument(): Json {
         "body is the published report schema (" +
         SCHEMA_ID +
         "), inlined here so the document stands on its own; the responses are the " +
-        "ones the handler gives. The path below is the one the README's examples " +
+        "ones the handler gives. The path below is the one the documentation's examples " +
         "use — yours is wherever you mounted the route, and the only server listed " +
         "is your own origin, because there is no bugbottle server to list.\n\n" +
         "Several answers only occur when the matching option is set: 200 needs " +
@@ -184,7 +184,7 @@ export function buildOpenApiDocument(): Json {
       license: { name: pkg.license, identifier: pkg.license },
       contact: { name: "bugbottle", url: pkg.homepage },
     },
-    externalDocs: { description: "The README", url: `${pkg.homepage}/docs/` },
+    externalDocs: { description: "Documentation", url: `${pkg.homepage}/docs/` },
     paths: {
       [REPORT_PATH]: {
         summary: "One report in, one answer out.",

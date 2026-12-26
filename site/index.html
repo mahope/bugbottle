@@ -23,11 +23,12 @@
 <meta property="og:image:alt" content="bugbottle: a report card with a message, an element selector, a console error and a breadcrumb trail, sealed with a 201.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://bugbottle.dev/og.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"bugbottle","description":"Headless in-app bug reports with the evidence attached — console errors, page context, the element, an optional screenshot. Your UI, your endpoint.","url":"https://bugbottle.dev/","inLanguage":"en","applicationCategory":"DeveloperApplication","operatingSystem":"Web","license":"https://github.com/mahope/bugbottle/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Mads Holst Jensen","url":"https://mahoje.dk"}}</script>
 <link rel="preload" href="/fonts/sourcesans3-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/newsreader-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
-<script src="/plausible-init.js" defer></script>
-<script async src="https://analytics.holstjensen.eu/js/pa-HQm6yfTYvkvAY6ARnXmPp.js"></script>
+<script src="/visit-counter.js" defer></script>
+<script defer src="https://stats.mahoje.dk/s.js" data-website-id="994726b3-5a5f-4774-a19f-710864b3d96e" data-domains="bugbottle.dev" data-before-send="umamiBeforeSend"></script>
 </head>
 <body>
 
@@ -63,6 +64,16 @@
           else. This is the piece that attaches everything I would otherwise have had
           to ask for.
         </p>
+        <div class="slab install"><pre><code>npm i bugbottle</code></pre></div>
+        <div class="actions">
+          <a class="button primary" href="#demo">Open the panel</a>
+          <a class="button star" href="https://github.com/mahope/bugbottle"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 1.6l1.95 4.1 4.45.6-3.25 3.1.8 4.45L8 11.7l-3.95 2.15.8-4.45L1.6 6.3l4.45-.6z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>Star on GitHub</a>
+          <a class="button" href="/docs/">Read the docs</a>
+        </div>
+        <p class="elsewhere">
+          Also a <a href="https://github.com/mahope/bugbottle-wordpress">WordPress plugin</a> and a
+          <a href="https://github.com/marketplace/actions/bugbottle-report-validator">GitHub Action</a>.
+        </p>
         <p>
           bugbottle collects what the browser already knows at the moment someone
           notices: the path, the viewport, the console errors from the last few
@@ -70,27 +81,22 @@
           POSTs the lot as JSON to a route you wrote. No dashboard, no account, nothing
           in the middle. Your reports never touch my servers, because there are none.
         </p>
-        <div class="actions">
-          <a class="button primary" href="#demo">Open the panel</a>
-          <a class="button" href="#start">Install it</a>
-          <a class="button" href="/docs/">Read the docs</a>
-        </div>
         <p class="stamp">
-          Version 1.1.0, released 8 September 2026. Zero dependencies.
-          <a href="/docs/changelog/#1-1-0">What changed</a>.
+          Version 1.2.1, released 26 December 2026. Zero dependencies.
+          <a href="/docs/changelog/#1-2-1">What changed</a>.
         </p>
       </div>
 
       <figure class="shot">
         <div class="shot-frame">
           <picture>
-            <source media="(max-width: 48rem)" srcset="/panel-narrow.png" width="788" height="950">
-            <img src="/panel.png" width="1352" height="1050" alt="The bugbottle panel open over this page: a message about a save button that does nothing, the element the reporter pointed at, and a send button." loading="eager" decoding="async">
+            <source type="image/webp" srcset="/panel-narrow.webp">
+            <img src="/panel-narrow.png" width="788" height="1124" alt="The bugbottle panel with a report filled in: a message about a save button that does nothing, the element the reporter pointed at, and a send button." fetchpriority="high" decoding="async">
           </picture>
         </div>
         <figcaption>
-          The panel from <code>bugbottle/ui</code>, captured on this page. The button in
-          the corner opens the same one.
+          The panel from <code>bugbottle/ui</code>, captured on this page. “Open the
+          panel” opens the same one.
         </figcaption>
       </figure>
     </div>
@@ -119,7 +125,8 @@
           <dt>It stays small</dt>
           <dd>
             No runtime dependencies, and one entry point per piece, so a page pays only for
-            what it imports. The core is 1.4 kB gzipped. The
+            what it imports. Recording the console and
+            sending a report is about 2.3 kB gzipped. The
             <a href="#start">table below</a> has the rest.
           </dd>
         </div>
@@ -224,7 +231,7 @@ mountBugbottle({ endpoint: "/api/feedback" });</code></pre>
             <div class="slab">
               <div class="slab-tab">index.html</div>
               <pre><code>&lt;script
-  src="https://cdn.jsdelivr.net/npm/bugbottle&#64;1.0.1/dist/bugbottle.js"
+  src="https://cdn.jsdelivr.net/npm/bugbottle&#64;1.2.1/dist/bugbottle.js"
   data-endpoint="/api/feedback"
   data-brand="Acme"
 &gt;&lt;/script&gt;</code></pre>
@@ -253,7 +260,7 @@ mountBugbottle({ endpoint: "/api/feedback" });</code></pre>
 
       <div class="offset-body">
         <table class="sizes">
-          <caption>What each entry point costs, measured at 1.1.0</caption>
+          <caption>What each entry point costs, measured on main after 1.1.0</caption>
           <thead>
             <tr>
               <th scope="col">Import</th>
@@ -263,27 +270,27 @@ mountBugbottle({ endpoint: "/api/feedback" });</code></pre>
           <tbody>
           <tr>
             <th scope="row">bugbottle</th>
-            <td>1.4 kB</td>
+            <td>2.3 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/react</th>
-            <td>5.7 kB</td>
+            <td>6.1 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/vue</th>
-            <td>5.8 kB</td>
+            <td>6.2 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/svelte</th>
-            <td>5.6 kB</td>
+            <td>6.0 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/solid</th>
-            <td>5.7 kB</td>
+            <td>6.1 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/ui</th>
-            <td>11.6 kB</td>
+            <td>13.0 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/annotate</th>
@@ -299,19 +306,19 @@ mountBugbottle({ endpoint: "/api/feedback" });</code></pre>
           </tr>
           <tr>
             <th scope="row">bugbottle/perf</th>
-            <td>1.3 kB</td>
+            <td>1.2 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/queue</th>
-            <td>1.5 kB</td>
+            <td>2.0 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/queue-idb</th>
-            <td>0.7 kB</td>
+            <td>0.6 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/triggers</th>
-            <td>1.3 kB</td>
+            <td>1.2 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/shake</th>
@@ -323,19 +330,19 @@ mountBugbottle({ endpoint: "/api/feedback" });</code></pre>
           </tr>
           <tr>
             <th scope="row">bugbottle/rrweb</th>
-            <td>0.7 kB</td>
+            <td>0.8 kB</td>
           </tr>
           <tr>
             <th scope="row">bugbottle/locales-extra</th>
-            <td>4.7 kB</td>
+            <td>5.4 kB</td>
           </tr>
           <tr>
             <th scope="row">the script tag above</th>
-            <td>24.6 kB</td>
+            <td>27.2 kB</td>
           </tr>
           <tr>
             <th scope="row">the same tag, bugbottle.slim.js</th>
-            <td>21.0 kB</td>
+            <td>23.8 kB</td>
           </tr>
           </tbody>
         </table>
@@ -347,7 +354,7 @@ mountBugbottle({ endpoint: "/api/feedback" });</code></pre>
         <p class="small muted">
           Rather build the form yourself? <code>useBugReport</code> from
           <code>bugbottle/react</code> gives you the same core with none of the markup:
-          <a href="https://github.com/mahope/bugbottle#the-form-react">the README section on the form</a>.
+          <a href="/docs/the-form-react/">the documentation on the form</a>.
         </p>
 
         <p class="small muted">
@@ -479,7 +486,7 @@ mountBugbottle({ endpoint: "/api/feedback" });</code></pre>
           Requiring people to be signed in is worth considering too. An anonymous
           screenshot is one nobody can be asked about later, and nobody can be told has
           been deleted.
-          <a href="https://github.com/mahope/bugbottle#please-read-this-part">The full section in the README.</a>
+          <a href="/docs/please-read-this-part/">The full section in the documentation.</a>
         </p>
       </div>
     </div>
@@ -523,9 +530,11 @@ mountBugbottle({ endpoint: "/api/feedback" });</code></pre>
       <a href="/docs/privacy-checklist/">Privacy checklist</a>
       <a href="/support/">Support bugbottle</a>
       <a href="https://github.com/mahope/bugbottle/issues">Report a problem</a>
+      <a href="/privacy/">Privacy policy</a>
+      <a href="/terms/">Terms</a>
     </nav>
-    <p>MIT licence. Written and maintained by <a href="https://mahoje.dk">Mahope</a> in Denmark.</p>
-    <p>This page sets no cookies and collects no personal data. Visits are counted with Plausible, a cookieless analytics service hosted in the EU.</p>
+    <p>MIT licence. Written and maintained by <a href="https://mahoje.dk">Mahope</a>, CVR 39413892, Denmark.</p>
+    <p>This page sets no cookies. Visits are counted with Umami, a cookieless analytics service we host ourselves in the EU.</p>
     <div class="lang lang-footer">
       <a href="/" aria-current="page" lang="en" hreflang="en">English</a>
       <a href="/da/" lang="da" hreflang="da">Dansk</a>

@@ -1,7 +1,7 @@
 /**
  * One receiver for every runtime that speaks the web `Request`.
  *
- * The README's hand-written handler is still the honest way to see what
+ * The documentation's hand-written handler is still the honest way to see what
  * happens to a report, and it stays documented. This is the same sequence with
  * the boilerplate removed: authorise, bound the body, validate every field
  * through the `normalise*` helpers, optionally scrub, decide what happens to
@@ -109,7 +109,7 @@ export type ValidatedReport = {
   /**
    * How to reach the reporter, when the form asked and they answered. Absent
    * when they did not, so a row never carries an empty contact line — and
-   * personal data when it is there: see the privacy section of the README.
+   * personal data when it is there: see the privacy section of the documentation.
    */
   contact?: string;
   context: ReportContext;
@@ -327,7 +327,7 @@ export type RateLimitOptions = {
   /**
    * What counts as one caller. Default: the client address `trustProxy`
    * resolved, which is the connection address unless a proxy is trusted for a
-   * header — see the README. Clipped to 64 characters, because the key is a
+   * header — see the documentation. Clipped to 64 characters, because the key is a
    * map entry an attacker would otherwise size. The resolved address is passed
    * as the second argument, so a key of your own can mix it with something you
    * issued.
@@ -456,7 +456,7 @@ export const MAX_DEDUPE_ENTRIES = 10_000;
 /**
  * Checking the HMAC the browser put on the body, from `bugbottle/sign`.
  *
- * Read the README before turning this on: the key ships to the browser, so it
+ * Read the documentation before turning this on: the key ships to the browser, so it
  * is public, and this is spam deterrence beside a rate limit rather than
  * authentication. What it buys is that a script pointed at the endpoint has to
  * read your bundle and implement HMAC-SHA-256 before it can post anything, and
@@ -662,6 +662,8 @@ export function resetRateLimits(): void {
  * limit: it stops one browser sending the same crash forty times, not two
  * instances behind a load balancer storing it twice.
  */
+type InFlightDedupeResult = { ok: true; id?: string } | { ok: false };
+const inFlightReports = new Map<string, Promise<InFlightDedupeResult>>();
 const seenReports = new Map<string, { id?: string; at: number }>();
 
 /** Exported for tests, which would otherwise leak fingerprints into each other. */
@@ -1187,6 +1189,10 @@ export async function handleReport(
     return response;
   };
 
+  let inFlightKey: string | undefined;
+  let finishInFlight: ((result: InFlightDedupeResult) => void) | undefined;
+  let inFlightResult: InFlightDedupeResult = { ok: false };
+
   try {
     if (request.method === "OPTIONS" && cors) {
       // Reflecting what was asked for is what lets a client send its own
@@ -1291,8 +1297,16 @@ export async function handleReport(
           notifyObserver(options.onError, err);
         }
       } else {
+        const pending = inFlightReports.get(dedupeKey);
+        if (pending) {
+          const result = await pending;
+          if (!result.ok) {
+            return decide(json({ error: "Could not store the report" }, 500, cors), "error");
+          }
+          seen = { id: result.id };
+        }
         const remembered = seenReports.get(dedupeKey);
-        if (remembered && remembered.at + options.dedupe.windowMs > now) seen = remembered;
+        if (!seen && remembered && remembered.at + options.dedupe.windowMs > now) seen = remembered;
       }
       if (seen) {
         // 200 rather than 201: nothing was created. The reporter is still told
@@ -1307,7 +1321,11 @@ export async function handleReport(
           seen.id,
         );
       }
-      if (!dedupeStore) evictDedupe(now, options.dedupe.windowMs);
+      if (!dedupeStore) {
+        evictDedupe(now, options.dedupe.windowMs);
+        inFlightKey = dedupeKey;
+        inFlightReports.set(dedupeKey, new Promise((resolve) => { finishInFlight = resolve; }));
+      }
     }
 
     // A rejected picture is not a rejected report: the message is the valuable
@@ -1339,7 +1357,7 @@ export async function handleReport(
     }
     // A stored picture travels on as its URL: handing the bytes to a sink as
     // well would attach the same image twice, once inline and once by link.
-    // `store` sees them on the same terms, which is what the README promises:
+    // `store` sees them on the same terms, which is what the documentation promises:
     // only `"keep"` hands bytes on.
     const screenshot = mode === "keep" ? bytes : undefined;
 
@@ -1387,6 +1405,7 @@ export async function handleReport(
       }
     }
 
+    inFlightResult = { ok: true, id };
     const result: HandleReportResult = { report, id, screenshot, screenshotUrl, markdown, sinkErrors };
     // A custom `respond` picks the status, so the decision reads it back off
     // the response it built rather than assuming the 201 or 202 it replaced.
@@ -1397,6 +1416,11 @@ export async function handleReport(
     notifyObserver(options.onError, err);
     // Whatever broke, its message is ours and not the reporter's to read.
     return decide(json({ error: "Could not store the report" }, 500, cors), "error");
+  } finally {
+    if (inFlightKey !== undefined) {
+      inFlightReports.delete(inFlightKey);
+      finishInFlight?.(inFlightResult);
+    }
   }
 }
 
@@ -1421,6 +1445,7 @@ export function toResend(options: Omit<SendReportEmailOptions, "screenshot">): R
   return async (report, ctx) =>
     await sendReportEmail(report, {
       ...withStoredScreenshot(options, ctx),
+      signal: ctx.signal,
       ...(ctx.screenshot ? { screenshot: ctx.screenshot } : {}),
     });
 }
@@ -1430,6 +1455,7 @@ export function toWebhook(options: SendReportWebhookOptions): ReportSink {
   return async (report, ctx) =>
     await sendReportWebhook(report, {
       ...options,
+      signal: ctx.signal,
       markdown: { ...options.markdown, ...(ctx.screenshotUrl ? { screenshotUrl: ctx.screenshotUrl } : {}) },
     });
 }
@@ -1437,11 +1463,11 @@ export function toWebhook(options: SendReportWebhookOptions): ReportSink {
 /** Files every report as a GitHub issue, linking the stored screenshot. */
 export function toGithub(options: CreateGithubIssueOptions): ReportSink {
   return async (report, ctx) =>
-    await createGithubIssue(report, withStoredScreenshot(options, ctx));
+    await createGithubIssue(report, { ...withStoredScreenshot(options, ctx), signal: ctx.signal });
 }
 
 /** Files every report as a Linear issue, linking the stored screenshot. */
 export function toLinear(options: CreateLinearIssueOptions): ReportSink {
   return async (report, ctx) =>
-    await createLinearIssue(report, withStoredScreenshot(options, ctx));
+    await createLinearIssue(report, { ...withStoredScreenshot(options, ctx), signal: ctx.signal });
 }

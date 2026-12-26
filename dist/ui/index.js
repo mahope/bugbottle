@@ -17,7 +17,10 @@ import { pickElement } from "../element-picker.js";
 import { en, sentLine } from "../locales.js";
 import { MAX_ELEMENTS, MAX_MESSAGE_LENGTH, REPORT_TYPES, } from "../report-core.js";
 import { buildReport, sendReport, SendFailedError, } from "../send.js";
+import { applySheet } from "../sheet.js";
 import { DEFAULT_SHORTCUT, onShortcut, onUncaughtError } from "../triggers.js";
+/** Longest Send waits for a picture that is still being taken. */
+const SHOT_WAIT_MS = 5_000;
 const POSITIONS = {
     "bottom-right": "right:var(--bb-offset-x,16px);bottom:var(--bb-offset-y,16px);",
     "bottom-left": "left:var(--bb-offset-x,16px);bottom:var(--bb-offset-y,16px);",
@@ -29,7 +32,11 @@ const POSITIONS = {
  * things in it are not obvious. `--bb-error` and `--bb-accent-text` exist
  * because the default red and the default accent are readable on white and
  * not on #111827, and both are drawn as text; the dark scheme lightens them
- * and leaves `--bb-primary` alone, so the trigger keeps its brand colour.
+ * and leaves `--bb-primary` alone, so the trigger keeps its brand colour. The
+ * accent is lightened by mixing the host's own colour with white, so a red
+ * brand gets a red focus ring; 45% is the most of it that still leaves pure
+ * black readable on that ground. The fixed blue is only for a browser without
+ * `color-mix`, where a variable holding one would take the focus ring with it.
  * `.close` and `.rm` carry a minimum size because 24x24 is the smallest
  * target WCAG 2.2 accepts and an icon button is otherwise smaller than that.
  * The `canvas` rule sets a width and leaves the height automatic so the box
@@ -66,7 +73,10 @@ const POSITIONS = {
  * fixed box that overflows upwards puts its own title and close button where
  * nobody can reach them. `100vh` comes first for a browser without `dvh`.
  *
- * The block is last in the sheet on purpose: every rule in it has the same
+ * Under a finger (`pointer:coarse`) the fields are 16px, because iOS zooms the
+ * whole page in on a smaller one and never back out, and every control is 44px.
+ *
+ * The forced-colors block is last in the sheet on purpose: every rule in it has the same
  * weight as the one it replaces, so order is the only thing that makes it win.
  *
  * A reporter who asked for `prefers-reduced-motion: reduce` gets every state
@@ -91,10 +101,14 @@ const CSS = `
   :host([data-scheme="auto"]){--bb-bg:#111827;--bb-text:#f3f4f6;--bb-muted:#9ca3af;--bb-border:#374151;
     --bb-error:#f87171;--bb-accent-text:#93c5fd}
 }
+@supports (color:color-mix(in srgb,red,red)){
+  :host([data-scheme="dark"]){--bb-accent-text:color-mix(in srgb,var(--bb-primary) 45%,#fff)}
+  @media (prefers-color-scheme:dark){:host([data-scheme="auto"]){--bb-accent-text:color-mix(in srgb,var(--bb-primary) 45%,#fff)}}
+}
 @media (prefers-reduced-motion:reduce){:host,*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 *,*::before,*::after{box-sizing:border-box}
 .sr{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-button,textarea,input{font:inherit;color:inherit}
+button,textarea,input{font:inherit;color:inherit;accent-color:var(--bb-primary)}
 .trigger{
   display:inline-flex;align-items:center;gap:8px;border:0;cursor:pointer;
   background:var(--bb-primary);color:var(--bb-on-primary);padding:10px 16px;
@@ -160,8 +174,14 @@ li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
 .send:disabled{opacity:.6;cursor:default}
 .thanks{text-align:center;padding:12px 0 4px}
-.thanks p{margin:0 0 12px}
+.thanks p{margin:0 0 12px;white-space:pre-line}
 [hidden]{display:none!important}
+@media (pointer:coarse){
+textarea,input{font-size:16px}
+:host button,:host .check{min-height:44px}
+.close,.rm,.tool{min-width:44px}
+.close{margin:-10px -10px -10px 0}
+}
 @media (forced-colors:active){
 .trigger,.send{border:1px solid ButtonText}
 .type[aria-checked="true"],.mode[aria-pressed="true"],.tool[aria-checked="true"],.pick[aria-pressed="true"]{background:Highlight;color:HighlightText;border-color:Highlight;forced-color-adjust:none}
@@ -264,6 +284,8 @@ export function mountBugbottle(options) {
     // Live only while the editor is open; the marked picture is folded back into
     // `screenshot` when it closes, so the rest of the panel never knows about it.
     let annotator = null;
+    // Whether the open editor's picture is on its canvas, and so worth exporting.
+    let decoded = false;
     let tool = "rect";
     let elements = [];
     let pickController = null;
@@ -272,6 +294,13 @@ export function mountBugbottle(options) {
     // that is still the latest: "None", a later area and a sent form all outrank
     // a render that is still in flight, and none of them has to wait for it.
     let shotRequest = 0;
+    // True while the latest of them is still being rendered.
+    let capturing = false;
+    // Set while Send is waiting for that picture; calling it ends the wait.
+    let shotSettled = null;
+    // The reporter asked for a picture and it could not be had, so the
+    // confirmation has to say that the report went without one.
+    let shotLost = false;
     let sending = false;
     let isOpen = false;
     // Whatever had focus when the panel opened, so closing it puts the reporter
@@ -301,7 +330,6 @@ export function mountBugbottle(options) {
             host.style.setProperty(name, String(value));
     }
     const root = host.attachShadow({ mode: "open" });
-    root.append(el("style", {}, CSS));
     // ---- elements
     // `part` lets the application's own stylesheet reach the two boxes it may
     // want to place or hide, e.g. `[data-bugbottle="ui"]::part(trigger)` under a
@@ -480,7 +508,7 @@ export function mountBugbottle(options) {
         undoBtn.textContent = ui.undo;
         doneBtn.textContent = ui.done;
         pickBtn.textContent = pickController ? ui.picking : ui.pickElement;
-        sendBtn.textContent = sending ? ui.sending : ui.send;
+        showSend();
         thanksText.textContent = ui.thanks;
         thanksClose.textContent = ui.close;
         renderElements();
@@ -488,6 +516,10 @@ export function mountBugbottle(options) {
     /** One of the optional strings, in English when the locale predates it. */
     function text(key) {
         return ui[key] ?? en.ui[key] ?? "";
+    }
+    function showSend() {
+        sendBtn.disabled = sending;
+        sendBtn.textContent = shotSettled ? text("capturing") : sending ? ui.sending : ui.send;
     }
     /**
      * Marks the button of the mode the current picture was taken in, or "no
@@ -539,16 +571,22 @@ export function mountBugbottle(options) {
             },
         });
         annotator = open;
+        decoded = false;
         setTool(tool);
         toolButtons.get(tool)?.focus();
         try {
             await open.ready;
+            if (annotator === open)
+                decoded = true;
         }
         catch (err) {
+            // An editor left before its picture had decoded rejects too, and that is
+            // the reporter's own choice rather than a screenshot that failed.
+            if (annotator !== open)
+                return;
             // A picture the browser will not decode cannot be marked. Say so once
             // and put the preview back; the report still has the screenshot on it.
-            if (annotator === open)
-                closeEditor(false);
+            closeEditor(false);
             setStatus(msg.screenshotFailed, "error");
             options.onError?.(err);
         }
@@ -556,13 +594,14 @@ export function mountBugbottle(options) {
     /**
      * Closes the editor. `keep` exports the marked picture over the screenshot —
      * the blur has already destroyed the pixels it covered, so there is nothing
-     * to keep on the other side of it.
+     * to keep on the other side of it. Before the picture has decoded there is
+     * only an empty canvas to export, so the screenshot is left as it was.
      */
     function closeEditor(keep) {
         const open = annotator;
         annotator = null;
         try {
-            if (open && keep) {
+            if (open && keep && decoded) {
                 screenshot = open.toDataUrl();
                 preview.src = screenshot;
             }
@@ -578,12 +617,58 @@ export function mountBugbottle(options) {
             editBtn.hidden = !screenshot || !makeAnnotator;
         }
     }
+    /**
+     * Says that a picture is being taken, and stops saying it. The line is only
+     * cleared while it is still that one: an error shown meanwhile stays.
+     */
+    function setCapturing(on) {
+        capturing = on;
+        if (on) {
+            shotLost = false;
+            setStatus(text("capturing"), "busy");
+        }
+        else {
+            if (status.dataset.kind === "busy")
+                setStatus("");
+            shotSettled?.();
+        }
+    }
+    /** Lets a render still under way finish unseen, and nobody wait for it. */
+    function dropRender() {
+        shotRequest++;
+        setCapturing(false);
+    }
+    /**
+     * Holds Send until the picture the reporter asked for is there, has failed
+     * or is no longer wanted. One that is still missing after `SHOT_WAIT_MS` is
+     * given up on, exactly as if it had failed: the words matter more.
+     */
+    async function waitForShot() {
+        if (!capturing)
+            return;
+        let timer;
+        const late = await new Promise((resolve) => {
+            shotSettled = () => resolve(false);
+            timer = setTimeout(() => resolve(true), SHOT_WAIT_MS);
+            setStatus(text("capturing"), "busy");
+            showSend();
+        });
+        clearTimeout(timer);
+        shotSettled = null;
+        if (late) {
+            dropRender();
+            shotFailed(new Error("Screenshot timed out"));
+        }
+    }
     /** Resolves true when the render it started is still the picture asked for. */
     async function capture() {
         const render = options.screenshot;
-        if (!render || screenshot)
+        // One already on its way is the picture asked for. Starting another would
+        // throw it away, and Send would have to wait for both.
+        if (!render || screenshot || capturing)
             return false;
         const request = ++shotRequest;
+        setCapturing(true);
         try {
             const shot = await captureScreenshot(render, { mask: options.mask });
             // "No picture" pressed while it was being taken wins over the picture.
@@ -595,11 +680,15 @@ export function mountBugbottle(options) {
             if (request === shotRequest)
                 shotFailed(err);
         }
-        return request === shotRequest;
+        if (request !== shotRequest)
+            return false;
+        setCapturing(false);
+        return true;
     }
     function showShot(dataUrl, region) {
         screenshot = dataUrl;
         shotRegion = region;
+        shotLost = false;
         preview.src = dataUrl;
         preview.hidden = false;
         editBtn.hidden = !makeAnnotator;
@@ -609,9 +698,19 @@ export function mountBugbottle(options) {
         // Unticked only when there is no picture left; a failed re-shot leaves
         // the one on screen, and the box should say it is still going.
         shotBox.checked = !!screenshot;
+        shotLost = !screenshot;
         showMode();
         setStatus(err instanceof ScreenshotTooLargeError ? msg.screenshotTooLarge : msg.screenshotFailed, "error");
-        options.onError?.(err);
+        try {
+            options.onError?.(err);
+        }
+        catch (hostErr) {
+            // Send may be waiting for this picture, and the host's own exception
+            // must not leave it waiting. The host still gets to see it.
+            queueMicrotask(() => {
+                throw hostErr;
+            });
+        }
     }
     /**
      * Takes the picture again in one of the three modes. The area and element
@@ -621,7 +720,7 @@ export function mountBugbottle(options) {
      */
     async function shootRegion(mode) {
         const render = options.screenshot;
-        if (!render || !regionTool || pickController)
+        if (!render || !regionTool || pickController || sending)
             return;
         // Marks already drawn are kept, as closing the panel keeps them: a
         // cancelled selection leaves the picture exactly as it was.
@@ -652,7 +751,7 @@ export function mountBugbottle(options) {
             if (shot) {
                 // The newest picture now, so a whole-page render still under way
                 // cannot land over it.
-                shotRequest++;
+                dropRender();
                 shotBox.checked = true;
                 showShot(shot.dataUrl, shot.region ?? null);
                 if (shot.element) {
@@ -682,7 +781,8 @@ export function mountBugbottle(options) {
         setStatus("");
     }
     function clearScreenshot() {
-        shotRequest++;
+        dropRender();
+        shotLost = false;
         closeEditor(false);
         screenshot = null;
         shotRegion = null;
@@ -711,6 +811,9 @@ export function mountBugbottle(options) {
             pickController.abort();
             return;
         }
+        // Picking puts the panel away, and the confirmation would arrive behind it.
+        if (sending)
+            return;
         pickController = new AbortController();
         pickBtn.setAttribute("aria-pressed", "true");
         pickBtn.textContent = ui.picking;
@@ -737,19 +840,30 @@ export function mountBugbottle(options) {
             }
         }
     }
-    async function submit() {
-        if (sending)
-            return;
+    /** Whether the form can be sent; says what is missing when it cannot. */
+    function complete() {
         if (!textarea.value.trim()) {
             setStatus(msg.empty, "error");
             textarea.focus();
-            return;
+            return false;
         }
         if (options.contact === "required" && !contactInput.value.trim()) {
             setStatus(ui.contactRequired, "error");
             contactInput.focus();
-            return;
+            return false;
         }
+        return true;
+    }
+    /** The confirmation, and that the picture is missing from it when it is. */
+    function thank(line, lost) {
+        thanksText.textContent = lost ? `${line}\n${text("withoutScreenshot")}` : line;
+        form.hidden = true;
+        thanks.hidden = false;
+        thanksClose.focus();
+    }
+    async function submit() {
+        if (sending || !complete())
+            return;
         // Marks the reporter made but never confirmed with "Done" are still marks
         // they made. Send sits below the editor and nothing says the editor has to
         // be closed first, so committing them here is what keeps a blur from being
@@ -757,14 +871,24 @@ export function mountBugbottle(options) {
         // exactly the pixels somebody had just covered up.
         closeEditor(true);
         sending = true;
-        sendBtn.disabled = true;
-        sendBtn.textContent = ui.sending;
+        await waitForShot();
+        // The fields stay open during the wait, so they are read, and checked
+        // again, after it.
+        if (!complete()) {
+            sending = false;
+            showSend();
+            return;
+        }
+        showSend();
         setStatus("");
         // Assembled outside the try so the failure path can queue this very body.
         let report = null;
         // What the server received, which is `beforeSend`'s copy when it made one.
         let sent = null;
         const { beforeSend } = options;
+        // Read now, with the rest of the report: the box can be ticked again while
+        // this one is leaving, and that says nothing about what it carried.
+        const lost = shotLost;
         try {
             report = buildReport({
                 type,
@@ -800,10 +924,7 @@ export function mountBugbottle(options) {
             // language, so the confirmation is something they can quote. An
             // endpoint that answers no id gets the plain sentence.
             const shown = shortId(id);
-            thanksText.textContent = shown ? sentLine(msg, shown) : ui.thanks;
-            form.hidden = true;
-            thanks.hidden = false;
-            thanksClose.focus();
+            thank(shown ? sentLine(msg, shown) : ui.thanks, lost);
             try {
                 options.onSent?.(id, sent ?? report);
             }
@@ -826,20 +947,20 @@ export function mountBugbottle(options) {
                 resetForm();
                 // The same panel as a successful send, with the one line that differs:
                 // the report is safe, it is just not there yet.
-                thanksText.textContent = msg.queued;
-                form.hidden = true;
-                thanks.hidden = false;
-                thanksClose.focus();
+                thank(msg.queued, lost);
             }
             else {
-                setStatus(err instanceof SendFailedError && err.message ? err.message : msg.sendFailed, "error");
+                setStatus(err instanceof SendFailedError && err.message
+                    ? err.message
+                    : navigator.onLine === false
+                        ? text("offline")
+                        : msg.sendFailed, "error");
                 options.onError?.(err);
             }
         }
         finally {
             sending = false;
-            sendBtn.disabled = false;
-            sendBtn.textContent = ui.send;
+            showSend();
         }
     }
     /**
@@ -1027,6 +1148,7 @@ export function mountBugbottle(options) {
     resetForm();
     applyTexts();
     container.append(host);
+    applySheet(root, CSS);
     return {
         open,
         close,

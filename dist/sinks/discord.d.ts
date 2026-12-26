@@ -41,7 +41,7 @@ export type DiscordSinkOptions = {
     /**
      * Where the screenshot can be fetched. Discord fetches the URL itself, so a
      * data URL is ignored; store the picture first and return its address. Read
-     * the privacy note in the README before that address becomes a public one.
+     * the privacy note in the documentation before that address becomes a public one.
      */
     screenshotUrl?: string;
     /** Picks the screenshot address out of the report, when it travels there. */

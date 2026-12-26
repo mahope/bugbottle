@@ -1,37 +1,43 @@
 /**
- * The README's code is the code people paste, and nothing in the build can
- * tell a snippet that runs from a snippet that 500s. This file pins the two
- * kinds of snippet that have actually been wrong.
+ * The code in the README and in docs/reference.md is the code people paste,
+ * and nothing in the build can tell a snippet that runs from a snippet that
+ * 500s. This file pins the kinds of snippet that have actually been wrong.
  *
  * The first is `fileStore` (#33). It answers an *object* — `store`, `list`,
  * `read`, `remove`, `prune`, `refresh` — while `handleReport`'s `store` option
- * is a function it calls. Six snippets passed the object straight in, on the
- * Hono, Express, Fastify, NestJS and GitLab pages and in the opening, and a
- * reader who pasted one got a `TypeError` and a 500 with no report. The API
- * section said "whose store answers `store`", so the type was documented and
- * the examples were not; the first test below is the trap itself, and the
- * second is the six.
+ * is a function it calls. Six snippets passed the object straight in, and a
+ * reader who pasted one got a `TypeError` and a 500 with no report.
  *
- * The second is the opening (#33), which is also `/docs/install/`. It is the
- * one part of the README a reader arrives at *instead* of reading the rest,
- * and it had no line in it that sent a report: the first snippet that built
- * one was 3 700 lines down and the first complete round trip 7 800. So the
- * third test asks that it names the whole round trip, and the fourth asks
- * that every `bugbottle` import in it is a name the package still exports —
- * a rename cannot leave the quickstart naming a function that is gone.
+ * The second is the README itself (#240): it is a quickstart, so it has to
+ * stay one. Install, the panel, the script tag and the ways onward sit before
+ * line 50, the file stays small because it ships in the package, and every
+ * `bugbottle` import in it is a name the package still exports.
+ *
+ * The third is the opening of the reference, which is `/docs/install/`: it
+ * names the whole round trip.
+ *
+ * The fourth is the receiving route (#243). People paste it as it stands, so
+ * it is type-checked, run, and has to carry a rate limit.
+ *
+ * The fifth is the Pages Router's `_app.tsx` (#237), type-checked and run
+ * against a stand-in for the router.
  *
  * It reads the repository rather than `dist/`, like `exports.test.ts`: the
- * README is changed in the same commit as the code it documents.
+ * documentation is changed in the same commit as the code it describes.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import ts from "typescript";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const readme = readFileSync(root + "README.md", "utf8");
+const reference = readFileSync(root + "docs/reference.md", "utf8");
+const selfHosted = readFileSync(root + "site/self-hosted.md", "utf8");
 
 /** The fenced code blocks, the way a reader meets them: one page of code at a time. */
 function fences(markdown: string): string[] {
@@ -80,13 +86,13 @@ test("fileStore answers an object, so a store option is its .store", async () =>
   assert.equal(typeof store.list, "function", "and the inbox reads through this one");
 });
 
-test("every README snippet that stores a report reaches fileStore's .store", () => {
+test("every snippet that stores a report reaches fileStore's .store", () => {
   /* The three names that take a `store`. A fence that only *reads* the
      directory — the retention example calls `prune()` and never hands the
      object anywhere — is not a fence that can be wrong this way. */
   const receivers = /\b(handleReport|expressHandler|fastifyHandler)\s*\(/;
   const wrong: string[] = [];
-  for (const fence of fences(readme)) {
+  for (const fence of [...fences(readme), ...fences(reference)]) {
     if (!fence.includes("fileStore(") || !receivers.test(fence)) continue;
     for (const match of fence.matchAll(/fileStore\(/g)) {
       /* Everything after the call: `.store` on the same expression, or a
@@ -106,10 +112,246 @@ test("every README snippet that stores a report reaches fileStore's .store", () 
   );
 });
 
-/** The opening: everything above the first `##`, which is also /docs/install/. */
-const intro = readme.slice(0, readme.indexOf("\n## "));
+/** Everything above the first `##` of the reference, which is /docs/install/. */
+const intro = reference.slice(0, reference.indexOf("\n## "));
 
-test("the opening carries a whole report, both halves of it", () => {
+/** The snippets that put a public endpoint in front of a directory on the disk. */
+const storingRoutes = [readme, reference, selfHosted]
+  .flatMap(fences)
+  .filter((fence) => fence.includes("fileStore(") && /\b(handleReport|\w+Handler)\(/.test(fence));
+
+test("every snippet that receives reports onto the disk has a rate limit", () => {
+  assert.ok(storingRoutes.length >= 9, `only ${storingRoutes.length} snippets were found`);
+  assert.deepEqual(
+    storingRoutes.filter((fence) => !/rateLimit: \{ limit: \d+, windowMs: [\d_]+ \}/.test(fence)),
+    [],
+  );
+});
+
+/**
+ * What the compiler says about `snippets`, keyed by file name. They are compiled
+ * where they would sit in this repository, without being written there, and
+ * against the source: `dist/` is built after the tests have run.
+ */
+function typeErrors(snippets: Map<string, string>): string[] {
+  const sources = new Map([...snippets].map(([name, code]) => [`${root}tests/${name}`, code]));
+  const options: ts.CompilerOptions = {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
+    types: ["node"],
+    jsx: ts.JsxEmit.ReactJSX,
+    strict: true,
+    skipLibCheck: true,
+    noEmit: true,
+    allowImportingTsExtensions: true,
+    paths: {
+      bugbottle: [`${root}src/index.ts`],
+      "bugbottle/server": [`${root}src/server/index.ts`],
+      "bugbottle/ui": [`${root}src/ui/index.ts`],
+    },
+  };
+  const host = ts.createCompilerHost(options);
+  const { fileExists, readFile, getSourceFile } = host;
+  host.fileExists = (name) => sources.has(name) || fileExists(name);
+  host.readFile = (name) => sources.get(name) ?? readFile(name);
+  host.getSourceFile = (name, target, ...rest) => {
+    const code = sources.get(name);
+    return code === undefined
+      ? getSourceFile(name, target, ...rest)
+      : ts.createSourceFile(name, code, target);
+  };
+  const program = ts.createProgram([...sources.keys()], options, host);
+  return ts.getPreEmitDiagnostics(program).map((found) => {
+    const message = ts.flattenDiagnosticMessageText(found.messageText, "\n");
+    return `${message}\n${sources.get(found.file?.fileName ?? "") ?? found.file?.fileName}`;
+  });
+}
+
+test("the receiving snippets that need nothing but bugbottle type-check", () => {
+  const standalone = storingRoutes.filter((fence) =>
+    [...fence.matchAll(/from "([^"]+)"/g)].every((match) => match[1] === "bugbottle/server"),
+  );
+  assert.ok(standalone.length >= 5, `only ${standalone.length} snippets were found`);
+
+  assert.deepEqual(typeErrors(new Map(standalone.map((code, i) => [`snippet-${i}.ts`, code]))), []);
+});
+
+/** The Pages Router's `_app.tsx`, the one fence that listens for `routeChangeError`. */
+const pagesApp = fences(reference).filter((fence) => fence.includes('"routeChangeError"'));
+
+/* Next.js is not a dependency here. These are the parts of its types the snippet
+   touches, as next@16.5.3 declares them. */
+const NEXT_TYPES = `
+declare module "next/app" {
+  export type AppProps<P = any> = { Component: import("react").ComponentType<P>; pageProps: P };
+}
+declare module "next/router" {
+  type Handler = (...evts: any[]) => void;
+  const Router: { events: { on(type: string, handler: Handler): void; off(type: string, handler: Handler): void } };
+  export default Router;
+}`;
+
+test("the Pages Router snippet type-checks", () => {
+  assert.equal(pagesApp.length, 1);
+  const check = (code: string) =>
+    typeErrors(new Map([["snippet-app.tsx", code], ["snippet-next.d.ts", NEXT_TYPES]]));
+  assert.deepEqual(check(pagesApp[0]!), []);
+  assert.notDeepEqual(check(pagesApp[0]!.replace("panel.open(", "panel.show(")), [], "the check reads the panel's type");
+});
+
+test("the Pages Router snippet keeps a cancelled navigation out of the reports, and nothing else", async () => {
+  const { sendReport } = await import("../src/index.ts");
+  type Hook = NonNullable<import("../src/index.ts").SendOptions["beforeSend"]>;
+  const opened: unknown[] = [];
+  const stopped: string[] = [];
+  const listeners = new Set<(error: Error) => void>();
+  let beforeSend: Hook | undefined;
+  let unmount = (): void => {};
+  const modules: Record<string, unknown> = {
+    react: { useEffect: (effect: () => () => void) => (unmount = effect()) },
+    "react/jsx-runtime": { jsx: () => null },
+    "next/router": {
+      __esModule: true,
+      default: {
+        events: {
+          on: (_: string, fn: (error: Error) => void) => listeners.add(fn),
+          off: (_: string, fn: (error: Error) => void) => listeners.delete(fn),
+        },
+      },
+    },
+    bugbottle: { initConsoleBuffer: () => () => stopped.push("console") },
+    "bugbottle/ui": {
+      mountBugbottle: (options: { beforeSend: Hook }) => {
+        beforeSend = options.beforeSend;
+        return { open: (seed: unknown) => opened.push(seed), destroy: () => stopped.push("panel") };
+      },
+    },
+  };
+  const { outputText } = ts.transpileModule(pagesApp[0]!, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX,
+    },
+  });
+  const exports: { default?: (props: object) => unknown } = {};
+  new Function("require", "exports", outputText)((name: string) => modules[name], exports);
+  exports.default!({ Component: () => null, pageProps: {} });
+
+  const abort = 'Abort fetching component for route: "/orders"';
+  const emit = (error: Error) => listeners.forEach((fn) => fn(error));
+  emit(Object.assign(new Error("Route Cancelled"), { cancelled: true }));
+  emit(Object.assign(new Error(abort), { cancelled: true }));
+  assert.deepEqual(opened, [], "a cancelled navigation opens nothing");
+  emit(new Error("boom"));
+  assert.deepEqual(opened, [{ message: "boom" }]);
+
+  const bodies: { message: string; console?: { message: string }[] }[] = [];
+  const failures: unknown[] = [];
+  const send = (message: string) => {
+    const entry = (text: string) => ({ ts: "2026-01-01T00:00:00.000Z", level: "error" as const, message: text });
+    const report = {
+      type: "bug" as const,
+      message,
+      context: { url: "/", viewport: "1x1", userAgent: "test" },
+      console: [
+        entry(`Unhandled rejection: Error: ${abort}`),
+        entry("Error: Route Cancelled"),
+        entry(abort),
+        entry("boom"),
+        entry("Route Cancelled: recovery failed Error: boom"),
+        entry(`Saving failed after ${abort}`),
+      ],
+    };
+    return sendReport("/api/feedback", report, {
+      beforeSend,
+      onError: (failed) => void failures.push(failed),
+      fetch: async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return new Response("{}", { status: 201 });
+      },
+    });
+  };
+  for (const own of [abort, `Error: ${abort}`, "Route Cancelled", "Loading initial props cancelled", "Cancel rendering route"]) {
+    assert.equal((await send(own)).dropped, true, own);
+  }
+  assert.deepEqual([bodies, failures], [[], []], "neither sent nor handed to onError, where a queue sits");
+
+  await send(`I clicked twice and saw ${abort}`);
+  assert.equal(bodies.length, 1, "a person's own words are sent");
+  assert.deepEqual(
+    bodies[0]!.console?.map((line) => line.message),
+    ["boom", "Route Cancelled: recovery failed Error: boom", `Saving failed after ${abort}`],
+    "an error that only mentions a cancellation stays in the report",
+  );
+
+  unmount();
+  assert.equal(listeners.size, 0);
+  assert.deepEqual(stopped, ["panel", "console"]);
+});
+
+for (const [where, markdown] of [
+  ["the README", readme],
+  ["the opening of the reference", intro],
+] as const) {
+  test(`the receiving route in ${where} stores twenty reports a minute and refuses the next`, async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bugbottle-quickstart-"));
+    try {
+      const { resetRateLimits } = await import("../src/server/index.ts");
+      resetRateLimits();
+      const route = fences(markdown).find((fence) => fence.includes("fileStore("))!;
+      const file = join(dir, "route.ts");
+      const reports = join(dir, "reports");
+      writeFileSync(
+        file,
+        route
+          .replace('"bugbottle/server"', JSON.stringify(`${pathToFileURL(root)}src/server/index.ts`))
+          .replace('"./reports"', JSON.stringify(reports)),
+      );
+      const { POST } = (await import(pathToFileURL(file).href)) as {
+        POST: (request: Request) => Promise<Response>;
+      };
+      const statuses: number[] = [];
+      for (let i = 0; i < 21; i++) {
+        const body = JSON.stringify({ type: "bug", message: `Report ${i}`, context: { url: "/" } });
+        const headers = { "Content-Type": "application/json" };
+        const request = new Request("http://localhost/api", { method: "POST", headers, body });
+        statuses.push((await POST(request)).status);
+      }
+      assert.deepEqual(statuses, [...Array<number>(20).fill(201), 429]);
+      assert.equal(readdirSync(reports).length, 20, "the refused one is not on the disk");
+      resetRateLimits();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test("the README is a quickstart: everything a new reader needs is before line 50", () => {
+  const top = readme.split("\n").slice(0, 49).join("\n");
+  const places = [
+    ["the install command", "npm i bugbottle"],
+    ["the panel", "mountBugbottle({"],
+    ["the script tag", "dist/bugbottle.js"],
+    ["the documentation", "](https://bugbottle.dev/docs/)"],
+    ["the WordPress plugin", "](https://github.com/mahope/bugbottle-wordpress)"],
+    ["the GitHub Action", "](https://github.com/marketplace/actions/bugbottle-report-validator)"],
+  ].map(([what, needle]) => {
+    const at = top.indexOf(needle!);
+    assert.notEqual(at, -1, `the first 49 lines are missing ${what}: ${needle}`);
+    return at;
+  });
+  assert.ok(places[0]! < places[1]! && places[1]! < places[2]!, "install, then panel, then script tag");
+});
+
+test("the README stays under 40 kB, because every install downloads it", () => {
+  const bytes = Buffer.byteLength(readme);
+  assert.ok(bytes < 40_000, `README.md is ${bytes} bytes; move the detail to docs/reference.md`);
+});
+
+test("the opening of the reference carries a whole report, both halves of it", () => {
   for (const [what, needle] of [
     ["the browser half's import", 'from "bugbottle"'],
     ["the receiving half's import", 'from "bugbottle/server"'],
@@ -123,13 +365,18 @@ test("the opening carries a whole report, both halves of it", () => {
   }
 });
 
-test("every bugbottle import in the opening is a name the package still exports", async () => {
-  const core = await import("../src/index.ts");
-  const server = await import("../src/server/index.ts");
-  for (const fence of fences(intro)) {
+test("every bugbottle import in the README and the opening of the reference is a name the package still exports", async () => {
+  const entries: Record<string, object> = {
+    bugbottle: await import("../src/index.ts"),
+    "bugbottle/server": await import("../src/server/index.ts"),
+    "bugbottle/ui": await import("../src/ui/index.ts"),
+    "bugbottle/html-to-image": await import("../src/html-to-image.ts"),
+  };
+  for (const fence of [...fences(readme), ...fences(intro)]) {
     for (const match of fence.matchAll(/import\s*\{([^}]*)\}\s*from\s*"(bugbottle[^"]*)"/g)) {
       const [, names, from] = match;
-      const entry = from === "bugbottle" ? core : server;
+      const entry = entries[from!];
+      assert.ok(entry, `${from} is imported in the opening; add it to the entries above`);
       for (const name of names!.split(",")) {
         const bare = name.trim().split(/\s+as\s+/)[0]!.trim();
         if (!bare || bare.startsWith("type ")) continue;
@@ -144,59 +391,25 @@ test("every bugbottle import in the opening is a name the package still exports"
 });
 
 /**
- * The opening is one text with three readers, and only one of them can
- * resolve a relative link. GitHub serves it from `github.com/mahope/bugbottle`,
- * npm serves it from `npmjs.com/package/bugbottle`, and `scripts/build-docs.mjs`
- * serves it again as `/docs/install/`. A link written `./LICENSE` or
- * `/docs/svelte/` is correct for the third and dead for the first two: on
- * GitHub it asks `github.com` for a path it does not have, and on npm it asks
- * `npmjs.com` for one it certainly does not. Six of the seven were written
- * that way, and they were invisible from here, because the only place they
- * were ever followed was the site — which is also where they work.
+ * GitHub serves both files from its own host, npm serves the README from
+ * npmjs.com, and `scripts/build-docs.mjs` serves the reference from the docs
+ * site. A link written `./LICENSE`, `examples/vue/README.md` or `/docs/svelte/`
+ * is right for at most one of them and dead for the rest.
  */
-test("no link in the README is relative, because two of its three readers cannot resolve one", () => {
-  const relative = [...readme.matchAll(/\]\((\.[^)]*|\/[^)]*)\)/g)].map((m) => m[1]!);
+test("no link in the README or the reference is relative", () => {
+  const relative = [...(readme + reference).matchAll(/\]\(([^)\s]+)\)/g)]
+    .map((m) => m[1]!)
+    .filter((href) => !/^(https?:|mailto:|#)/.test(href));
   assert.deepEqual(
     [...new Set(relative)],
     [],
-    "A relative or root-relative link works on the docs site and 404s on GitHub " +
-      "and on npmjs.com, which serve the same text from their own host. Write the " +
-      "whole address: https://bugbottle.dev/docs/… and the blob URL for a file in the repo.",
+    "Write the whole address: https://bugbottle.dev/docs/… for a page and the " +
+      "blob URL for a file in the repository.",
   );
 });
 
-/**
- * The two ways in are one sentence apart and neither used to point at the
- * other. A reader who lands on npmjs.com/package/bugbottle had the landing
- * page and nothing else — the reference, the frameworks, the server side, all
- * of it one click away and not linked — and a reader on `/docs/install/` had
- * the footer, which has carried the npm link since the site first shipped.
- * Both directions are pinned here, so dropping either is a red test rather
- * than a quiet loss of a funnel.
- */
-test("the npm page's opening points at the docs, and the docs point back at npm", () => {
-  const install = "https://bugbottle.dev/docs/install/";
-  assert.ok(
-    intro.includes(`](${install})`),
-    "the opening must link the reference, or a reader on npmjs.com has no way to it",
-  );
-
-  /* The reference is the page the build makes out of this same opening, so the
-     link to it cannot live in the prose the build keeps — it has to travel in
-     the navigation paragraph, which the build drops. That is a rule in
-     `scripts/build-docs.mjs` rather than a convention, so it is read from
-     there: a build that stopped dropping the paragraph would put a link from
-     `/docs/install/` to itself on the page. */
+test("the docs point back at npm", () => {
   const generator = readFileSync(root + "scripts/build-docs.mjs", "utf8");
-  const navStart = intro.split("\n").find((line) => line.startsWith("[bugbottle.dev]"));
-  assert.ok(navStart, "the opening's navigation paragraph has moved, so this test cannot find it");
-  assert.ok(
-    generator.includes("/^\\[bugbottle\\.dev\\]/"),
-    "scripts/build-docs.mjs must go on dropping the navigation paragraph, " +
-      "or /docs/install/ links to itself and the opening's own link is a loop",
-  );
-
-  /* The other direction, from every page on the site. */
   assert.ok(
     generator.includes('<a href="https://www.npmjs.com/package/bugbottle">'),
     "the docs footer must go on linking npm, which is how a reader who found the " +
@@ -205,22 +418,24 @@ test("the npm page's opening points at the docs, and the docs point back at npm"
 });
 
 /**
- * The opening pins the version twice, in two fences a reader pastes rather
- * than reads: the GitHub install and the jsDelivr import. A release moves both
- * with one string replacement in `scripts/release.mjs`, so the only way they
- * can disagree is a hand edit — and then one of the two addresses 404s while
- * the README still looks right. `npm run release` is the supported way to
+ * The version is pinned in fences a reader pastes rather than reads: the script
+ * tag in the README, the GitHub install and the jsDelivr import in the
+ * reference. A release moves them all with one string replacement in
+ * `scripts/release.mjs`, so the only way they can disagree is a hand edit — and
+ * then an address 404s while the page still looks right. `npm run release` is the supported way to
  * bump, and this is what says so out loud.
  */
-test("both pinned install snippets in the opening name the version this build is", () => {
+test("every pinned install snippet names the version this build is", () => {
   const { version } = JSON.parse(readFileSync(root + "package.json", "utf8")) as { version: string };
   const pins = new Set(
-    [...intro.matchAll(/(?:github:mahope\/bugbottle#|bugbottle@)(v[\d.]+)/g)].map((m) => m[1]!),
+    [...(readme + intro).matchAll(/(?:github:mahope\/bugbottle#|bugbottle@)v?(\d[\d.]+)/g)].map(
+      (m) => m[1]!,
+    ),
   );
   assert.deepEqual(
     [...pins],
-    [`v${version}`],
-    `the opening pins ${[...pins].join(" and ")} but package.json is ${version}. ` +
+    [version],
+    `the snippets pin ${[...pins].join(" and ")} but package.json is ${version}. ` +
       "A pasted snippet that names a tag that does not exist is a 404 with no " +
       "explanation; scripts/release.mjs moves every pin at once, and this fails " +
       "if one was edited by hand.",
@@ -228,7 +443,7 @@ test("both pinned install snippets in the opening name the version this build is
 });
 
 /**
- * The one thing in the README a reader can *run* pointed at a directory the
+ * The one thing in the reference a reader can *run* pointed at a directory the
  * tarball does not contain. `examples/vanilla-js` and `examples/inbox` are in
  * the repository and not in the package, and `npm pack` ships `dist/` and
  * nothing else, so the reader who arrived from npmjs.com — which is the only
@@ -252,10 +467,10 @@ test("the two ways to see a report find each other, and the example says it is n
       .trim()
       .replace(/\s+/g, "-");
 
-  const exampleSection = readme.slice(readme.indexOf("## A working example"));
-  const opening = readme.slice(0, readme.indexOf("## Recording console errors"));
+  const exampleSection = reference.slice(reference.indexOf("## A working example"));
+  const opening = reference.slice(0, reference.indexOf("## Recording console errors"));
   const exampleSlug = slug(
-    /^## (.+)$/m.exec(readme.slice(readme.indexOf("## A working example")))![1]!,
+    /^## (.+)$/m.exec(reference.slice(reference.indexOf("## A working example")))![1]!,
   );
   const firstReportSlug = slug(
     /^### (.+)$/m.exec(opening.slice(opening.indexOf("### A first report")))![1]!,
@@ -266,7 +481,7 @@ test("the two ways to see a report find each other, and the example says it is n
     new RegExp(`\\(#${firstReportSlug}\\)`),
     `the example section must link #${firstReportSlug}, the two-file round trip a ` +
       "reader with only the installed package can actually follow. It is the " +
-      "only runnable proof in the README and it is 8 000 lines further down.",
+      "only runnable proof in the reference and it is 8 000 lines further down.",
   );
   assert.match(
     opening,

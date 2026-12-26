@@ -5,12 +5,18 @@
  * and the accessibility tree can only be checked in a real browser. This
  * serves `dist/` on a scratch page, mounts the panel with everything showing —
  * the screenshot row, an attached element and its remove button — and runs
- * axe-core over ten states: closed, open in the light scheme, open in the
+ * axe-core over eleven states: closed, open in the light scheme, open in the
  * dark one, the picture annotator open in each scheme, the panel with the
  * optional contact field on in each scheme, the panel and the annotator
- * again under `forced-colors: active`, which is Windows High Contrast, and the
- * panel under `prefers-reduced-motion: reduce`. It exits non-zero on any
- * violation.
+ * again under `forced-colors: active`, which is Windows High Contrast, the
+ * panel under `prefers-reduced-motion: reduce`, and the panel on a phone. It
+ * exits non-zero on any violation.
+ *
+ * The phone state also measures what a finger meets: the fields have to
+ * compute to 16px, under which iOS zooms the page in, and every control has
+ * to be 44px high. axe asks for 24 and has no rule for the zoom.
+ *
+ * Last, the dark scheme's accent has to follow the host's `--bb-primary`.
  *
  * Reduced motion also gets a check axe cannot make, for the same reason as
  * forced colours: a transition is not in the accessibility tree. The run ends
@@ -152,8 +158,9 @@ const emulate = async (tab, scheme, forced, reduced = false) => {
 };
 
 /** Runs axe over the whole document, shadow roots included, and saves the report. */
-async function audit(name, scheme, prepare, query = "", forced = false, reduced = false) {
+async function audit(name, scheme, prepare, query = "", forced = false, reduced = false, touch = false) {
   const tab = await browser.newPage();
+  if (touch) await tab.setViewport(PHONE);
   await emulate(tab, scheme, forced, reduced);
   await tab.goto(`${origin}/?scheme=${scheme}${query}`, { waitUntil: "networkidle0" });
   await tab.waitForSelector("[data-bugbottle=ui]");
@@ -169,6 +176,9 @@ async function audit(name, scheme, prepare, query = "", forced = false, reduced 
   await tab.close();
   return report.violations.length;
 }
+
+/** A phone: what makes Chrome answer `(pointer: coarse)`. */
+const PHONE = { width: 390, height: 844, isMobile: true, hasTouch: true };
 
 /** Opens the panel and attaches an element, so every control is on the page. */
 const openWithEverything = async (tab) => {
@@ -375,6 +385,69 @@ async function reducedMotion() {
   return failed;
 }
 
+/** Measures the panel under a finger. Returns the number of things too small. */
+async function touchSizes() {
+  const tab = await browser.newPage();
+  await tab.setViewport(PHONE);
+  await tab.goto(`${origin}/?scheme=light&contact=1`, { waitUntil: "networkidle0" });
+  await tab.waitForSelector("[data-bugbottle=ui]");
+  await openWithEverything(tab);
+  const { coarse, fields, controls } = await tab.evaluate(() => {
+    const root = document.querySelector("[data-bugbottle=ui]").shadowRoot;
+    const shown = (selector) => [...root.querySelectorAll(selector)].filter((n) => n.offsetWidth);
+    return {
+      coarse: matchMedia("(pointer: coarse)").matches,
+      fields: shown("textarea,#bb-contact").map((n) => parseFloat(getComputedStyle(n).fontSize)),
+      controls: shown("button,.check").map((n) => [
+        n.className,
+        Math.round(n.getBoundingClientRect().height),
+      ]),
+    };
+  });
+  await tab.close();
+  const problems = [];
+  if (!coarse) problems.push("the page does not answer (pointer: coarse), so nothing was measured");
+  if (fields.length !== 2) problems.push(`expected two fields, found ${fields.length}`);
+  for (const size of fields) if (size < 16) problems.push(`a field is ${size}px; iOS zooms under 16`);
+  for (const [name, high] of controls) if (high < 44) problems.push(`.${name} is ${high}px high`);
+  if (!problems.length) {
+    console.log(`touch: fields ${fields.join("/")}px, ${controls.length} controls at 44px or more`);
+  }
+  for (const problem of problems) console.error(`touch: ${problem}`);
+  return problems.length;
+}
+
+/**
+ * The dark scheme lightens the host's own accent; it does not swap in another.
+ * Contrast is all axe asks for, and a fixed blue would pass it. Returns 1 when
+ * the accent text does not follow `--bb-primary`.
+ */
+async function darkAccent() {
+  const tab = await browser.newPage();
+  await emulate(tab, "dark", false);
+  await tab.goto(`${origin}/?scheme=dark`, { waitUntil: "networkidle0" });
+  await tab.waitForSelector("[data-bugbottle=ui]");
+  const read = (primary) =>
+    tab.evaluate((value) => {
+      const host = document.querySelector("[data-bugbottle=ui]");
+      host.style.setProperty("--bb-primary", value);
+      const probe = document.createElement("i");
+      probe.style.color = "var(--bb-accent-text)";
+      host.shadowRoot.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    }, primary);
+  const [red, green] = [await read("#ff0000"), await read("#00ff00")];
+  await tab.close();
+  if (red === green) {
+    console.error(`dark accent: ${red} whatever the primary colour is`);
+    return 1;
+  }
+  console.log(`dark accent: ${red} for a red primary, ${green} for a green one`);
+  return 0;
+}
+
 let failures = 0;
 failures += await audit("closed-light", "light");
 failures += await audit("open-light", "light", openWithEverything);
@@ -396,6 +469,10 @@ failures += await forcedColourPixels();
 // read.
 failures += await audit("reduced-open", "light", openWithEverything, "", false, true);
 failures += await reducedMotion();
+// A phone, where the panel swaps to larger fields and controls.
+failures += await audit("touch-open", "light", openWithEverything, "&contact=1", false, false, true);
+failures += await touchSizes();
+failures += await darkAccent();
 
 await browser.close();
 server.close();

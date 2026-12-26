@@ -4,9 +4,10 @@
  *
  * One JSON file per report with the decoded picture beside it, an in-memory
  * index of the few strings a list shows, a ceiling on how many reports the
- * directory holds and, when it is asked for, a limit on how long they are
- * kept. It is the `store` function `handleReport` takes, plus the calls
- * whoever builds a page over it needs: `list`, `read`, `remove`, `prune`.
+ * directory holds and how much they weigh and, when it is asked for, a limit
+ * on how long they are kept. It is the `store` function `handleReport` takes,
+ * plus the calls whoever builds a page over it needs: `list`, `read`, `remove`,
+ * `prune`.
  *
  * This is the one module under `src/server/` that reaches for Node — `node:fs`,
  * `node:path`, `node:crypto`. It is re-exported from `bugbottle/server` like
@@ -20,7 +21,8 @@
  *
  * const reports = fileStore({ dir: "./reports", maxReports: 2000 });
  *
- * export const POST = (req: Request) => handleReport(req, { store: reports.store });
+ * export const POST = (req: Request) =>
+ *   handleReport(req, { store: reports.store, rateLimit: { limit: 20, windowMs: 60_000 } });
  * ```
  */
 import type { ValidatedReport } from "./handle.ts";
@@ -45,7 +47,7 @@ export type StoredReport = {
 };
 /** One report, read back off the disk. */
 export type StoredReportFile = {
-    /** The list entry, so a caller that already has one need not look it up. */
+    /** An independent snapshot of the list entry. */
     entry: StoredReport;
     /**
      * The JSON that was written. It was a `ValidatedReport` when it was stored;
@@ -61,10 +63,23 @@ export type FileStoreOptions = {
     dir: string;
     /**
      * How many reports to keep. The oldest are deleted once the directory is
-     * over it. Zero or `Infinity` keeps everything, which is a decision about a
-     * disk rather than about a default.
+     * over it. Zero or `Infinity` switches this limit off and no other: the
+     * reports still count towards `maxTotalBytes`, so keeping everything means
+     * switching both off.
      */
     maxReports?: number;
+    /**
+     * How many bytes the reports may take up together, JSON and pictures both.
+     * 500 MB by default. The oldest are deleted once the directory is over it;
+     * the newest is always kept, even when it is over the limit on its own. Zero
+     * or `Infinity` switches it off.
+     *
+     * The 500 MB is for a directory that is inside it when this store first
+     * reads it. One that already holds more loses nothing for its size: the
+     * store says so with one `console.warn` and applies no byte limit until it is
+     * given one here. A number set here always applies.
+     */
+    maxTotalBytes?: number;
     /**
      * How long a report is kept, in days. Off by default, because how long you
      * may keep somebody's screenshot is a decision about your obligations rather
@@ -86,7 +101,7 @@ export type FileStore = {
     store: (report: ValidatedReport, screenshot?: Uint8Array | string) => Promise<{
         id: string;
     }>;
-    /** Every stored report, newest first. */
+    /** Every stored report, newest first, as independent entry snapshots. */
     list: () => Promise<StoredReport[]>;
     /** One report by id, or null when there is no such thing. */
     read: (id: string, options?: {
@@ -98,10 +113,10 @@ export type FileStore = {
      * Applies retention, and answers with how many reports it deleted.
      *
      * Everything that arrived longer than `maxAgeDays` ago goes first, then
-     * everything over `maxReports`, JSON and picture together. It is safe
-     * beside a `store` that is halfway through a write: both work on the one
-     * index in place, and a report stored while this runs is simply a report it
-     * did not consider.
+     * everything over `maxReports` or `maxTotalBytes`, JSON and picture
+     * together. It is safe beside a `store` that is halfway through a write:
+     * both work on the one index in place, and a report stored while this runs
+     * is simply a report it did not consider.
      *
      * Nothing calls it on a schedule, because a library has no business owning a
      * timer. Call it when the process starts and on whatever interval suits the
@@ -109,14 +124,14 @@ export type FileStore = {
      */
     prune: () => Promise<number>;
     /**
-     * Walks the directory again and answers with what is there now.
+     * Walks the directory again and answers with independent entry snapshots.
      *
      * Nothing calls it on its own account: the index is kept up to date by every
      * write and delete, and this process is assumed to be the only writer. When
      * it is not — a backup restored underneath it, a volume remounted, a second
      * process with the same directory — this is how to say so. Reports written
-     * by something else appear and reports it deleted go, in the array every
-     * caller is already holding rather than a new one.
+     * by something else appear and reports it deleted go in the internal index.
+     * Previously returned snapshots stay unchanged.
      */
     refresh: () => Promise<StoredReport[]>;
 };

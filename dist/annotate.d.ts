@@ -41,7 +41,10 @@ export type AnnotatorOptions = {
     onChange?: (shapes: number) => void;
 };
 export type Annotator = {
-    /** Resolves once the picture is drawn; rejects if the data URL will not load. */
+    /**
+     * Resolves once the picture is drawn. Rejects if the data URL will not load,
+     * or if `destroy()` runs before it has loaded, so it never stays pending.
+     */
     ready: Promise<void>;
     setTool(tool: AnnotateTool): void;
     getTool(): AnnotateTool;
@@ -52,7 +55,10 @@ export type Annotator = {
     count(): number;
     /** The marked picture as a PNG data URL. */
     toDataUrl(): string;
-    /** Removes the listeners. The canvas keeps whatever is drawn on it. */
+    /**
+     * Removes the listeners. The canvas keeps the picture and the finished marks;
+     * one still being drawn is dropped.
+     */
     destroy(): void;
 };
 /**

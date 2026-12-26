@@ -1,5 +1,6 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { setTimeout as wait } from "node:timers/promises";
 import {
   createQueue,
   SCREENSHOT_NOTE,
@@ -97,6 +98,75 @@ beforeEach(() => {
   for (const queue of made.splice(0)) queue.destroy();
   delete globals["localStorage"];
 });
+
+for (const asynchronous of [false, true]) {
+  for (const action of ["recover", "mixed", "clear", "destroy"] as const) {
+    test(`${asynchronous ? "asynchronous storage" : "localStorage"} wakes for abandoned claims: ${action}`, async (t) => {
+      t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.UTC(2026, 10, 3) });
+      const active = new Set<ReturnType<typeof setTimeout>>();
+      const schedule = globalThis.setTimeout;
+      const cancel = globalThis.clearTimeout;
+      t.mock.method(globalThis, "setTimeout", (callback: () => void, delay: number) => {
+        const timer = schedule(() => {
+          active.delete(timer);
+          callback();
+        }, delay);
+        active.add(timer);
+        return timer;
+      });
+      t.mock.method(globalThis, "clearTimeout", (timer: ReturnType<typeof setTimeout>) => {
+        active.delete(timer);
+        cancel(timer);
+      });
+      let stored: QueuedReport[] = [
+        { id: "later", at: Date.now() - 3, claimedAt: Date.now(), body: report("later") },
+        { id: "earlier", at: Date.now() - 2, claimedAt: Date.now() - 10_000, body: report("earlier") },
+      ];
+      if (action === "mixed") stored.push({ id: "free", at: Date.now(), body: report("free") });
+      const storage: QueueStorage | undefined = asynchronous ? {
+        async update(change) {
+          await Promise.resolve();
+          stored = change(stored);
+          return stored;
+        },
+      } : undefined;
+      if (!asynchronous) globals["localStorage"] = fakeStorage({ [KEY]: JSON.stringify(stored) }).storage;
+      const { fetch, calls } = fakeFetch(200);
+      const queue = makeQueue({ endpoint: "/reports", storage, fetch });
+      t.after(() => queue.destroy());
+      // Drain asynchronous storage and delivery without triggering a flush.
+      const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+      await settle();
+      assert.equal(calls.length, action === "mixed" ? 1 : 0);
+      assert.equal(active.size, 1, "one wake-up waits for the earliest claim");
+      if (action !== "recover") {
+        for (let i = 0; i < 10; i++) {
+          await Promise.all([queue.flush(), queue.flush()]);
+          assert.equal(active.size, 1, "repeated flushes replace rather than accumulate timers");
+        }
+        if (action !== "mixed") queue[action]();
+        await settle();
+        assert.equal(active.size, action === "mixed" ? 1 : 0);
+      }
+      t.mock.timers.tick(19_999);
+      await settle();
+      assert.equal(calls.length, action === "mixed" ? 1 : 0, "no claimed report sends early");
+      t.mock.timers.tick(1);
+      await settle();
+      const cancelled = action === "clear" || action === "destroy";
+      assert.equal(calls.length, cancelled ? 0 : action === "mixed" ? 2 : 1);
+      t.mock.timers.tick(10_000);
+      await settle();
+      assert.deepEqual(calls.map((call) => (call.body as BugReport).message),
+        cancelled ? [] : action === "mixed" ? ["free", "earlier", "later"] : ["earlier", "later"]);
+      if (!cancelled) assert.equal(queue.size(), 0);
+      assert.equal(active.size, 0, "draining or cancelling leaves no wake-up");
+      t.mock.timers.tick(60_000);
+      await settle();
+      assert.equal(calls.length, cancelled ? 0 : action === "mixed" ? 3 : 2, "no duplicate sends");
+    });
+  }
+}
 
 test("a queued report is written to storage and read back by the next page load", async () => {
   const { storage, map } = fakeStorage();
@@ -265,7 +335,7 @@ test("a maxEntries that is not a number falls back to the default bound", () => 
 });
 
 test("a report older than maxAgeMs is dropped rather than sent", async () => {
-  const stale = JSON.stringify([{ at: Date.now() - 10_000, body: report("last week") }]);
+  const stale = JSON.stringify([{ id: "fixture", endpoint: "/api/feedback", at: Date.now() - 10_000, body: report("last week") }]);
   globals["localStorage"] = fakeStorage({ [KEY]: stale }).storage;
   const { fetch, calls } = fakeFetch(200);
   const queue = makeQueue({ endpoint: "/api/feedback", maxAgeMs: 1_000, fetch });
@@ -313,7 +383,7 @@ test("rubbish in the storage key is ignored rather than thrown", () => {
 });
 
 test("a queue flushes what it found in storage without being asked", async () => {
-  const waiting = JSON.stringify([{ at: Date.now(), body: report("from last time") }]);
+  const waiting = JSON.stringify([{ id: "fixture", endpoint: "/api/feedback", at: Date.now(), body: report("from last time") }]);
   globals["localStorage"] = fakeStorage({ [KEY]: waiting }).storage;
   const { fetch, calls } = fakeFetch(200);
   const queue = makeQueue({ endpoint: "/api/feedback", fetch });
@@ -382,7 +452,7 @@ test("two tabs queueing at once keep both reports", () => {
 });
 
 test("two tabs do not deliver the same queued report twice", async () => {
-  const waiting = JSON.stringify([{ id: "r1", at: Date.now(), body: report("only once") }]);
+  const waiting = JSON.stringify([{ endpoint: "/api/feedback", id: "r1", at: Date.now(), body: report("only once") }]);
   globals["localStorage"] = fakeStorage({ [KEY]: waiting }).storage;
   const first = fakeFetch(200);
   const second = fakeFetch(200);
@@ -483,7 +553,7 @@ test("a report delivered while the queue shifted under it is removed by identity
 });
 
 test("a storage that reads but refuses writes still delivers what it held", async () => {
-  const waiting = JSON.stringify([{ id: "r1", at: Date.now(), body: report("queued yesterday") }]);
+  const waiting = JSON.stringify([{ endpoint: "/api/feedback", id: "r1", at: Date.now(), body: report("queued yesterday") }]);
   const broken = fakeStorage({ [KEY]: waiting });
   broken.break();
   globals["localStorage"] = broken.storage;
@@ -640,6 +710,63 @@ test("an asynchronous storage that refuses a write drops the picture too", async
   assert.deepEqual(stored[0]?.body.notes, [SCREENSHOT_NOTE]);
 });
 
+for (const asynchronous of [false, true]) {
+  test(`quota fallback removes regions with pictures (${asynchronous ? "async" : "sync"})`, async () => {
+    let stored: QueuedReport[] = [];
+    let refusePictures = false;
+    let refusals = 0;
+    const storage: QueueStorage = {
+      update(change) {
+        const write = () => {
+          const next = change(stored);
+          if (refusePictures && next.some((item) => item.body.screenshotDataUrl)) {
+            refusals++;
+            throw new Error("QuotaExceededError");
+          }
+          stored = JSON.parse(JSON.stringify(next)) as QueuedReport[];
+          return stored;
+        };
+        return asynchronous ? Promise.resolve().then(write) : write();
+      },
+    };
+    const queue = makeQueue({ endpoint: "/api/feedback", storage, fetch: fakeFetch(503).fetch });
+    const pictured = {
+      ...report("the crop explains the problem"),
+      screenshotDataUrl: "data:image/png;base64,AAAA",
+      screenshotRegion: {
+        mode: "area" as const,
+        rect: { x: 10, y: 20, width: 30, height: 40 },
+        viewport: { x: 10, y: 20, width: 30, height: 40 },
+      },
+      notes: ["Existing evidence note"],
+    };
+    queue.enqueue(pictured);
+    await until(() => stored.length === 1);
+    assert.deepEqual(stored[0]?.body, pictured, "a successful write keeps picture and region");
+
+    refusePictures = true;
+    const plain = report("no picture was taken");
+    queue.enqueue(plain);
+    await until(() => stored.length === 2);
+    const { screenshotDataUrl: _picture, screenshotRegion: _region, ...evidence } = pictured;
+    const expected = { ...evidence, notes: [...pictured.notes, SCREENSHOT_NOTE] };
+    assert.deepEqual(stored[0]?.body, expected, "only picture and region are removed");
+    assert.deepEqual(stored[1]?.body, plain, "reports without pictures are unchanged");
+
+    queue.enqueue(pictured);
+    await until(() => stored.length === 3);
+    assert.equal(refusals, 2, "two separate writes invoked quota fallback");
+    assert.deepEqual(stored.map((item) => item.body), [expected, plain, expected]);
+    queue.destroy();
+
+    const { fetch, calls } = fakeFetch(200);
+    const reloaded = makeQueue({ endpoint: "/api/feedback", storage, fetch });
+    assert.equal(await reloaded.flush(), 0);
+    assert.deepEqual(calls.map((call) => call.body), [expected, plain, expected]);
+    assert.deepEqual(stored, []);
+  });
+}
+
 test("a storage need only implement update", () => {
   // `read` was in the seam and never called: every path through the queue goes
   // through `update`, because it is the one that cannot race. A storage that
@@ -700,34 +827,25 @@ test("a queued report is delivered with a signature over the bytes that were sen
   assert.equal(match[2], await hmacHex(SIGN_KEY, `${match[1]}.${seen[0]?.body}`));
 });
 
-test("a retry after the backoff signs again, with a fresh timestamp", async () => {
-  // The first attempt fails, the queue's own timer runs the second a second
-  // later, and the two headers must differ: a signature minted when the report
-  // was written would be outside the server's skew window by the time the
-  // network came back, which is every report the queue exists to save.
+test("a retry after the backoff signs again, with a fresh timestamp", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.UTC(2026, 10, 3) });
   const { fetch, seen } = watchHeaders(fakeFetch(503, 200).fetch);
   const queue = makeQueue({
     endpoint: "/api/feedback",
     fetch,
     sign: createSigner({ key: SIGN_KEY }),
+    // The shortened backoff timer must not also give WebCrypto a 5 ms deadline.
+    timeoutMs: 0,
   });
-  // The retry is armed with the queue's own backoff timer, a second at least.
-  // A loaded CI runner has been seen to miss that inside the test's deadline,
-  // so the timer is shortened here rather than waited for: what is under test
-  // is the signature the retry mints, not the length of the pause before it.
-  const realSetTimeout = globalThis.setTimeout;
-  globalThis.setTimeout = ((fn: () => void, ms?: number) =>
-    realSetTimeout(fn, Math.min(Number(ms ?? 0), 5))) as unknown as typeof globalThis.setTimeout;
-  try {
-    queue.enqueue(report("the outage it describes"));
-    await queue.flush();
-    assert.equal(seen.length, 1);
-    await until(() => seen.length === 2, 5_000);
-  } finally {
-    globalThis.setTimeout = realSetTimeout;
-  }
+  queue.enqueue(report("the outage it describes"));
+  assert.equal(await queue.flush(), 1);
+  assert.equal(seen.length, 1);
+  t.mock.timers.tick(999);
+  assert.equal(seen.length, 1, "the retry must wait for the backoff");
+  t.mock.timers.tick(1);
+  const deadline = performance.now() + 5_000;
+  while (queue.size() > 0 && performance.now() < deadline) await wait(1);
   assert.equal(seen.length, 2, "the backoff retry never ran");
-  await until(() => queue.size() === 0);
   assert.equal(queue.size(), 0, "the second attempt was accepted");
   const first = /^t=(\d+),/.exec(seen[0]!.headers[DEFAULT_SIGNATURE_HEADER]!)?.[1];
   const retry = seen[1]!.headers[DEFAULT_SIGNATURE_HEADER]!;
@@ -883,4 +1001,95 @@ test("a delivery attempt that is never answered is given up on rather than wedgi
   assert.equal(attempts, 1, "one attempt, and no retry inside the same flush");
   assert.equal(left, 1, "the report is still waiting rather than lost");
   assert.equal(queue.size(), 1, "the report is in the queue and no longer claimed");
+});
+
+for (const mode of ["localStorage", "custom key", "async storage"]) {
+  test(`destinations sharing ${mode} stay isolated`, async () => {
+    const local = fakeStorage();
+    globals["localStorage"] = local.storage;
+    let stored: QueuedReport[] = [];
+    const storage: QueueStorage | undefined = mode === "async storage" ? {
+      async update(change) { stored = change(stored); return stored; },
+    } : undefined;
+    const storageKey = mode === "custom key" ? "shared-custom" : undefined;
+    const a = makeQueue({ endpoint: "/receiver-a", storage, storageKey, fetch: fakeFetch(200).fetch });
+    a.enqueue(report("a"));
+    await until(() => a.size() === 1);
+    a.destroy();
+    const receiver = fakeFetch(200);
+    const b = makeQueue({ endpoint: "/receiver-b", storage, storageKey, maxEntries: 1, fetch: receiver.fetch });
+    await b.flush();
+    assert.equal(receiver.calls.length, 0);
+    b.enqueue(report("b-old"));
+    b.enqueue(report("b-new"));
+    await until(() => b.size() === 1);
+    await b.flush();
+    assert.deepEqual(receiver.calls.map((call) => [call.url, (call.body as BugReport).message]),
+      [["/receiver-b", "b-new"]]);
+    b.enqueue(report("clear b"));
+    b.clear();
+    await b.flush();
+    const recovered = fakeFetch(200);
+    const reload = makeQueue({ endpoint: "/receiver-a", storage, storageKey, fetch: recovered.fetch });
+    await reload.flush();
+    assert.deepEqual(recovered.calls.map((call) => [call.url, (call.body as BugReport).message]),
+      [["/receiver-a", "a"]]);
+  });
+}
+
+test("a report an earlier version stored without a destination is still delivered", async () => {
+  const legacy = { id: "legacy", at: Date.now(), body: report("queued before the upgrade") };
+  const older = { at: Date.now() - 1, body: report("from before reports had ids") };
+  const local = fakeStorage({ [KEY]: JSON.stringify([older, legacy]) });
+  globals["localStorage"] = local.storage;
+  const receiver = fakeFetch(200);
+  const queue = makeQueue({ endpoint: "/api/feedback", fetch: receiver.fetch });
+  await queue.flush();
+  assert.deepEqual(receiver.calls.map((call) => (call.body as BugReport).message),
+    ["from before reports had ids", "queued before the upgrade"]);
+  assert.equal(local.map.get(KEY), undefined);
+});
+
+test("reports for an address no queue uses any more are dropped when they are old", () => {
+  const day = 24 * 60 * 60 * 1000;
+  const foreign = (id: string, days: number) =>
+    ({ id, endpoint: "/gone", at: Date.now() - days * day, body: report(id) });
+  const local = fakeStorage({ [KEY]: JSON.stringify([foreign("old", 8), foreign("recent", 6)]) });
+  globals["localStorage"] = local.storage;
+  makeQueue({ endpoint: "/receiver-b", maxAgeMs: 1000 });
+  const stored = JSON.parse(local.map.get(KEY)!) as QueuedReport[];
+  assert.deepEqual(stored.map((item) => item.id), ["recent"]);
+});
+
+test("quota fallback leaves another destination's picture untouched", () => {
+  const foreign = { id: "foreign", endpoint: "/receiver-a", at: Date.now() - 5000,
+    body: { ...report("a"), screenshotDataUrl: "data:image/png;base64,AAAA" } };
+  const local = fakeStorage({ [KEY]: JSON.stringify([foreign]) }, 900);
+  globals["localStorage"] = local.storage;
+  const b = makeQueue({ endpoint: "/receiver-b", storageKey: KEY, maxAgeMs: 1000 });
+  b.enqueue({ ...report("b"), screenshotDataUrl: "data:image/png;base64," + "A".repeat(2000) });
+  const stored = JSON.parse(local.map.get(KEY)!) as QueuedReport[];
+  assert.deepEqual(stored[0], foreign);
+  assert.equal(stored[1]?.body.screenshotDataUrl, undefined);
+  assert.deepEqual(stored[1]?.body.notes, [SCREENSHOT_NOTE]);
+});
+
+test("relative destinations are resolved before persistence and stay fixed during delivery", async () => {
+  globals["document"] = { baseURI: "https://example.test/one/" };
+  try {
+    const local = fakeStorage();
+    globals["localStorage"] = local.storage;
+    const receiver = fakeFetch(200);
+    const a = makeQueue({ endpoint: "receiver", fetch: receiver.fetch });
+    a.enqueue(report("a"));
+    globals["document"] = { baseURI: "https://example.test/two/" };
+    const other = fakeFetch(200);
+    const b = makeQueue({ endpoint: "receiver", fetch: other.fetch });
+    await b.flush();
+    assert.equal(other.calls.length, 0);
+    await a.flush();
+    assert.equal(receiver.calls[0]?.url, "https://example.test/one/receiver");
+  } finally {
+    delete globals["document"];
+  }
 });

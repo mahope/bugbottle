@@ -1,7 +1,7 @@
 /**
  * One receiver for every runtime that speaks the web `Request`.
  *
- * The README's hand-written handler is still the honest way to see what
+ * The documentation's hand-written handler is still the honest way to see what
  * happens to a report, and it stays documented. This is the same sequence with
  * the boilerplate removed: authorise, bound the body, validate every field
  * through the `normalise*` helpers, optionally scrub, decide what happens to
@@ -164,12 +164,7 @@ const buckets = new Map();
 export function resetRateLimits() {
     buckets.clear();
 }
-/**
- * The fingerprints answered so far, and the id each one was stored under.
- * Module-level for the same reason the buckets are, and with the same honest
- * limit: it stops one browser sending the same crash forty times, not two
- * instances behind a load balancer storing it twice.
- */
+const inFlightReports = new Map();
 const seenReports = new Map();
 /** Exported for tests, which would otherwise leak fingerprints into each other. */
 export function resetDedupe() {
@@ -680,6 +675,9 @@ export async function handleReport(request, options = {}) {
         }
         return response;
     };
+    let inFlightKey;
+    let finishInFlight;
+    let inFlightResult = { ok: false };
     try {
         if (request.method === "OPTIONS" && cors) {
             // Reflecting what was asked for is what lets a client send its own
@@ -782,8 +780,16 @@ export async function handleReport(request, options = {}) {
                 }
             }
             else {
+                const pending = inFlightReports.get(dedupeKey);
+                if (pending) {
+                    const result = await pending;
+                    if (!result.ok) {
+                        return decide(json({ error: "Could not store the report" }, 500, cors), "error");
+                    }
+                    seen = { id: result.id };
+                }
                 const remembered = seenReports.get(dedupeKey);
-                if (remembered && remembered.at + options.dedupe.windowMs > now)
+                if (!seen && remembered && remembered.at + options.dedupe.windowMs > now)
                     seen = remembered;
             }
             if (seen) {
@@ -791,8 +797,11 @@ export async function handleReport(request, options = {}) {
                 // it arrived, because it did — the first time.
                 return decide(json(seen.id === undefined ? { duplicate: true } : { id: seen.id, duplicate: true }, 200, cors), "duplicate", seen.id);
             }
-            if (!dedupeStore)
+            if (!dedupeStore) {
                 evictDedupe(now, options.dedupe.windowMs);
+                inFlightKey = dedupeKey;
+                inFlightReports.set(dedupeKey, new Promise((resolve) => { finishInFlight = resolve; }));
+            }
         }
         // A rejected picture is not a rejected report: the message is the valuable
         // part, and the reporter is not the one who broke the encoding.
@@ -828,7 +837,7 @@ export async function handleReport(request, options = {}) {
         }
         // A stored picture travels on as its URL: handing the bytes to a sink as
         // well would attach the same image twice, once inline and once by link.
-        // `store` sees them on the same terms, which is what the README promises:
+        // `store` sees them on the same terms, which is what the documentation promises:
         // only `"keep"` hands bytes on.
         const screenshot = mode === "keep" ? bytes : undefined;
         let id;
@@ -876,6 +885,7 @@ export async function handleReport(request, options = {}) {
                 notifyObserver(options.onSinkError, err, i);
             }
         }
+        inFlightResult = { ok: true, id };
         const result = { report, id, screenshot, screenshotUrl, markdown, sinkErrors };
         // A custom `respond` picks the status, so the decision reads it back off
         // the response it built rather than assuming the 201 or 202 it replaced.
@@ -888,6 +898,12 @@ export async function handleReport(request, options = {}) {
         notifyObserver(options.onError, err);
         // Whatever broke, its message is ours and not the reporter's to read.
         return decide(json({ error: "Could not store the report" }, 500, cors), "error");
+    }
+    finally {
+        if (inFlightKey !== undefined) {
+            inFlightReports.delete(inFlightKey);
+            finishInFlight?.(inFlightResult);
+        }
     }
 }
 /**
@@ -907,6 +923,7 @@ function withStoredScreenshot(options, ctx) {
 export function toResend(options) {
     return async (report, ctx) => await sendReportEmail(report, {
         ...withStoredScreenshot(options, ctx),
+        signal: ctx.signal,
         ...(ctx.screenshot ? { screenshot: ctx.screenshot } : {}),
     });
 }
@@ -914,15 +931,16 @@ export function toResend(options) {
 export function toWebhook(options) {
     return async (report, ctx) => await sendReportWebhook(report, {
         ...options,
+        signal: ctx.signal,
         markdown: { ...options.markdown, ...(ctx.screenshotUrl ? { screenshotUrl: ctx.screenshotUrl } : {}) },
     });
 }
 /** Files every report as a GitHub issue, linking the stored screenshot. */
 export function toGithub(options) {
-    return async (report, ctx) => await createGithubIssue(report, withStoredScreenshot(options, ctx));
+    return async (report, ctx) => await createGithubIssue(report, { ...withStoredScreenshot(options, ctx), signal: ctx.signal });
 }
 /** Files every report as a Linear issue, linking the stored screenshot. */
 export function toLinear(options) {
-    return async (report, ctx) => await createLinearIssue(report, withStoredScreenshot(options, ctx));
+    return async (report, ctx) => await createLinearIssue(report, { ...withStoredScreenshot(options, ctx), signal: ctx.signal });
 }
 //# sourceMappingURL=handle.js.map

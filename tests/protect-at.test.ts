@@ -15,7 +15,7 @@
  * write may not contain a raw `@` inside a jsDelivr URL, and `protectAtIn` is
  * the only thing allowed to put one there.
  *
- * The README deliberately keeps a literal `@`. npm and GitHub render it
+ * The Markdown deliberately keeps a literal `@`. npm and GitHub render it
  * themselves and print `&#64;` verbatim inside a fenced code block, so encoding
  * it there would show the reader an entity rather than a package name. This
  * test is therefore about server-bound HTML, not about the repository at large.
@@ -78,8 +78,8 @@ test("no hand-written page in site/ publishes a jsDelivr URL with a raw at-sign"
      write-site test below. What is checked here is the HTML a human edits,
      which no build step ever revisits. */
   const handWritten = htmlFilesIn("site").filter(
-    (path) => !/^site\/(docs|compare|support|self-hosted)\//.test(path) &&
-      !/^site\/da\/(kom-i-gang|privatliv|sammenlign)\//.test(path),
+    (path) => !/^site\/(docs|compare|support|self-hosted|privacy|terms)\//.test(path) &&
+      !/^site\/da\/(kom-i-gang|privatliv|sammenlign|privatlivspolitik|vilkaar)\//.test(path),
   );
   assert.ok(handWritten.length >= 2, `found the landing pages, got ${handWritten.length}`);
 

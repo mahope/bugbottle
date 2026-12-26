@@ -15,7 +15,7 @@
  * cannot take an attachment. Pictures in an issue body are uploads made by the
  * web editor, and there is no public endpoint for that. So the screenshot has
  * to be stored by you first; pass its address as `screenshotUrl` and the body
- * links to it. See the privacy note in the README before that address becomes
+ * links to it. See the privacy note in the documentation before that address becomes
  * a public one.
  */
 import { type MarkdownOptions } from "../markdown.ts";
@@ -41,6 +41,8 @@ export type CreateGithubIssueOptions = {
     screenshotUrlFrom?: UrlFrom;
     /** Injected `fetch`, for tests or a runtime with its own client. */
     fetch?: FetchLike;
+    /** Cancels the request and response-body read. */
+    signal?: AbortSignal;
     /** Passed through to `toMarkdown` — extra facts, a heading level. */
     markdown?: MarkdownOptions;
 };

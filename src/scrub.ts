@@ -31,8 +31,9 @@ export type Scrubber = {
   /** Returns the text for one match. Returning the match keeps it. */
   replace?: (match: string, groups: (string | undefined)[], replacement: string) => string;
   /**
-   * Only applied to fields that hold a URL — `context.url` and an `href`
-   * attribute. A message that happens to say `key=value` is prose, not a
+   * Only applied to fields that hold a URL — `context.url`, an `href`
+   * attribute, breadcrumb `from`/`to`, and console stack frame `file`.
+   * A message that happens to say `key=value` is prose, not a
    * credential, and redacting it would be worse than leaving it.
    */
   urlsOnly?: boolean;
@@ -94,7 +95,19 @@ function passesLuhn(digits: string): boolean {
  * imported then drops every other pattern, `passesLuhn` included — which is
  * what lets `bugbottle/network` scrub its URLs inside a 1.2 kB budget.
  */
-const QUERY_PATTERN = /([?&][^?&=#\s]*(?:token|key|secret|password|auth)[^?&=#\s]*=)[^&#\s]*/gi;
+const QUERY_PATTERN = /([?&][^?&=#\s]+=)[^&#\s]*/g;
+
+function redactQuery(match: string, _groups: (string | undefined)[], replacement: string): string {
+  // Scan nested URLs only until a sensitive key owns the rest of this value.
+  for (const candidate of match.matchAll(/[?&][^?&=#\s]+=/g)) {
+    // URLSearchParams decodes once, tolerating malformed escapes and invalid UTF-8.
+    const [key] = new URLSearchParams(candidate[0]).keys();
+    if (/token|key|secret|password|auth/i.test(key!)) {
+      return match.slice(0, candidate.index + candidate[0].length) + replacement;
+    }
+  }
+  return match;
+}
 
 /**
  * Redacts the sensitive query values in one URL, keeping the key that named
@@ -106,8 +119,8 @@ const QUERY_PATTERN = /([?&][^?&=#\s]*(?:token|key|secret|password|auth)[^?&=#\s
  */
 export function scrubUrl(url: string, replacement: string = DEFAULT_REPLACEMENT): string {
   if (typeof url !== "string") return url;
-  QUERY_PATTERN.lastIndex = 0;
-  return url.replace(QUERY_PATTERN, (_match, prefix: string) => (prefix ?? "") + replacement);
+  return url.replace(QUERY_PATTERN, (match, prefix: string) =>
+    redactQuery(match, [prefix], replacement));
 }
 
 /**
@@ -119,7 +132,7 @@ export function scrubUrl(url: string, replacement: string = DEFAULT_REPLACEMENT)
 export const BUILTIN_SCRUBBERS: Record<ScrubberName, Scrubber> = {
   query: {
     pattern: QUERY_PATTERN,
-    replace: keepPrefix,
+    replace: redactQuery,
     urlsOnly: true,
   },
   bearer: {
@@ -183,7 +196,7 @@ function scrubString(value: string, p: Plan, isUrl: boolean): string {
     // but a caller-supplied pattern may have been left mid-scan elsewhere.
     pattern.lastIndex = 0;
     out = out.replace(pattern, (...args) => {
-      const match = String(args[0]);
+      const match = args[0] as string;
       const groups = args.slice(1, -2) as (string | undefined)[];
       return replace ? replace(match, groups, p.replacement) : p.replacement;
     });
@@ -211,25 +224,31 @@ const STRUCTURAL_ATTRIBUTES = new Set(["id", "role", "type"]);
 function scrubAttributes(attributes: unknown, p: Plan): unknown {
   if (!isObject(attributes)) return attributes;
   const out: Record<string, unknown> = { ...attributes };
-  for (const [key, value] of Object.entries(out)) {
-    if (typeof value !== "string" || STRUCTURAL_ATTRIBUTES.has(key)) continue;
+  for (const key of Object.keys(out)) {
+    if (STRUCTURAL_ATTRIBUTES.has(key)) continue;
     // Everything but the three structural names is scrubbed. `describeElement`
     // also records aria-label, title, name and placeholder, and those are prose
     // written for a human: they name people, quote addresses and echo whatever
     // the field is asking for. Only href is treated as a URL, because only href
     // carries a query string.
-    out[key] = scrubString(value, p, key === "href");
+    scrubField(out, key, p, key === "href");
   }
   return out;
 }
 
-/** Every string property of a breadcrumb-like object, one level deep. */
-function scrubBreadcrumb(entry: unknown, p: Plan): unknown {
-  if (typeof entry === "string") return scrubString(entry, p, false);
+/** Every breadcrumb string, or selected fields of console entries, frames and elements. */
+function scrubEntry(entry: unknown, p: Plan, fields?: string[]): unknown {
+  if (!fields && typeof entry === "string") return scrubString(entry, p, false);
   if (!isObject(entry)) return entry;
   const out: Record<string, unknown> = { ...entry };
-  for (const [key, value] of Object.entries(out)) {
-    if (typeof value === "string") out[key] = scrubString(value, p, false);
+  for (const key of fields ?? Object.keys(out)) {
+    scrubField(out, key, p, fields ? key === "file" : key === "from" || key === "to");
+  }
+  if (fields?.includes("message") && Array.isArray(out.stack)) {
+    out.stack = out.stack.map((frame) => scrubEntry(frame, p, ["file", "fn"]));
+  }
+  if (fields?.includes("text") && "attributes" in out) {
+    out.attributes = scrubAttributes(out.attributes, p);
   }
   return out;
 }
@@ -261,28 +280,15 @@ export function scrubReport<T>(report: T, options: ScrubOptions = {}): T {
     }
 
     if (Array.isArray(out.console)) {
-      out.console = out.console.map((entry) => {
-        if (!isObject(entry)) return entry;
-        const copy = { ...entry };
-        scrubField(copy, "message", p);
-        return copy;
-      });
+      out.console = out.console.map((entry) => scrubEntry(entry, p, ["message"]));
     }
 
     if (Array.isArray(out.elements)) {
-      out.elements = out.elements.map((element) => {
-        if (!isObject(element)) return element;
-        const copy = { ...element };
-        scrubField(copy, "text", p);
-        // A selector can carry an aria-label since 1.1 — "Delete jane@x.com".
-        scrubField(copy, "selector", p);
-        if ("attributes" in copy) copy.attributes = scrubAttributes(copy.attributes, p);
-        return copy;
-      });
+      out.elements = out.elements.map((element) => scrubEntry(element, p, ["text", "selector"]));
     }
 
     if (Array.isArray(out.breadcrumbs)) {
-      out.breadcrumbs = out.breadcrumbs.map((entry) => scrubBreadcrumb(entry, p));
+      out.breadcrumbs = out.breadcrumbs.map((entry) => scrubEntry(entry, p));
     }
 
     if (isObject(out.screenshotRegion)) {

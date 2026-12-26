@@ -11,14 +11,14 @@
  * Two rules this file exists under:
  *
  *   - The variable names come from the page. `scripts/build-docs.mjs` reads
- *     them out of the README's "Branding and theme" table and writes them onto
- *     the controls as `data-var`, so the CSS this prints is the CSS the table
- *     above it documents. Nothing here has a list of its own to fall behind.
+ *     them out of the "Branding and theme" table in docs/reference.md and
+ *     writes them onto the controls as `data-var`, so the CSS this prints is
+ *     the CSS the table above it documents. Nothing here has a list of its own
+ *     to fall behind.
  *   - No inline style anywhere. The stage and the controls are styled by
  *     docs.css; the theme reaches the panel through `style.setProperty` on the
  *     host and through its two data attributes, which is what the library
- *     itself does and what the site's `style-src 'self' 'unsafe-inline'`
- *     allows.
+ *     itself does and what a `style-src 'self'` allows.
  *
  * The defaults are read off the mounted panel with getComputedStyle rather
  * than written down, so the controls always start where the panel starts —

@@ -33,6 +33,7 @@ import {
   type ScreenshotMode,
   type ScreenshotRegion,
 } from "./report-core.ts";
+import { applySheet } from "./sheet.ts";
 
 /** Smallest area, in CSS pixels on each side, that counts as a selection. */
 export const DEFAULT_MIN_AREA_SIZE = 8;
@@ -116,7 +117,8 @@ export function computeCropBox(
  * The scale to render a page of this size at, before a crop: the device's
  * pixel ratio, so the crop is as sharp as what the reporter saw, lowered until
  * the whole render fits `maxPixels`. Never above 3, which is the densest
- * screen there is, and never zero.
+ * screen there is, and never zero. A page of unknown size keeps the device's
+ * ratio.
  */
 export function chooseRegionPixelRatio(
   width: number,
@@ -126,10 +128,11 @@ export function chooseRegionPixelRatio(
 ): number {
   const wanted =
     Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? Math.min(devicePixelRatio, 3) : 1;
-  const area = width * height;
-  if (!(area > 0)) return wanted;
-  const fits = Math.sqrt(maxPixels / area);
-  return Math.max(0.1, Math.min(wanted, fits));
+  // The division leaves room for rounding when the ratio is squared again. There
+  // is no floor: a page long enough to need a tenth of the scale or less is
+  // over the limit at a tenth, and Safari on iOS then draws nothing at all.
+  const fits = Math.sqrt(maxPixels / (width * height)) / (1 + Number.EPSILON);
+  return fits > 0 ? Math.min(wanted, fits) : wanted;
 }
 
 export type SelectAreaOptions = {
@@ -149,10 +152,10 @@ export type AreaSelection = { rect: RegionRect; viewport: RegionRect };
 
 /*
  * The overlay's own sheet. The essentials are also set inline, so the overlay
- * still works under a policy that refuses inline `<style>`; what lives only
- * here is the forced-colours redraw, where a dim and a white edge are both
- * replaced with the reporter's palette and would otherwise disappear. Nothing
- * moves, so `prefers-reduced-motion` has nothing to turn off.
+ * still works where a strict policy refuses the fallback in `sheet.ts`; what
+ * lives only here is the forced-colours redraw, where a dim and a white edge
+ * are both replaced with the reporter's palette and would otherwise disappear.
+ * Nothing moves, so `prefers-reduced-motion` has nothing to turn off.
  */
 const CSS =
   ".hint{position:fixed;left:50%;top:12px;transform:translateX(-50%);margin:0;padding:8px 14px;" +
@@ -187,8 +190,6 @@ function mountOverlay(text: string, interactive: boolean): Overlay {
       ? `cursor:crosshair;touch-action:none;background:${DIM};outline:none`
       : "pointer-events:none");
   const root = host.attachShadow({ mode: "open" });
-  const style = document.createElement("style");
-  style.textContent = CSS;
   const hint = document.createElement("p");
   hint.className = "hint";
   hint.textContent = text;
@@ -198,7 +199,7 @@ function mountOverlay(text: string, interactive: boolean): Overlay {
   const box = document.createElement("div");
   box.className = "box";
   box.style.cssText = "position:fixed;pointer-events:none;border:2px solid #fff;display:none";
-  root.append(style, hint, box);
+  root.append(hint, box);
   if (interactive) {
     // A dialog with nothing in it but a gesture: named by the instruction so
     // focus landing on it says what it is for.
@@ -208,6 +209,7 @@ function mountOverlay(text: string, interactive: boolean): Overlay {
     host.tabIndex = -1;
   }
   document.body.appendChild(host);
+  applySheet(root, CSS);
   return {
     host,
     box,
@@ -455,6 +457,7 @@ async function shoot(
           },
     );
   };
+  measured.load = render.load;
   const region: ScreenshotRegion = { mode, rect: selection.rect, viewport: selection.viewport };
   if (selector) region.selector = selector;
   const base = { mask: options.mask, exclude: options.exclude, root };
