@@ -8,6 +8,8 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ## Unreleased
 
+## 1.2.2 — 2026-12-26
+
 ### Upgrade notes
 
 - Reports that 1.2.0 or earlier left in the offline queue do not say which address
