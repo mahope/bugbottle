@@ -8219,7 +8219,7 @@ const clean = scrubReport(await request.json());
 
 `scrubReport` runs only where you pass it, or where the script tag has `data-scrub`.
 Without it the message, the console lines and the page URL are sent as they are. The
-one thing redacted either way is query values in the URLs of the
+one thing redacted either way is sensitive query values in the URLs of the
 [network log](#what-the-network-did).
 
 What it redacts unless you say otherwise: email addresses, `Bearer <token>`, JWTs (`eyJ…`), 13 to 19 digit
