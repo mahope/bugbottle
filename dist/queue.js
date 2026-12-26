@@ -264,7 +264,7 @@ export function createQueue(options) {
                 return;
             warned = true;
             try {
-                console.warn("bugbottle: queued reports without an address are not sent here, see adoptUnaddressed");
+                console.warn("bugbottle: some queued reports need adoptUnaddressed to be sent");
             }
             catch {
                 // A host's logger must not turn a stored write into a refused one.
