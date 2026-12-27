@@ -76,6 +76,14 @@ function createWalker(ignore) {
             : NodeFilter.FILTER_SKIP;
     });
 }
+/** Scrolls no more than it has to, but never leaves the outline on the edge of the window. */
+function reveal(el) {
+    const scroll = (block) => el.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
+    scroll("nearest");
+    const { top, bottom, height } = el.getBoundingClientRect();
+    if (height < window.innerHeight - 16 && (top < 8 || bottom > window.innerHeight - 8))
+        scroll("center");
+}
 /** What the live region says about an element: its tag, then its name or text. */
 function announce(el) {
     const name = el.getAttribute("aria-label") || el.getAttribute("alt") ||
@@ -176,7 +184,8 @@ export async function pickElementWithKeyboard(options = {}) {
             : to === "first" || !from ? first()
                 : to === "next" ? walker.nextNode() ?? first()
                     : walker.previousNode() ?? last());
-        el?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        if (el)
+            reveal(el);
         show(el);
         status.textContent = el ? announce(el) : "";
     };

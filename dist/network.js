@@ -211,7 +211,7 @@ function patchXhr() {
         if (!request || era !== generation || xhr.readyState % 4)
             return;
         sent.set(xhr, undefined);
-        const status = Number(xhr.status) || 0;
+        const status = xhr.status || 0;
         record(request.method, request.url, status, Date.now() - request.started, !status);
     };
     proto.open = function (method, url, ...rest) {
@@ -221,7 +221,7 @@ function patchXhr() {
         const previous = opened.get(this);
         // Set before the call: `readystatechange` fires inside it, and a handler
         // may send from there.
-        opened.set(this, { method: String(method).toUpperCase(), url: String(url), started: 0 });
+        opened.set(this, { method: String(method).toUpperCase(), url: String(url) });
         try {
             return openOriginal.call(this, method, url, ...rest);
         }
