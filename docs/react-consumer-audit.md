@@ -35,5 +35,12 @@ graph. No new repository development dependency is required. happy-dom 21.0.4
 21 no longer loads external stylesheets and iframes by default, and the fixtures
 use neither.
 
+ws moved from 8.21.3 to 8.23.4 (2026-12-18) in both fixtures and the repository
+lockfile on 2026-12-27, because GHSA-37g9-w4hg-h9qr covers 8.x below 8.23.0. The
+two published tarballs were compared. The changes are in WebSocket framing,
+compression and handshake handling, and the only new `require` calls are for
+Node's own `http`, `util` and `querystring`. ws still has no runtime dependencies
+and no install scripts.
+
 Conclusion: **install with `--ignore-scripts`**. Lockfiles keep future fixture
 runs on the audited graph; changing their versions requires another audit.

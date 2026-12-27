@@ -8,6 +8,11 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ## Unreleased
 
+### Changed
+
+- The tests use `ws` 8.23.4, which fixes GHSA-37g9-w4hg-h9qr. It is a development
+  dependency, so the published package never contained it.
+
 ## 1.3.0 — 2026-12-27
 
 ### Added
