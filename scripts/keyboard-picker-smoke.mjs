@@ -47,6 +47,7 @@ const html = `<!doctype html><html lang="da"><meta charset="utf-8"><title>Picker
 <style>img,svg{width:80px;height:60px;display:block} main{padding:20px}</style>
 <main id="main"><h1 id="heading">Orders</h1>
 <img id="image" alt="Order diagram" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E">
+<span id="sr" style="position:absolute;width:1px;height:1px;overflow:hidden">For a screen reader</span>
 <h2 id="none" style="display:none">None</h2><h2 id="unseen" style="visibility:hidden">Unseen</h2>
 <div inert><h2 id="inert">Inert</h2></div><div aria-hidden="true"><h2 id="aria">Aria</h2></div>
 <div style="opacity:0"><h2 id="clear" style="opacity:1">Clear</h2></div>
@@ -156,6 +157,7 @@ try {
   await press("Tab");
   await page.evaluate(() => window.controller.abort());
   assert.equal(await result(), null);
+  assert.equal(await page.evaluate(() => document.activeElement.id), "link", "focus is back after an abort");
   await start({ throws: true });
   await press("Home", "ArrowDown", "Enter");
   assert.equal((await result()).selector, "h1#heading");
@@ -169,6 +171,13 @@ try {
   assert.equal(await seen(), "heading");
   await press("ArrowDown");
   assert.equal(await seen(), "image");
+  const point = (x) => page.evaluate((screenX) => document.querySelector("#heading")
+    .dispatchEvent(new PointerEvent("pointermove", { bubbles: true, screenX })), x);
+  await point(5000);
+  assert.equal(await seen(), "heading");
+  await press("ArrowDown");
+  await point(5000);
+  assert.equal(await seen(), "image", "a pointer that did not move leaves the outline alone");
   await page.click("#heading");
   assert.equal((await result()).selector, "h1#heading");
 

@@ -37,7 +37,7 @@ const INSTRUCTIONS = new Map([
   ["pl", "Kliknij element albo poruszaj się klawiszem Tab i strzałkami, a potem naciśnij Enter, aby go dołączyć. Esc anuluje."],
   ["pt", "Clique num elemento, ou mova-se com Tab e as setas e prima Enter para o anexar. Esc cancela."],
   ["fi", "Napsauta elementtiä tai siirry sarkaimella ja nuolinäppäimillä ja liitä se painamalla Enter. Esc peruuttaa."],
-  ["uk", "Клацніть елемент або переходьте клавішею Tab і стрілками та натисніть Enter, щоб додати його. Esc скасовує."],
+  ["uk", "Клацніть елемент або переходьте клавішею Tab і стрілками та натисніть Enter, щоб долучити його. Esc скасовує."],
 ]);
 
 /** The language to speak: the panel's when there is one, otherwise the page's. */
@@ -82,7 +82,8 @@ function createWalker(ignore: PickOptions["ignore"]): TreeWalker {
     // Closed <details> and other skipped content still have a size.
     if (el.checkVisibility?.() === false) return NodeFilter.FILTER_REJECT;
     const rect = el.getBoundingClientRect();
-    return style.visibility === "visible" && rect.width > 0 && rect.height > 0 && !ignore?.(el)
+    // One pixel square is how text is hidden from everyone but a screen reader.
+    return style.visibility === "visible" && rect.width * rect.height > 1 && !ignore?.(el)
       ? NodeFilter.FILTER_ACCEPT
       : NodeFilter.FILTER_SKIP;
   });
@@ -125,8 +126,8 @@ export async function pickElementWithKeyboard(
   const stop = () => pointer.abort();
   let selected: Element | null = null;
   let chosen: ElementRef | null = null;
-  // Enter and Space attach on release: pressed, they would go on to click the
-  // button focus returns to.
+  // Enter, Space and Escape act on release: pressed, they would go on to click
+  // the button focus returns to, or close the dialog it is in.
   let pressed: string | null = null;
 
   const box = document.createElement("div");
@@ -145,7 +146,7 @@ export async function pickElementWithKeyboard(
   surface.style.cssText =
     "position:fixed;left:8px;right:8px;bottom:8px;z-index:2147483647;pointer-events:none;box-sizing:border-box;" +
     "padding:12px;background:Canvas;color:CanvasText;border:2px solid;border-radius:8px;outline:none;" +
-    "font:16px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;max-height:30vh;overflow:hidden";
+    "font:16px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;overflow-wrap:anywhere";
   const hint = document.createElement("div");
   hint.textContent = options.instructions ?? INSTRUCTIONS.get(code)!;
   if (options.instructions === undefined) hint.lang = surface.lang = code;
@@ -153,6 +154,11 @@ export async function pickElementWithKeyboard(
   const status = document.createElement("div");
   status.setAttribute("role", "status");
   surface.append(hint, status);
+
+  /** Two images without a name read the same, and a line that does not change is not read out. */
+  const say = (line: string) => {
+    status.textContent = line && line === status.textContent ? `${line}\u00a0` : line;
+  };
 
   const observe = (el: Element | null) => {
     try {
@@ -205,7 +211,7 @@ export async function pickElementWithKeyboard(
     ) as Element | null;
     if (el) reveal(el);
     show(el);
-    status.textContent = el ? announce(el) : "";
+    say(el ? announce(el) : "");
   };
 
   const swallow = (e: KeyboardEvent) => {
@@ -218,8 +224,7 @@ export async function pickElementWithKeyboard(
   const onKeyDown = (e: KeyboardEvent) => {
     if (!isOurs(e)) return;
     swallow(e);
-    if (e.key === "Escape") return stop();
-    if (e.key === "Enter" || e.key === " ") {
+    if (!Object.hasOwn(MOVES, e.key)) {
       if (!e.repeat) pressed = e.key;
       return;
     }
@@ -231,15 +236,28 @@ export async function pickElementWithKeyboard(
     swallow(e);
     if (pressed !== e.key) return;
     pressed = null;
+    if (e.key === "Escape") return stop();
     if (!selected?.isConnected) return;
     chosen = describeElement(selected);
     stop();
   };
 
-  const focused = document.activeElement;
+  // Safari reports a pointer that has not moved after the page scrolled under
+  // it, and that would take the outline back from the keyboard.
+  let at = "";
+  let moved = true;
+  const onPointer = (e: PointerEvent) => {
+    const now = `${e.screenX},${e.screenY}`;
+    moved = now !== at;
+    at = now;
+  };
+
+  let focused = document.activeElement;
+  while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement;
   document.body.append(box, surface);
   window.addEventListener("keydown", onKeyDown, true);
   window.addEventListener("keyup", onKeyUp, true);
+  window.addEventListener("pointermove", onPointer, true);
   window.addEventListener("scroll", redraw, true);
   window.addEventListener("resize", redraw);
   options.signal?.addEventListener("abort", stop);
@@ -251,15 +269,16 @@ export async function pickElementWithKeyboard(
       highlight: false,
       onHover(el) {
         // The last call is the picker saying it is done, and is passed on below.
-        if (pointer.signal.aborted) return;
+        if (pointer.signal.aborted || (el && !moved)) return;
         show(el);
-        status.textContent = "";
+        say("");
       },
     });
     return chosen ?? clicked;
   } finally {
     window.removeEventListener("keydown", onKeyDown, true);
     window.removeEventListener("keyup", onKeyUp, true);
+    window.removeEventListener("pointermove", onPointer, true);
     window.removeEventListener("scroll", redraw, true);
     window.removeEventListener("resize", redraw);
     options.signal?.removeEventListener("abort", stop);

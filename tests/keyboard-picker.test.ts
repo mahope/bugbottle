@@ -51,10 +51,37 @@ test("Enter attaches on release, so it cannot press the button that gets focus b
 
 test("a held Enter attaches nothing that was not outlined when it was pressed", async () => {
   const picking = pickElementWithKeyboard();
+  // The Enter that started the picker is still held down.
+  key("keydown", "Enter", { repeat: true });
+  press("Tab");
   key("keydown", "Enter", { repeat: true });
   key("keyup", "Enter");
   assert.ok(surface(), "nothing was attached");
   press("Escape");
+  assert.equal(await picking, null);
+});
+
+test("moving between two elements that read the same changes what is said", async () => {
+  doc.body.innerHTML = "<img><img><img>";
+  const said = () => surface()!.querySelector('[role="status"]')!.textContent;
+  const picking = pickElementWithKeyboard();
+  const lines: (string | null)[] = [];
+  for (let i = 0; i < 3; i++) {
+    press("Tab");
+    lines.push(said());
+  }
+  assert.deepEqual(lines.map((line) => line?.trim()), ["img", "img", "img"]);
+  assert.notEqual(lines[0], lines[1]);
+  assert.notEqual(lines[1], lines[2]);
+  press("Escape");
+  await picking;
+});
+
+test("Escape stops on release, so it does not also close what is behind", async () => {
+  const picking = pickElementWithKeyboard();
+  key("keydown", "Escape");
+  assert.ok(surface());
+  assert.equal(key("keyup", "Escape").defaultPrevented, true);
   assert.equal(await picking, null);
 });
 
