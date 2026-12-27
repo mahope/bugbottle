@@ -34,6 +34,9 @@ const press = (name: string) => {
   key("keyup", name);
 };
 
+/** Long enough for a picker that has stopped to have cleaned up. */
+const settle = () => new Promise((resolve) => setTimeout(resolve));
+
 beforeEach(() => {
   doc.documentElement.lang = "en";
   doc.body.innerHTML = '<h1 id="title">Orders</h1><p id="text">Two</p><button id="save">Save</button>';
@@ -43,6 +46,7 @@ test("Enter attaches on release, so it cannot press the button that gets focus b
   const picking = pickElementWithKeyboard();
   press("Tab");
   key("keydown", "Enter");
+  await settle();
   assert.ok(surface(), "still picking while the key is down");
   key("keyup", "Enter");
   assert.equal((await picking)?.selector, "h1#title");
@@ -80,7 +84,8 @@ test("moving between two elements that read the same changes what is said", asyn
 test("Escape stops on release, so it does not also close what is behind", async () => {
   const picking = pickElementWithKeyboard();
   key("keydown", "Escape");
-  assert.ok(surface());
+  await settle();
+  assert.ok(surface(), "still picking while the key is down");
   assert.equal(key("keyup", "Escape").defaultPrevented, true);
   assert.equal(await picking, null);
 });

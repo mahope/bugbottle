@@ -140,6 +140,11 @@ try {
 
   // Attaching never activates the page, and focus goes back.
   await page.focus("#link");
+  await page.evaluate(() => { window.hits = []; });
+  await start();
+  await press("Escape");
+  assert.equal(await result(), null);
+  assert.deepEqual(await page.evaluate(() => window.hits), [], "Escape reached the page");
   for (const [keys, key, id] of [[["End", "ArrowUp", "ArrowUp"], "Enter", "submit"], [["End", "ArrowUp"], "Enter", "link"], [["End"], "Space", "button"]]) {
     await page.evaluate(() => { window.hits = []; });
     await start();
@@ -171,15 +176,24 @@ try {
   assert.equal(await seen(), "heading");
   await press("ArrowDown");
   assert.equal(await seen(), "image");
-  const point = (x) => page.evaluate((screenX) => document.querySelector("#heading")
-    .dispatchEvent(new PointerEvent("pointermove", { bubbles: true, screenX })), x);
+  const point = (x, on = "#heading") => page.evaluate((screenX, selector) => document.querySelector(selector)
+    .dispatchEvent(new PointerEvent("pointermove", { bubbles: true, screenX })), x, on);
   await point(5000);
   assert.equal(await seen(), "heading");
   await press("ArrowDown");
   await point(5000);
   assert.equal(await seen(), "image", "a pointer that did not move leaves the outline alone");
+  await point(5000, '[data-bugbottle="picker"]');
+  assert.equal(await seen(), "image", "also over something that cannot be picked");
   await page.click("#heading");
   assert.equal((await result()).selector, "h1#heading");
+  await start();
+  await press("Home");
+  await point(5000);
+  assert.equal(await seen(), "main", "the first report does not say the pointer moved");
+  await page.evaluate(() => document.querySelector("#image").click());
+  assert.equal((await result()).selector, "img#image");
+  assert.equal(await seen(), null, "the observer hears that it is over after a click");
 
   // The panel, from its own button, with a heading and an image in the report.
   const inPanel = (fn, ...args) => page.evaluate(`(${fn})(document.querySelector('[data-bugbottle="ui"]').shadowRoot, ...${JSON.stringify(args)})`);
