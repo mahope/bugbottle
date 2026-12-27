@@ -619,3 +619,175 @@ test("the stop comes back from a second call and from maxEntries: 0", async () =
     assert.equal(initNetwork(), resetNetwork);
   });
 });
+
+/**
+ * The parts of a native XMLHttpRequest the plain fake leaves out: `open`
+ * refuses a bad method before it touches the request in flight, a successful
+ * one replaces that request without an event, and `readystatechange` fires
+ * inside `open`.
+ */
+function strictXhr() {
+  const failure = new SyntaxError("invalid method");
+  const sent: string[] = [];
+  class StrictXhr extends EventTarget {
+    readyState = 0;
+    status = 0;
+    request = "";
+    open(method: string, url: string): void {
+      if (method === "BAD METHOD") throw failure;
+      this.request = `${method} ${url}`;
+      this.status = 0;
+      const changed = this.readyState !== 1;
+      this.readyState = 1;
+      if (changed) this.dispatchEvent(new Event("readystatechange"));
+    }
+    send(): void {
+      sent.push(this.request);
+    }
+    finish(status: number, phase = "load"): void {
+      this.status = status;
+      this.readyState = 4;
+      this.dispatchEvent(new Event(phase));
+      this.dispatchEvent(new Event("loadend"));
+    }
+  }
+  (globalThis as Globals).XMLHttpRequest = StrictXhr;
+  return { StrictXhr, failure, sent };
+}
+
+function recorded(): string[] {
+  return getNetwork().map(({ method, url, status }) => `${method} ${url} ${status}`);
+}
+
+test("an open that throws leaves the request in flight recorded as itself", async () => {
+  await withBrowser(() => {
+    const { StrictXhr, failure, sent } = strictXhr();
+    initNetwork({ all: true });
+    const xhr = new StrictXhr();
+    xhr.open("GET", "/old");
+    xhr.send();
+    assert.throws(() => xhr.open("BAD METHOD", "/new"), (err) => err === failure);
+    assert.deepEqual(getNetwork(), [], "a refused open is not a request");
+    xhr.finish(500);
+    assert.deepEqual(recorded(), ["GET /old 500"]);
+    assert.deepEqual(sent, ["GET /old"]);
+  });
+});
+
+test("an open that throws leaves an opened request ready to send", async () => {
+  await withBrowser(() => {
+    const { StrictXhr, failure } = strictXhr();
+    initNetwork({ all: true });
+    const xhr = new StrictXhr();
+    assert.throws(() => xhr.open("BAD METHOD", "/first"), (err) => err === failure);
+    xhr.open("GET", "/old");
+    assert.throws(() => xhr.open("BAD METHOD", "/new"), (err) => err === failure);
+    xhr.send();
+    xhr.finish(200);
+    assert.deepEqual(recorded(), ["GET /old 200"]);
+  });
+});
+
+test("reopening an active request records only the one that replaced it", async () => {
+  await withBrowser(() => {
+    const { StrictXhr } = strictXhr();
+    initNetwork({ all: true });
+    const xhr = new StrictXhr();
+    xhr.open("GET", "/old");
+    xhr.send();
+    xhr.open("POST", "/new");
+    assert.deepEqual(getNetwork(), []);
+    xhr.send();
+    xhr.finish(201);
+    assert.deepEqual(recorded(), ["POST /new 201"]);
+  });
+});
+
+test("a request sent from inside open is recorded as the one being opened", async () => {
+  await withBrowser(() => {
+    const { StrictXhr } = strictXhr();
+    initNetwork({ all: true });
+    const xhr = new StrictXhr();
+    xhr.addEventListener("readystatechange", () => {
+      if (xhr.readyState === 1) xhr.send();
+    });
+    xhr.open("GET", "/one");
+    xhr.finish(200);
+    xhr.open("GET", "/two");
+    xhr.finish(200);
+    assert.deepEqual(recorded(), ["GET /one 200", "GET /two 200"]);
+  });
+});
+
+for (const [phase, status] of [["load", 200], ["load", 500], ["error", 0]] as const) {
+  test(`a retry from ${phase} keeps the ${status} that ended and is recorded once itself`, async () => {
+    await withBrowser(() => {
+      const { StrictXhr } = strictXhr();
+      initNetwork({ all: true });
+      const xhr = new StrictXhr();
+      xhr.open("GET", "/one");
+      xhr.send();
+      xhr.addEventListener(phase, () => {
+        xhr.open("GET", "/two");
+        xhr.send();
+      }, { once: true });
+      xhr.finish(status, phase);
+      assert.deepEqual(recorded(), [`GET /one ${status}`], "the second request has not ended");
+      xhr.finish(200);
+      assert.deepEqual(recorded(), [`GET /one ${status}`, "GET /two 200"]);
+    });
+  });
+}
+
+test("a request aborted by its own load handler is still recorded", async () => {
+  await withBrowser(() => {
+    const { StrictXhr } = strictXhr();
+    initNetwork();
+    const xhr = new StrictXhr();
+    xhr.open("GET", "/one");
+    xhr.send();
+    xhr.addEventListener("load", () => {
+      // abort() on a finished request goes back to unsent without an event.
+      xhr.readyState = 0;
+      xhr.status = 0;
+    });
+    xhr.finish(500);
+    assert.deepEqual(recorded(), ["GET /one 0"]);
+  });
+});
+
+test("a synchronous request that throws is recorded once and rethrown unchanged", async () => {
+  await withBrowser(() => {
+    const { StrictXhr } = strictXhr();
+    const failure = new Error("network error");
+    StrictXhr.prototype.send = function () {
+      this.readyState = 4;
+      throw failure;
+    };
+    initNetwork();
+    const xhr = new StrictXhr();
+    xhr.open("GET", "/sync");
+    assert.throws(() => xhr.send(), (err) => err === failure);
+    xhr.open("GET", "/next");
+    assert.deepEqual(recorded(), ["GET /sync 0"]);
+  });
+});
+
+test("a send refused while another request is in flight leaves that one alone", async () => {
+  await withBrowser(() => {
+    const { StrictXhr } = strictXhr();
+    const failure = new Error("already sent");
+    let calls = 0;
+    StrictXhr.prototype.send = () => {
+      if (++calls > 1) throw failure;
+    };
+    initNetwork({ all: true });
+    const xhr = new StrictXhr();
+    xhr.open("GET", "/one");
+    xhr.send();
+    assert.throws(() => xhr.send(), (err) => err === failure);
+    assert.deepEqual(getNetwork(), []);
+    xhr.finish(200);
+    assert.deepEqual(recorded(), ["GET /one 200"]);
+  });
+});

@@ -198,45 +198,60 @@ function patchXhr() {
     const proto = ctor.prototype;
     const openOriginal = proto.open;
     const sendOriginal = proto.send;
-    // A WeakMap rather than a property on the instance: the host's object is not
-    // ours to add fields to, and a request that is never sent is collected as if
-    // this module had never seen it.
-    const pending = new WeakMap();
-    // An XMLHttpRequest is reusable: the same object can be opened and sent
-    // again and again. One `loadend` listener per `send` meant the second
-    // request reported itself twice and the third three times, each copy timed
-    // from an older `send` — duplicated entries with inflated durations. The
-    // listener is therefore registered once per instance and reads the start
-    // time from whatever `send` last recorded.
-    const listening = new WeakSet();
+    const opened = new WeakMap();
+    const sent = new WeakMap();
     const era = generation;
+    /**
+     * Records the request `send` started, once, if it has ended: `readyState` is
+     * 4, or 0 when a handler aborted it afterwards. In between, the object is
+     * already on its way with the next one.
+     */
+    const settle = (xhr) => {
+        const request = sent.get(xhr);
+        if (!request || era !== generation || xhr.readyState % 4)
+            return;
+        sent.set(xhr, undefined);
+        const status = xhr.status || 0;
+        record(request.method, request.url, status, Date.now() - request.started, !status);
+    };
     proto.open = function (method, url, ...rest) {
-        pending.set(this, {
-            method: String(method ?? "GET").toUpperCase(),
-            url: String(url ?? ""),
-            started: Date.now(),
-        });
-        return openOriginal.call(this, method, url, ...rest);
+        // A retry from an `error` or `load` handler opens the object before its
+        // `loadend`, and takes the status with it.
+        settle(this);
+        const previous = opened.get(this);
+        // Set before the call: `readystatechange` fires inside it, and a handler
+        // may send from there.
+        opened.set(this, { method: String(method).toUpperCase(), url: String(url) });
+        try {
+            return openOriginal.call(this, method, url, ...rest);
+        }
+        catch (err) {
+            opened.set(this, previous);
+            throw err;
+        }
     };
     proto.send = function (body) {
-        const request = pending.get(this);
+        const request = opened.get(this);
         if (request) {
+            opened.delete(this);
             request.started = Date.now();
-            if (!listening.has(this)) {
-                listening.add(this);
-                // `loadend` is the one event that fires for every ending — load, error,
-                // abort and timeout alike — so the duration is recorded exactly once.
-                const xhr = this;
-                xhr.addEventListener("loadend", () => {
-                    const current = pending.get(xhr);
-                    if (!current || era !== generation)
-                        return;
-                    const status = Number(xhr.status) || 0;
-                    record(current.method, current.url, status, Date.now() - current.started, status === 0);
-                });
-            }
+            // An XMLHttpRequest is reusable: the same object can be opened and sent
+            // again and again. One `loadend` listener per `send` meant the second
+            // request reported itself twice and the third three times, so it is
+            // registered once per instance. `loadend` fires for load, error, abort
+            // and timeout alike.
+            if (!sent.has(this))
+                this.addEventListener("loadend", () => settle(this));
+            sent.set(this, request);
         }
-        return sendOriginal.call(this, body);
+        try {
+            return sendOriginal.call(this, body);
+        }
+        catch (err) {
+            // A synchronous request that fails throws instead of firing `loadend`.
+            settle(this);
+            throw err;
+        }
     };
     const patchedOpen = proto.open;
     const patchedSend = proto.send;
