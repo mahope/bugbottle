@@ -22,87 +22,87 @@ frames and the wider context added about 0.45 kB that every consumer pays for.
 **1.3** — `bugbottle/keyboard-picker`: every visible element can be pointed at from
 the keyboard, headings and images included (#197).
 
-**Unreleased** — the packed panel runs in Firefox and WebKit, with keyboard focus,
+**1.2.1** — the packed panel runs in Firefox and WebKit, with keyboard focus,
 sending, and an offline report delivered once after a reload, from `localStorage`
 and from IndexedDB (#227); masking is
 compared pixel for pixel, and scrolled blocked boxes are covered in full (#226).
 
-**Unreleased** — a local Workers example and packed-package smoke execute the
+**1.2.1** — a local Workers example and packed-package smoke execute the
 receiver and native WebCrypto signatures without Node compatibility (#146).
 
-**Unreleased** — packed-consumer localhost Express and Fastify adapter coverage
+**1.2.1** — packed-consumer localhost Express and Fastify adapter coverage
 for persistence, signatures, parser limits and OPTIONS/CORS (#155).
 
-**Unreleased** — queued delivery resumes automatically after abandoned claims
+**1.2.1** — queued delivery resumes automatically after abandoned claims
 expire, without blocking unclaimed reports. Clear and destroy cancel the wake-up;
 localStorage claims remain best-effort leases rather than exactly-once delivery (#184).
 
-**Unreleased** — console teardown preserves later host wrappers and keeps
+**1.2.1** — console teardown preserves later host wrappers and keeps
 retained recorder wrappers inert across recording sessions (#193).
 
-**Unreleased** — console argument conversion tolerates throwing getters,
+**1.2.1** — console argument conversion tolerates throwing getters,
 conversion hooks and revoked proxies; recorder failures preserve the original
 console call (#194).
 
-**Unreleased** — stale whole-page captures cannot change a reset, opted-out or
+**1.2.1** — stale whole-page captures cannot change a reset, opted-out or
 destroyed form, a newer attachment or submission status; a picture still rendering
 when an attempt fails is kept for the next one (#134).
 
-**Unreleased** — distinct IndexedDB queue stores can share a database (#206).
+**1.2.1** — distinct IndexedDB queue stores can share a database (#206).
 A missing configured `storeName` upgrades the current database version without
 removing existing stores or reports. Existing queue connections close for the
 upgrade and reopen on their next write. Real Chrome smoke coverage checks open
 connections, concurrent store creators and persistence across page reloads.
 
-**Unreleased** — the landing pages put install, star, the WordPress plugin and
+**1.2** — the landing pages put install, star, the WordPress plugin and
 the Marketplace action on the first screen, and their version, date and script
 tag are held to `package.json` and the changelog by a test (#247);
 the screenshot library is downloaded on the first capture, and
 the sizes in the README and the documentation are checked against the build (#244).
 
-**Unreleased** — the panel's Send waits for a screenshot that is still being
+**1.2** — the panel's Send waits for a screenshot that is still being
 taken and says when a report goes without one, says when the device is offline,
 suits a finger and iOS on a phone, and takes its dark accent from the host (#242).
 
-**Unreleased** — safe server defaults (#243). `fileStore` takes `maxTotalBytes`,
+**1.2** — safe server defaults (#243). `fileStore` takes `maxTotalBytes`,
 500 MB unless told otherwise, and deletes the oldest reports over it; the
 receiving snippets set a rate limit. A directory already over 500 MB is kept and
 warned about until `maxTotalBytes` is set, and the inbox example refuses to
 start on a limit that is not a number (#253).
 
-**Unreleased** — the panel and the area overlay are styled under a
+**1.2** — the panel and the area overlay are styled under a
 Content-Security-Policy without `'unsafe-inline'`, checked in a real Chrome (#241).
 
-**Unreleased** — the README is a quickstart of about 8 kB and the reference
+**1.2** — the README is a quickstart of about 8 kB and the reference
 lives in `docs/reference.md`, the source of bugbottle.dev/docs, which takes
 about 400 kB off the unpacked npm package. Every link on the site and from the
 README into it is followed by a test (#240).
 
-**Unreleased** — the project is actively maintained again after the pause in
+**1.2** — the project is actively maintained again after the pause in
 November, and bugbottle.dev has a privacy policy and terms in English and
 Danish.
 
-**Unreleased** — send failure observers have a separate one-second completion
+**1.2** — send failure observers have a separate one-second completion
 budget, retaining the original delivery error even when persistence hangs (#187).
-**Unreleased** — file-store entry snapshots isolate caller mutations from
+**1.2** — file-store entry snapshots isolate caller mutations from
 lookup, deletion and retention (#185).
-**Unreleased** — packed React 18.3.1 and 19.3.0 consumers check StrictMode
+**1.2** — packed React 18.3.1 and 19.3.0 consumers check StrictMode
 forms, pending-delivery cleanup, remount and matching TypeScript types (#156).
 
-**Unreleased** — form reset and destroy detach pending submissions while
+**1.2** — form reset and destroy detach pending submissions while
 preserving original delivery and queue ownership; Svelte adapter coverage (#133).
 
-**Unreleased** — report mails as a designed HTML layout with a text version,
+**1.2** — report mails as a designed HTML layout with a text version,
 one template shared by the Resend and SMTP sinks (#246).
 
-**Unreleased** — overlapping headless form submissions share one delivery
+**1.2** — overlapping headless form submissions share one delivery
 attempt and result, preventing duplicate sends and queue entries (#132).
 
-**Unreleased** — real-browser IndexedDB queue coverage for screenshot
+**1.2** — real-browser IndexedDB queue coverage for screenshot
 persistence across closed pages, concurrent enqueues and concurrent delivery
 without duplicates under successful responses (#121).
 
-**Unreleased** — HTTP 429 retains reports in initial submission and queued
+**1.2** — HTTP 429 retains reports in initial submission and queued
 delivery, with bounded `Retry-After` support on queued attempts (#116).
 
 **0.3** — console buffer, page context, injectable screenshot renderer,
@@ -359,7 +359,7 @@ a non-root user, a `compose.yml` with the reports on a named volume and the
 password from an env file, a `Caddyfile`, a public `GET /health`, and an
 eight-line Dokploy walk-through in its README.
 
-**Unreleased** — `bugbottle/openapi.json`, an OpenAPI 3.1 description of the
+**0.13** — `bugbottle/openapi.json`, an OpenAPI 3.1 description of the
 report endpoint, generated by `scripts/build-openapi.ts` and served at
 bugbottle.dev/schema/openapi.json beside the report schema (#86). Neither half
 is written by hand: the request body is the generated schema with its ceilings
@@ -370,7 +370,7 @@ undocumented. The signature header is an `apiKey` scheme described as the spam
 deterrence it is. The document lints clean under a pinned Redocly, which CI
 runs after the build (#87).
 
-**Unreleased** — the script tag is explained once. Next.js, Angular, Nuxt and
+**1.1** — the script tag is explained once. Next.js, Angular, Nuxt and
 Astro each carried their own paragraph on what the tag covers, in four
 formulations of one claim, so a correction to three of them could leave the
 fourth asserting something no longer true. The explanation is now a single
@@ -380,14 +380,14 @@ placements, Astro's `is:inline`, Next.js's `global-error.tsx` — and
 `npm run build:docs` fails on a page that re-describes the tag, naming it.
 Nothing in the package changed.
 
-**Unreleased** — a theme playground on the documentation site
+**0.11** — a theme playground on the documentation site
 (`/docs/languages-and-branding/#branding-and-theme`): labelled controls for the
 primary colour, ground, ink, radius, font, position and colour scheme,
 restyling a real panel mounted into the page and printing the
 `mountBugbottle({ theme })` call and the CSS-variable block to copy (#76).
 Nothing in the package changed.
 
-**Unreleased** — an Angular guide at `/docs/angular/`, beside the Next.js one.
+**1.1** — an Angular guide at `/docs/angular/`, beside the Next.js one.
 Angular closes the error path more completely than any other framework here, so
 the page is built on the one injectable that ends it: a `Feedback` service that
 owns the panel and mounts it in the browser only, an `ErrorHandler` that keeps
@@ -398,7 +398,7 @@ first render arrives before the panel exists, `onViewError` is the hook for
 errors in a component's own view, and a throwing service method or an unread
 `resource()` error reaches no handler at all. Nothing in the package changed.
 
-**Unreleased** — a Next.js guide at `/docs/nextjs/`, under a new "Integrations"
+**1.1** — a Next.js guide at `/docs/nextjs/`, under a new "Integrations"
 group in the sidebar. The first of the framework pages, and the first page
 aimed at the query people actually type — "nextjs error boundary" — rather than
 at the category the rest of the documentation describes. It says how a report
@@ -410,7 +410,7 @@ The page also covers the Pages Router: what `Abort fetching component for route`
 means, and how a cancelled navigation is kept out of the reports (#237).
 Nothing in the package changed.
 
-**Unreleased** — `teamsSink`, the tenth sink and the third chat one, over a
+**0.11** — `teamsSink`, the tenth sink and the third chat one, over a
 Microsoft Teams Workflows webhook (#78). The wait since 0.7 was the point: the
 Office 365 connector webhooks are retired, so the endpoint to write against is
 the Workflows one, which takes a Bot Framework message with a schema 1.5
@@ -422,7 +422,7 @@ a success, and the 28 kB a webhook accepts is a budget the card is measured
 against before it is sent — console first, then the facts from the back, then
 the reporter's own words. Server-only, so it costs a browser bundle nothing.
 
-**Unreleased** — `smtpSink`, the eleventh sink and the first that is not an
+**0.12** — `smtpSink`, the eleventh sink and the first that is not an
 HTTP API (#81). Email meant Resend, which meant an account and a verified
 domain; most self-hosters already have an SMTP account and no reason to get
 another one. So it speaks SMTP itself on `node:net` and `node:tls`: EHLO,
@@ -437,7 +437,7 @@ otherwise, and a refusal throws `SinkError` with the server's reply code and
 line. Still zero dependencies, still server-only, and still nothing in the
 shared server path: the validator-only bundle did not move a byte.
 
-**Unreleased** — `fileStore({ dir, maxReports?, screenshots? })` in
+**0.12** — `fileStore({ dir, maxReports?, screenshots? })` in
 `bugbottle/server` (#82): the storage `examples/inbox` had grown for itself,
 lifted into the library. A JSON file per report with the PNG beside it, plus
 `list`, `read` and `remove` for whoever builds a page over the directory. It is
@@ -451,7 +451,7 @@ bundle is unchanged at 583 bytes. The example now routes, authorises and
 renders, and does no filesystem work of its own; its fourteen tests did not
 move.
 
-**Unreleased** — `onDecision`, one hook per request (#94). `handleReport` now
+**0.15** — `onDecision`, one hook per request (#94). `handleReport` now
 says what it decided and why: `{ id?, status, reason, address, fingerprint?,
 at }` once per request, with the reason one of eleven closed words, so an
 operator can write an audit line or count a metric without parsing responses.
@@ -461,7 +461,7 @@ out of it — no message, no contact line, no picture — because a log is a sec
 place data ends up. `examples/inbox` prints one JSON line per decision behind
 `AUDIT_LOG=1`.
 
-**Unreleased** — `/metrics` on `examples/inbox` (#95). The same `onDecision`
+**0.15** — `/metrics` on `examples/inbox` (#95). The same `onDecision`
 hook, counted rather than printed, served as OpenMetrics text behind the
 inbox's password: one counter per reason word with all eleven present from the
 first scrape, how many reports are on disk, and when the newest arrived — the
@@ -469,7 +469,7 @@ last of which is the age alert an endpoint that has quietly stopped receiving
 needs. In memory, reset by a restart, no dependency; no bytes gauge, because
 the index carries no sizes and a scrape should not `stat` two thousand files.
 
-**Unreleased** — retention on `fileStore` (#89). `maxAgeDays` says how long a
+**0.14** — retention on `fileStore` (#89). `maxAgeDays` says how long a
 report is kept and `prune()` applies it: everything older goes, then everything
 over `maxReports`, JSON and picture together, and the count comes back. Off by
 default, and scheduled by nobody — a library owning a timer is a library that
@@ -481,7 +481,7 @@ for the cap rather than guessing at its age, and it never touches a file this
 store did not name. Storing personal data needs a way to stop storing it; this
 is that way, with the day named by whoever made the promise.
 
-**Unreleased** — the offline queue survives a full `localStorage` (#85). A
+**0.13** — the offline queue survives a full `localStorage` (#85). A
 refused write used to leave the report in memory alone, which is a report lost
 on the next reload — and a reload is how an outage usually ends. It now costs
 the picture: the queue writes the reports again without their screenshots and
@@ -493,7 +493,7 @@ transactions are ordered across tabs, so the multi-tab claim is a lock there
 rather than a lease. The 1 MB guess that used to strip the picture off a large
 report before it was ever stored is gone: what fits is kept.
 
-**Unreleased** — the offline queue signs what it delivers (#98).
+**1.0** — the offline queue signs what it delivers (#98).
 `createQueue({ endpoint, headers, sign })` takes the same signer `sendReport`
 takes and signs the serialised body at delivery time, so every attempt — the
 first and every retry after a backoff — carries a timestamp made at that
@@ -507,7 +507,7 @@ existed to save, and the WordPress plugin worked around it with a `fetch`
 wrapper it can now drop. `bugbottle/queue` 1544 → 1570 bytes gzipped against a
 1600 budget.
 
-**Unreleased** — `examples/inbox` is told about a new report rather than
+**0.13** — `examples/inbox` is told about a new report rather than
 polled for one (#84): `NOTIFY_WEBHOOK` posts through the Slack, Discord, Teams
 or plain-JSON sink — the URL's own host chooses, `NOTIFY_KIND` overrides — and
 `NOTIFY_SMTP_HOST` and its four companions mail through `smtpSink`. Nothing new
@@ -516,7 +516,7 @@ the picture as addresses under `PUBLIC_URL`, both behind the password. Nothing
 is sent when neither variable is set, a failed delivery is a line on stderr and
 still a 201, and the example's tests went from fourteen to eighteen.
 
-**Unreleased** — the panel is legible in Windows High Contrast (#91). Under
+**0.14** — the panel is legible in Windows High Contrast (#91). Under
 `forced-colors: active` the browser substitutes the reporter's own palette for
 every colour, so `--bb-*` stops being read and anything that was only a colour
 went missing: the trigger and the send action lost the background that was
@@ -530,7 +530,7 @@ the selected label, where Chrome's text backplate turned `HighlightText` on
 rather than seven and reads pixels out of the forced one, because that last
 failure is invisible to axe.
 
-**Unreleased** — one canonical host for the site (#46). `bugbottle.dev` now
+**1.0** — one canonical host for the site (#46). `bugbottle.dev` now
 resolves to the Dokploy application, so `bugbottle.mahoje.dk` — the address the
 site had first, still attached to the same application — answers every request
 with a `301` to the same path on the canonical host. A second `server` block in
@@ -539,7 +539,7 @@ does not flap, and carrying the same security headers as the block that serves.
 The canonical links, the Open Graph URLs and the sitemap already named
 bugbottle.dev; this is the last address that did not.
 
-**Unreleased (1.1)** — a screenshot of an area or an element rather than the
+**1.1** — a screenshot of an area or an element rather than the
 whole page: `bugbottle/region` with `captureArea`, `captureElement`,
 `captureRegion` and `selectArea`, a dimmed overlay for the drag (pointer and
 touch, Enter for the visible page, Escape to cancel) and a high-contrast
@@ -596,7 +596,7 @@ bites. No SDK dependency.
   call and the CSS to copy (#76). The rrweb adapter shipped early too, in 0.8,
   as `bugbottle/rrweb`; both are under "Already shipped".)
 - Freeze the report schema and the `beforeSend` contract.
-- ~~**The API audit and the freeze** (#62, #97).~~ Done, unreleased. The whole
+- ~~**The API audit and the freeze** (#62, #97).~~ Shipped in 1.0. The whole
   public surface is read and written up in `docs/api-audit-1.0.md` — the export
   table half of it now generated from the build by `node scripts/api-table.mjs`
   — and the naming rules it settled are in AGENTS.md's Conventions, where they
