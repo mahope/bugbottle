@@ -18,6 +18,8 @@ attribute needs a major version, and a new entry point needs a minor one.
   instructions are in all thirteen languages (#197).
 - CI runs the packed panel in Firefox and WebKit on every change (#227).
 
+## 1.2.3 — 2026-12-27
+
 ### Fixed
 
 - The network log keeps the method and URL of a request in flight when opening the
