@@ -22,7 +22,7 @@ Or, with no build step, one script tag:
 
 ```html
 <script
-  src="https://cdn.jsdelivr.net/npm/bugbottle@1.2.3/dist/bugbottle.js"
+  src="https://cdn.jsdelivr.net/npm/bugbottle@1.3.0/dist/bugbottle.js"
   data-endpoint="/api/feedback"
 ></script>
 ```

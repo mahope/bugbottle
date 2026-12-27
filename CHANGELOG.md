@@ -8,6 +8,8 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ## Unreleased
 
+## 1.3.0 — 2026-12-27
+
 ### Added
 
 - `bugbottle/keyboard-picker` lets a reporter point at an element without a
