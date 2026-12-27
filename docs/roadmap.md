@@ -19,6 +19,9 @@ frames and the wider context added about 0.45 kB that every consumer pays for.
 
 ## Already shipped
 
+**1.3** — `bugbottle/keyboard-picker`: every visible element can be pointed at from
+the keyboard, headings and images included (#197).
+
 **Unreleased** — the packed panel runs in Firefox and WebKit, with keyboard focus,
 sending, and an offline report delivered once after a reload, from `localStorage`
 and from IndexedDB (#227); masking is

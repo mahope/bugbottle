@@ -41,6 +41,7 @@ const WORDS = [
   "Nineteen",
   "Twenty",
   "Twenty-one",
+  "Twenty-two",
 ];
 
 /**
@@ -59,6 +60,7 @@ const SUBPATHS = [
   "./html-to-image",
   "./annotate",
   "./region",
+  "./keyboard-picker",
   "./breadcrumbs",
   "./network",
   "./perf",
@@ -76,7 +78,7 @@ const SUBPATHS = [
   "./package.json",
 ];
 
-test("the exports map is exactly the twenty-four subpaths 1.1 promises", () => {
+test("the exports map is exactly the twenty-five subpaths 1.3 promises", () => {
   assert.deepEqual(
     entries.map(([name]) => name),
     SUBPATHS,

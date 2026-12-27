@@ -75,6 +75,12 @@ export type UseBugReportOptions = {
    * the reporter sees it. See `CaptureOptions["mask"]`.
    */
   mask?: CaptureOptions["mask"];
+  /**
+   * What `pickElement()` starts. Default is the picker that waits for a click;
+   * `pickElementWithKeyboard` from `bugbottle/keyboard-picker` also lets the
+   * reporter walk the page with Tab and the arrow keys.
+   */
+  picker?: typeof pickElementFromPage;
   /** Extra fields to send alongside the report. */
   extra?: Record<string, unknown>;
   /** Extra request headers — an auth token, a CSRF header. */
@@ -334,7 +340,7 @@ export function createReportState(options: UseBugReportOptions): ReportStateStor
       picking = controller;
       set({ status: { kind: "picking" } });
       try {
-        const picked = await pickElementFromPage({ signal: controller.signal });
+        const picked = await (opts.picker ?? pickElementFromPage)({ signal: controller.signal });
         if (picked) set({ elements: [...state.elements, picked].slice(-MAX_ELEMENTS) });
         return picked;
       } finally {

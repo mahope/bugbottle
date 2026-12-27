@@ -119,6 +119,7 @@ function mountOverlay(text, interactive) {
     const hint = document.createElement("p");
     hint.className = "hint";
     hint.textContent = text;
+    hint.hidden = !text;
     // `role="status"` so the instruction is read out when it appears, which is
     // the only way a screen reader learns the page just changed mode.
     hint.setAttribute("role", "status");
@@ -427,10 +428,10 @@ export async function captureElement(render, options = {}) {
     if (typeof document === "undefined") {
         throw new Error("captureElement requires a browser environment");
     }
-    const layer = mountOverlay(options.instructions ?? ELEMENT_INSTRUCTIONS, false);
+    const layer = mountOverlay(options.picker ? "" : options.instructions ?? ELEMENT_INSTRUCTIONS, false);
     let element;
     try {
-        element = await pickElement({
+        element = await (options.picker ?? pickElement)({
             signal: options.signal,
             highlight: false,
             onHover(el) {

@@ -14,6 +14,7 @@
  */
 import type { createAnnotator } from "../annotate.ts";
 import { type CaptureOptions, type ScreenshotRenderer } from "../capture.ts";
+import { pickElement } from "../element-picker.ts";
 import { type Locale, type Messages, type UiTexts } from "../locales.ts";
 import type { initNetwork, NetworkOptions } from "../network.ts";
 import type { initPerf, PerfOptions } from "../perf.ts";
@@ -105,6 +106,14 @@ export type MountOptions = {
      * when this is true, and `false` leaves the element mode out of the row.
      */
     elementPicker?: boolean;
+    /**
+     * What the element picker's button starts. Default `pickElement`, which
+     * waits for a click. Hand in `pickElementWithKeyboard` from
+     * `bugbottle/keyboard-picker` and the reporter can also walk the page with
+     * Tab and the arrow keys. With `region` the picker goes there instead:
+     * `region: { on: captureRegion, picker: pickElementWithKeyboard }`.
+     */
+    picker?: typeof pickElement;
     /**
      * Offer "Edit picture" once a screenshot has been taken: a rectangle, an
      * arrow and a blur that pixelates what it covers. Hand in `createAnnotator`

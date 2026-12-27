@@ -13,6 +13,7 @@
  * new ones over with `setOptions` without disturbing the state.
  */
 import { type CaptureOptions, type ScreenshotRenderer } from "./capture.ts";
+import { pickElement as pickElementFromPage } from "./element-picker.ts";
 import { type ElementRef, type ReportType, type ScreenshotRegion } from "./report-core.ts";
 import { type BuildReportInput, type SendOptions } from "./send.ts";
 import type { Queue } from "./queue.ts";
@@ -60,6 +61,12 @@ export type UseBugReportOptions = {
      * the reporter sees it. See `CaptureOptions["mask"]`.
      */
     mask?: CaptureOptions["mask"];
+    /**
+     * What `pickElement()` starts. Default is the picker that waits for a click;
+     * `pickElementWithKeyboard` from `bugbottle/keyboard-picker` also lets the
+     * reporter walk the page with Tab and the arrow keys.
+     */
+    picker?: typeof pickElementFromPage;
     /** Extra fields to send alongside the report. */
     extra?: Record<string, unknown>;
     /** Extra request headers — an auth token, a CSRF header. */
