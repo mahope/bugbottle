@@ -227,12 +227,13 @@ export async function pickElementWithKeyboard(options = {}) {
         stop();
     };
     // Safari reports a pointer that has not moved after the page scrolled under
-    // it, and that would take the outline back from the keyboard.
+    // it, and that would take the outline back from the keyboard. Where it was
+    // before the first report is unknown, so the keyboard keeps what it has.
     let at = "";
-    let moved = true;
+    let still = false;
     const onPointer = (e) => {
         const now = `${e.screenX},${e.screenY}`;
-        moved = now !== at;
+        still = at ? now === at : selected !== null;
         at = now;
     };
     let focused = document.activeElement;
@@ -253,7 +254,7 @@ export async function pickElementWithKeyboard(options = {}) {
             highlight: false,
             onHover(el) {
                 // The last call is the picker saying it is done, and is passed on below.
-                if (pointer.signal.aborted || (el && !moved))
+                if (pointer.signal.aborted || still)
                     return;
                 show(el);
                 say("");
@@ -274,7 +275,7 @@ export async function pickElementWithKeyboard(options = {}) {
         surface.remove();
         if (returns)
             focused?.focus?.({ preventScroll: true });
-        if (pointer.signal.aborted)
+        if (pointer.signal.aborted || selected)
             observe(null);
     }
 }
