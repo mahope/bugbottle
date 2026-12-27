@@ -8,6 +8,8 @@ attribute needs a major version, and a new entry point needs a minor one.
 
 ## Unreleased
 
+## 1.2.3 — 2026-12-27
+
 ### Fixed
 
 - The network log keeps the method and URL of a request in flight when opening the
